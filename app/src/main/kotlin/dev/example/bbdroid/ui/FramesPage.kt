@@ -1,5 +1,7 @@
 package dev.example.bbdroid.ui
 
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import dev.example.bbdroid.ui.components.ActionItem
@@ -104,9 +106,9 @@ fun FramesPage(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize()
                 .pointerInput(editMode) { if (!editMode) detectTapGestures(onLongPress = { enterEdit() }) }
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(
                 widgetIds,
@@ -170,19 +172,20 @@ private fun FrameShell(
 ) {
     Column(
         modifier
+            // Soft depth instead of hard outlines: a diffuse shadow, then a hairline edge that fades from a faint
+            // top highlight to nothing at the bottom, so corners read as rounded glass rather than a box.
+            .shadow(10.dp, FrameShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(FrameShape)
             .background(BB.frameBrush)
-            .drawWithContent {
-                drawContent()
-                val px = 1.dp.toPx()
-                drawRect(BB.FrameHighlight, size = Size(size.width, px))                                   // lit top edge
-                drawRect(BB.FrameShadow, topLeft = Offset(0f, size.height - px), size = Size(size.width, px)) // dark bottom edge
-            }
-            .border(1.dp, if (editMode) BB.Accent else BB.FrameBorder, FrameShape),
+            .border(
+                width = if (editMode) 1.5.dp else 1.dp,
+                brush = if (editMode) SolidColor(BB.Accent) else BB.frameEdge,
+                shape = FrameShape,
+            ),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), content = content)
         Row(
-            Modifier.fillMaxWidth().height(TitleStripHeight).background(BB.FrameStrip).padding(start = 10.dp),
+            Modifier.fillMaxWidth().height(TitleStripHeight).background(BB.FrameStrip).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -193,7 +196,7 @@ private fun FrameShell(
                 Text(
                     if (badge > 99) "99+" else badge.toString(),
                     color = BB.Background, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(end = 4.dp).background(BB.Accent, PanelShape).padding(horizontal = 5.dp, vertical = 1.dp),
+                    modifier = Modifier.padding(end = 4.dp).background(BB.Accent, PillShape).padding(horizontal = 7.dp, vertical = 1.dp),
                 )
             }
             trailing()
@@ -243,7 +246,7 @@ private fun WidgetFrame(
                 }
             },
             update = { it.onLongPress = onLongPress },
-            modifier = Modifier.fillMaxSize().padding(4.dp),
+            modifier = Modifier.fillMaxSize().padding(6.dp),
         )
         if (editMode) {
             // Dims and blocks the widget while editing; controls sit on the frame so the title stays readable.
@@ -306,7 +309,7 @@ private fun AppFrameCard(
 @Composable
 private fun EditControl(icon: Int, description: String, tint: Color = BB.Text, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).background(BB.Header, PanelShape).border(1.dp, BB.FrameBorder, PanelShape)
+        Modifier.size(44.dp).background(BB.Header, ControlShape).border(1.dp, BB.FrameBorder, ControlShape)
             .clickable(onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { BBIcon(icon, null, tint = tint, size = 18.dp) }

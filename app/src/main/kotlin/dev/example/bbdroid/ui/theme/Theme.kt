@@ -43,6 +43,8 @@ object BB {
     val panelBrush = Brush.linearGradient(listOf(PanelTop, PanelBottom))
     val iconBrush = Brush.linearGradient(listOf(IconTop, IconBottom))
     val frameBrush = Brush.verticalGradient(listOf(FrameTop, FrameBottom))
+    /** Hairline frame edge: faint light at the top fading out towards the bottom (soft, not boxy). */
+    val frameEdge = Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF), Color(0x00FFFFFF)))
 }
 
 /** Cyan press highlight instead of Material's grey ripple (BB10 lit items in the accent colour). */

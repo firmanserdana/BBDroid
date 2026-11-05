@@ -13,6 +13,7 @@
 | Hosted widgets | Done: inflated in a dark (night) configuration and given a BB tonal palette (cyan accent1, blue-grey neutrals) via `AppWidgetHostView.setColorResources`, so Material You widgets render dark/cyan instead of stock. Widgets with hard-coded colours or shapes keep them. (`ui/widgets/WidgetTheme.kt`) |
 | Frame cards | Done: one `FrameShell` for widget and app frames: bevelled dark card (lit top edge, dark bottom edge), contents clipped, title strip with app name and unread badge; app frames show the app's latest Hub item. Edit controls sit on the frame. |
 | Text fields | Done: `BBTextField` (flat dark well, cyan focus border, leading icon) replaces Material's outlined field in Search and Hub reply. |
+| Shape and depth | Done (user request: softer, modern rounded look): frames 20 dp corners with a diffuse shadow and a fading hairline edge (no hard 1 px box lines); quick settings is a sheet with 24 dp bottom corners; tiles 14 dp, controls/fields 10-12 dp, app icon tiles 16 dp, badges and page marks are pills. Shapes live in `HomeComponents.kt` (FrameShape, SoftShape, ControlShape, PillShape). |
 | Design audit table | Partial: see below; needs the user's BB10 screenshots to confirm details marked *(confirm)*. |
 
 ### Audit (current vs BB10, from memory)

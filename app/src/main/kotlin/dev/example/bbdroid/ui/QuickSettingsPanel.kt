@@ -1,5 +1,8 @@
 package dev.example.bbdroid.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import android.content.Intent
 import android.provider.Settings
@@ -67,7 +70,14 @@ class QsUi(
 @Composable
 fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
     val s = ui.state
-    Column(modifier.fillMaxWidth().background(BB.panelBrush).padding(top = 8.dp)) {
+    // Rounded bottom corners and a soft shadow: the panel reads as a sheet dropped over Home.
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(16.dp, QsShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(QsShape)
+            .background(BB.panelBrush)
+            .padding(top = 8.dp),
+    ) {
         Header(s)
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,7 +105,7 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
         Box(
             Modifier.fillMaxWidth().height(28.dp).clickable(onClick = ui.onClose).semantics { contentDescription = "Close quick settings" },
             contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(width = 40.dp, height = 4.dp).background(BB.Muted, PanelShape)) }
+        ) { Box(Modifier.size(width = 40.dp, height = 4.dp).background(BB.Muted, PillShape)) }
     }
 }
 
@@ -138,8 +148,9 @@ private fun RowScope.Tile(
         Modifier
             .weight(1f)
             .heightIn(min = 84.dp) // grows with large system font sizes
-            .background(if (active) BB.Accent.copy(alpha = 0.22f) else BB.Header, PanelShape)
-            .border(1.dp, if (active) BB.Accent else BB.PanelBorder, PanelShape)
+            .clip(SoftShape)
+            .background(if (active) BB.Accent.copy(alpha = 0.22f) else BB.Header, SoftShape)
+            .border(1.dp, if (active) BB.Accent.copy(alpha = 0.8f) else BB.PanelBorder.copy(alpha = 0.6f), SoftShape)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 contentDescription = label
@@ -190,3 +201,5 @@ private fun BrightnessRow(ui: QsUi) {
         }
     }
 }
+
+private val QsShape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)

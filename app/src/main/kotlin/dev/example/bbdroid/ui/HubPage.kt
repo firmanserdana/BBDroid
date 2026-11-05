@@ -185,7 +185,7 @@ private fun KindFilter(selected: HubKind?, onSelect: (HubKind?) -> Unit) {
 
 @Composable
 private fun AccessPrompt(onGrant: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(12.dp).background(BB.panelBrush, PanelShape).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(12.dp).background(BB.panelBrush, SoftShape).padding(14.dp)) {
         Text("Turn on Notification Access", color = BB.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(

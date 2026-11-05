@@ -77,3 +77,8 @@
   widget edit controls moved onto the frame; widget frames titled with the app name.
 - Search and reply use `BBTextField` instead of Material's outlined field.
 - Verified on emulator (screenshots in docs/screenshots). The keyboard and system dialogs (permissions, file picker) stay system-styled; an app can't theme them.
+
+## 2026-11-05: Softer, rounded shapes (emulator)
+- User asked for softer/rounded frame edges like a modern OS. Frames: 20 dp corners, diffuse shadow, fading hairline edge (replaces the hard bevel lines);
+  live widgets are clipped to the rounded frame. Quick settings: rounded-bottom sheet with shadow; rounded tiles, choices, edit controls and text fields;
+  pill badges and page marks. Verified on emulator (screenshots refreshed).

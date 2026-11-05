@@ -192,4 +192,4 @@ fun BBTextField(
     )
 }
 
-private val FieldShape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
+private val FieldShape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)

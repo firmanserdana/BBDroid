@@ -65,8 +65,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal val PanelShape = RoundedCornerShape(2.dp)
-internal val FrameShape = RoundedCornerShape(4.dp)
-private val IconShape = RoundedCornerShape(12.dp)
+/** Modern, soft corner scale: frames > tiles/controls > pills. */
+internal val FrameShape = RoundedCornerShape(20.dp)
+internal val SoftShape = RoundedCornerShape(14.dp)
+internal val ControlShape = RoundedCornerShape(10.dp)
+internal val PillShape = RoundedCornerShape(50)
+private val IconShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: Modifier = Modifier) {
@@ -149,7 +153,7 @@ fun PageIndicator(pageCount: Int, current: Int, onSelect: (Int) -> Unit) {
                 Modifier
                     .padding(horizontal = 3.dp)
                     .size(width = if (i < 2) 14.dp else 6.dp, height = 6.dp) // Hub and Frames get wider marks
-                    .background(if (active) BB.Accent else BB.PanelBorder, if (i < 2) PanelShape else CircleShape)
+                    .background(if (active) BB.Accent else BB.PanelBorder, if (i < 2) PillShape else CircleShape)
                     .clickable { onSelect(i) },
             )
         }
