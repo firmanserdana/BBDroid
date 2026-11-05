@@ -45,7 +45,9 @@ used a horizontal strip. We now follow BB10:
 2. **Hub:** chronological list with day headers, account rail with unread counts, filters (All/Messages/Mail/Other); tap opens the source via `PendingIntent`; long-press for mark read/unread and delete (swipes are reserved for page navigation; a swipe-to-delete row conflicted with the pager); inline reply via RemoteInput.
 3. **Peek:** drag from left edge reveals the Hub over Home with a spring animation; release past threshold to open fully.
 4. **Search:** installed apps first, then contacts (permission), then web search intent.
-5. **Quick settings:** tiles that open system settings panels (`Settings.Panel`), brightness via system settings if permission granted, flashlight via `CameraManager.setTorchMode`.
+5. **Quick settings:** pull down from just below the status bar. Clock/date/battery header; tiles: Wi-Fi, Bluetooth, Airplane (open system panels/screens),
+   Flashlight (`CameraManager.setTorchMode`), Auto-rotate and brightness (need "Modify system settings"), Do not disturb (notification policy access,
+   which the enabled Hub listener has), Volume panel, Settings.
 6. **Edit mode:** long-press to reorder/resize frames, hide apps.
 
 ## Visual tokens (from `docs/reference/retro-shell.html`)
@@ -57,8 +59,9 @@ used a horizontal strip. We now follow BB10:
 - M1: set as default home; app grid launches apps; cold start under 1 s on the device; rotation safe.
 - M2: add/remove widget frames survive reboot.
 - M3: Hub shows incoming notification within 1 s; tapping opens the right app; permission-revoked state handled with a clear prompt.
-- M4: all gestures work without conflicting with Samsung's own gestures (document what the user must disable).
-- M5: 24 h soak test, battery usage < 3% in `adb shell dumpsys batterystats` for the launcher.
+- M4: all gestures work without conflicting with Samsung's own gestures (document what the user must disable: `docs/GESTURES.md`).
+- M5: BB10 look-and-feel audit done (`docs/THEME-PLAN.md`); no text placeholders for icons; asset licence check.
+- M6: 24 h soak test, battery usage < 3% in `adb shell dumpsys batterystats` for the launcher.
 
 ## Privacy
 Hub data stays in the app's private storage. No analytics. Provide "clear Hub data". Note that notification text can include sensitive content; add an option to hide content on the lock screen.

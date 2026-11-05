@@ -60,7 +60,10 @@ class HomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshHubAccess() // user may have just granted/revoked Notification Access
+        // User may have just granted/revoked access in Settings.
+        viewModel.refreshHubAccess()
+        viewModel.refreshContactsAccess()
+        viewModel.quickSettings.refresh()
     }
 
     override fun onStop() {

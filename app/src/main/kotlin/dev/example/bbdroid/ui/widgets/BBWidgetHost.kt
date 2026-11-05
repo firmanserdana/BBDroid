@@ -28,35 +28,74 @@ class LongPressWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private var downX = 0f
     private var downY = 0f
     private var fired = false
+    private var tracking = false
+
+    init { live[this] = Unit }
     private val trigger = Runnable {
         fired = true
+        cancelChildren()
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         onLongPress?.invoke()
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+    /**
+     * Track in dispatchTouchEvent, not onInterceptTouchEvent: when no child of the widget handles the
+     * touch, CANCEL/UP go straight to onTouchEvent and the long-press timer would otherwise survive
+     * (e.g. when Compose takes the gesture over for the quick settings pull).
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                tracking = true
+                removeCallbacks(trigger)
                 fired = false; downX = ev.x; downY = ev.y
                 postDelayed(trigger, timeout)
             }
             MotionEvent.ACTION_MOVE ->
                 if (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop) removeCallbacks(trigger)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(trigger)
+            MotionEvent.ACTION_POINTER_DOWN -> removeCallbacks(trigger)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+                removeCallbacks(trigger)
+                if (fired) { fired = false; return true } // swallow the end of a long-press gesture
+            }
         }
-        return fired
+        if (fired) return true
+        return super.dispatchTouchEvent(ev)
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (fired) {
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) fired = false
-            return true
-        }
-        return super.onTouchEvent(event)
+    /** Tell the widget's own views the gesture is over (like an intercepting parent would). */
+    private fun cancelChildren() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    /** A parent gesture took over: drop the pending long-press and release the widget's pressed state. */
+    fun abortGesture() {
+        removeCallbacks(trigger)
+        if (tracking && !fired) cancelChildren()
+        tracking = false
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(trigger)
+        super.onDetachedFromWindow()
     }
 
     override fun cancelLongPress() {
         super.cancelLongPress()
         removeCallbacks(trigger)
+    }
+
+    companion object {
+        private val live = java.util.WeakHashMap<LongPressWidgetHostView, Unit>()
+
+        /**
+         * Compose's view interop stops sending events to a widget once a parent consumes the gesture,
+         * without a CANCEL, so the long-press timer would still fire. Parent gestures call this when they start.
+         */
+        fun abortAllGestures() = live.keys.toList().forEach { it.abortGesture() }
     }
 }

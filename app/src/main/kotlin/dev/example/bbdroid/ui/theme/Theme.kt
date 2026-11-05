@@ -24,6 +24,7 @@ object BB {
     val IconBottom = Color(0xFF1C1F24)
     val IconBorder = Color(0xFF444A54)
     val BarBackground = Color(0xFF000000)
+    val Danger = Color(0xFFE5484D)
 
     val panelBrush = Brush.linearGradient(listOf(PanelTop, PanelBottom))
     val iconBrush = Brush.linearGradient(listOf(IconTop, IconBottom))

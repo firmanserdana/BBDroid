@@ -35,3 +35,14 @@
 - Room 2.8.5 + KSP 2.3.13 (works with AGP 9 built-in Kotlin).
 - Verified on emulator: notification reaches Hub in ~210 ms (target < 1 s); SMS via `adb emu sms send` shows in Hub, inline reply sent (in SMS provider as sent); tap opened Messages; revoke access -> prompt; "Open settings" opens BBDroid's Notification Access page; delete works.
 - Bug found and fixed: swipe-to-delete rows also scrolled the home pager; replaced with long-press actions.
+
+## 2026-11-05: M4 quick settings, contacts search, gestures (emulator)
+- Quick settings panel pulled down from a 40 dp zone below the status bar (`topEdgePull`, Initial-pass so taps/paging/widgets still work).
+  Tiles: Wi-Fi/Bluetooth/Airplane/Volume/Settings open system panels; Flashlight (CameraManager), Do not disturb (policy access via the Hub listener),
+  Auto-rotate and brightness (WRITE_SETTINGS, user-granted). Header with clock, date, battery.
+- Search: contacts section (READ_CONTACTS asked from Search), tap opens the contact card.
+- Bug found and fixed: a pull starting on a widget also fired the widget long-press (edit mode) because Compose's view interop stops
+  sending events without a CANCEL; widget host views now track touches in dispatchTouchEvent and parent gestures abort them.
+- Verified on emulator: pull opens panel; torch on (camera service log); DND -> zen_mode 1 and back; brightness slider 102 -> 17;
+  contacts permission prompt and result; contact opens Google Contacts; horizontal swipe in the top zone still pages; widget long-press still edits.
+- Docs: `docs/GESTURES.md` (gesture map, Samsung conflicts to verify on device), `docs/THEME-PLAN.md` (new M5: BB10 look and feel; old M5 is now M6).

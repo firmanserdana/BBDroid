@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.example.bbdroid.data.AppRepository
+import dev.example.bbdroid.data.ContactEntry
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.Dispatchers
@@ -172,8 +173,12 @@ fun SearchPanel(
     query: String,
     results: List<AppEntry>,
     repository: AppRepository,
+    contacts: List<ContactEntry>,
+    contactsAccess: Boolean,
     onQueryChange: (String) -> Unit,
     onOpen: (AppEntry) -> Unit,
+    onOpenContact: (ContactEntry) -> Unit,
+    onAllowContacts: () -> Unit,
     onWebSearch: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -188,7 +193,7 @@ fun SearchPanel(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                placeholder = { Text("Search apps and the web", color = BB.Muted) },
+                placeholder = { Text("Search apps, contacts and the web", color = BB.Muted) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     results.firstOrNull()?.let(onOpen) ?: if (query.isNotBlank()) onWebSearch(query) else Unit
@@ -210,6 +215,7 @@ fun SearchPanel(
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         LazyColumn(Modifier.fillMaxSize()) {
+            if (query.isNotBlank() && results.isNotEmpty()) item { SectionHeader("Apps") }
             items(results, key = { it.key }) { app ->
                 Row(
                     Modifier.fillMaxWidth().clickable { onOpen(app) }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -220,6 +226,33 @@ fun SearchPanel(
                     Text(app.label, color = BB.Text, fontSize = 15.sp)
                 }
                 HorizontalDivider(color = BB.Divider)
+            }
+            if (query.isNotBlank() && contacts.isNotEmpty()) {
+                item { SectionHeader("Contacts") }
+                items(contacts, key = { "c${it.id}" }) { c ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenContact(c) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(36.dp).background(BB.Header, CircleShape).border(1.dp, BB.PanelBorder, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(c.name.take(1).uppercase(), color = BB.Accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(c.name, color = BB.Text, fontSize = 15.sp)
+                    }
+                    HorizontalDivider(color = BB.Divider)
+                }
+            }
+            if (query.isNotBlank() && !contactsAccess) {
+                item {
+                    Text(
+                        "Allow BBDroid to search your contacts",
+                        color = BB.Muted,
+                        fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onAllowContacts).padding(16.dp),
+                    )
+                    HorizontalDivider(color = BB.Divider)
+                }
             }
             if (query.isNotBlank()) {
                 item {
@@ -233,4 +266,15 @@ fun SearchPanel(
             }
         }
     }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        title.uppercase(),
+        color = BB.Accent,
+        fontSize = 11.sp,
+        letterSpacing = 1.sp,
+        modifier = Modifier.fillMaxWidth().background(BB.Header).padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }

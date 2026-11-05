@@ -7,7 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.MediaStore
 import android.util.Log
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -62,6 +68,7 @@ import dev.example.bbdroid.domain.GestureConfig
 import dev.example.bbdroid.domain.HomePages
 import dev.example.bbdroid.domain.paginate
 import dev.example.bbdroid.ui.theme.BB
+import dev.example.bbdroid.ui.widgets.LongPressWidgetHostView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -89,6 +96,12 @@ fun HomeScreen(
     val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
     val hubPackage by viewModel.hubPackage.collectAsStateWithLifecycle()
     val hubKind by viewModel.hubKind.collectAsStateWithLifecycle()
+    val contactResults by viewModel.contactResults.collectAsStateWithLifecycle()
+    val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
+    val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.refreshContactsAccess()
+    }
     val hubUi = HubUi(
         items = hubVisible, allItems = hubItems, access = hubAccess,
         selectedPackage = hubPackage, selectedKind = hubKind,
@@ -111,8 +124,17 @@ fun HomeScreen(
     }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
 
+    // Quick settings: 0 = hidden, 1 = fully pulled down. Driven by the top-edge pull.
+    val qs = remember { Animatable(0f) }
+    fun setQs(open: Boolean) = scope.launch {
+        if (open) viewModel.quickSettings.refresh()
+        qs.animateTo(if (open) 1f else 0f, tween(GestureConfig.PANEL_ANIM_MS))
+    }
+    fun releaseQs() = setQs(qs.value >= GestureConfig.QS_OPEN_FRACTION)
+
     fun goHome() {
         searchOpen = false
+        scope.launch { qs.snapTo(0f) }
         viewModel.setQuery("")
         viewModel.setEditMode(false)
         scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
@@ -124,6 +146,7 @@ fun HomeScreen(
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
     BackHandler {
         when {
+            qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
             editMode -> viewModel.setEditMode(false)
             else -> goHome()
@@ -143,9 +166,31 @@ fun HomeScreen(
     }
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { GestureConfig.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
+    val qsZonePx = with(density) { GestureConfig.TOP_EDGE_ZONE_DP.dp.toPx() }
+    val qsTravelPx = with(density) { GestureConfig.QS_PULL_DISTANCE_DP.dp.toPx() }
+    val qsUi = QsUi(
+        state = qsState,
+        onTorch = viewModel.quickSettings::setTorch,
+        onAutoRotate = { viewModel.quickSettings.setAutoRotate(it) },
+        onDnd = { viewModel.quickSettings.setDnd(it) },
+        onBrightness = { viewModel.quickSettings.setBrightness(it) },
+        onAutoBrightness = { viewModel.quickSettings.setAutoBrightness(it) },
+        onOpen = { intent -> scope.launch { qs.snapTo(0f) }; context.startSafely(intent) },
+        onGrantWriteSettings = { scope.launch { qs.snapTo(0f) }; context.startSafely(viewModel.quickSettings.writeSettingsIntent()) },
+        onClose = { setQs(false) },
+    )
 
     Box(Modifier.fillMaxSize().background(BB.Background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .topEdgePull(
+                    enabled = !editMode && !searchOpen && !pickerOpen,
+                    zonePx = qsZonePx,
+                    onStart = { LongPressWidgetHostView.abortAllGestures() },
+                    onDrag = { dy -> scope.launch { qs.snapTo((dy / qsTravelPx).coerceIn(0f, 1f)) } },
+                    onEnd = { releaseQs() },
+                ),
+        ) {
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -260,6 +305,31 @@ fun HomeScreen(
             ) { HubPage(hubUi) }
         }
 
+        if (qs.value > 0f) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * qs.value))
+                    .clickable(interactionSource = null, indication = null) { setQs(false) },
+            )
+            QuickSettingsPanel(
+                qsUi,
+                Modifier
+                    .graphicsLayer { translationY = -(1f - qs.value) * size.height }
+                    .statusBarsPadding()
+                    .pointerInput(Unit) {
+                        var dy = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { dy = 0f },
+                            onDragEnd = { if (dy < -qsTravelPx / 4) setQs(false) else setQs(true) },
+                            onDragCancel = { setQs(true) },
+                            onVerticalDrag = { _, d ->
+                                dy += d
+                                scope.launch { qs.snapTo((1f + dy / qsTravelPx).coerceIn(0f, 1f)) }
+                            },
+                        )
+                    },
+            )
+        }
+
         AnimatedVisibility(
             visible = searchOpen,
             enter = slideInVertically(tween(GestureConfig.PANEL_ANIM_MS)) { it / 3 } + fadeIn(tween(GestureConfig.PANEL_ANIM_MS)),
@@ -269,8 +339,12 @@ fun HomeScreen(
                 query = query,
                 results = results,
                 repository = viewModel.repository,
+                contacts = contactResults,
+                contactsAccess = contactsAccess,
                 onQueryChange = viewModel::setQuery,
                 onOpen = ::launch,
+                onOpenContact = { context.startSafely(viewModel.contacts.viewIntent(it)) },
+                onAllowContacts = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) },
                 onWebSearch = { q ->
                     context.startSafely(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q))
                 },

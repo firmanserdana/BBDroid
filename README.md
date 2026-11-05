@@ -15,6 +15,10 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|---|
 | ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Reply](docs/screenshots/hub-reply.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
+| Quick settings (pull down) | Search with contacts |
+|---|---|
+| ![Quick settings](docs/screenshots/quick-settings.png) | ![Search with contacts](docs/screenshots/search-contacts.png) |
+
 *Screenshots: Android 16 emulator at the Note10's 1080×2280 resolution.*
 
 ## How it works
@@ -23,13 +27,16 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 - **Active Frames:** live widgets you pin, plus cards for the apps you opened from BBDroid (up to 8, most recent first).
   Long-press to edit: add widgets, reorder (◀ ▶), remove (✕).
 - **App grid:** 4 columns, paged, BB10-style tiles.
-- **Bottom bar:** Phone, Search, Camera. Search finds apps and falls back to a web search.
+- **Bottom bar:** Phone, Search, Camera. Search finds apps, then contacts (asks for permission), then offers a web search.
+- **Quick settings:** pull down from just below the status bar. Flashlight, Do not disturb, auto-rotate and brightness switch directly;
+  Wi-Fi, Bluetooth and airplane mode open the system panel (Android doesn't let normal apps toggle them).
 - **Hub:** one list of your notifications, newest first, grouped by day. Account rail on the left (per app, unread counts),
   filters (All / Messages / Mail / Other). Tap opens the source; inline **Reply** where the app supports it;
   long-press for Mark read/unread and Delete. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
-- **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none).
+- **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
+  Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 
 ### Honest limits of a normal Android app (Tier 1)
 - Frames can't show live thumbnails of other apps' windows, or the system's recent apps. That needs the ROM tier.
@@ -42,8 +49,9 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 | M1: skeleton, home app, app grid, search, theme | Done on emulator; Note10 test pending |
 | M2: widget frames, long-press edit mode | Done on emulator (survive reboot); Note10 test pending |
 | M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 test pending |
-| M4: quick settings, contacts search, gestures | Next |
-| M5: settings, backup, accessibility, battery | Planned |
+| M4: quick settings, contacts search, gestures | Done on emulator; Note10 test pending |
+| M5: BB10 look and feel: original icons, uniform app icons, type, components, motion ([plan](docs/THEME-PLAN.md)) | Next |
+| M6: settings, backup, accessibility, battery | Planned |
 
 Later tiers: LineageOS 23.2 integration (priv-app, recents, overlays), then an optional SystemUI fork. See `docs/PLAN.md`.
 

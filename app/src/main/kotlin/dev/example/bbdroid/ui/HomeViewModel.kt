@@ -5,6 +5,9 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.example.bbdroid.data.AppRepository
+import dev.example.bbdroid.data.ContactEntry
+import dev.example.bbdroid.data.ContactsRepository
+import dev.example.bbdroid.data.QuickSettings
 import dev.example.bbdroid.data.WidgetRepository
 import dev.example.bbdroid.data.hub.HubItem
 import dev.example.bbdroid.data.hub.HubLive
@@ -19,6 +22,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -96,6 +101,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setQuery(q: String) { _query.value = q }
 
+    // --- Search: contacts ---
+    val contacts = ContactsRepository(app)
+    private val _contactsAccess = MutableStateFlow(contacts.hasAccess())
+    val contactsAccess: StateFlow<Boolean> = _contactsAccess.asStateFlow()
+    fun refreshContactsAccess() { _contactsAccess.value = contacts.hasAccess() }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val contactResults: StateFlow<List<ContactEntry>> = combine(_query, _contactsAccess) { q, ok -> q to ok }
+        .debounce(120)
+        .mapLatest { (q, ok) -> if (ok) contacts.search(q) else emptyList() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // --- Quick settings ---
+    val quickSettings = QuickSettings(app)
+
     fun launch(app: AppEntry): Boolean {
         val ok = repository.launch(app)
         if (ok) updateFrames { it.opened(app.key) }
@@ -108,6 +128,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         frameStack.update(change)
         prefs.edit().putString(KEY_FRAMES, frameStack.value.keys.joinToString("\n")).apply()
     }
+
+    override fun onCleared() = quickSettings.close()
 
     private companion object { const val KEY_FRAMES = "frames" }
 }

@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Search: contacts (runtime permission, asked from Search). -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Quick settings: brightness/auto-rotate (user grants "Modify system settings"),
+         Do Not Disturb (policy access; enabled notification listeners have it), Wi-Fi state. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
     <!-- Package visibility (Android 11+): see launchable apps and the targets of the bottom bar. -->
     <queries>
         <intent>
