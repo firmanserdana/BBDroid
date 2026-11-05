@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.components.BBTextField
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -272,16 +273,11 @@ private fun RowAction(icon: Int, label: String, onClick: () -> Unit) {
 private fun ReplyField(onSend: (String) -> Unit, onCancel: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = text, onValueChange = { text = it }, singleLine = true,
-            placeholder = { Text("Reply", color = BB.Muted) },
+        BBTextField(
+            value = text, onValueChange = { text = it },
+            placeholder = "Reply",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend(text) }),
-            shape = PanelShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BB.Accent, unfocusedBorderColor = BB.Muted, cursorColor = BB.Accent,
-                focusedTextColor = BB.Text, unfocusedTextColor = BB.Text,
-            ),
             modifier = Modifier.weight(1f),
         )
         IconAction(BBIcons.send, "Send", tint = BB.Accent) { if (text.isNotBlank()) onSend(text) }

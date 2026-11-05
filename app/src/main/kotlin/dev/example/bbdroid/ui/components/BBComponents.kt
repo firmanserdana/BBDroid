@@ -16,9 +16,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -142,3 +146,50 @@ fun BBSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = 
         drawRoundRect(BB.Accent, Offset(x - thumb / 2 + 5.dp.toPx(), cy - 1.dp.toPx()), Size(thumb - 10.dp.toPx(), 2.dp.toPx()))
     }
 }
+
+/**
+ * BB10-style text field: flat dark well, thin inner border that turns cyan with focus, optional leading icon.
+ * Replaces Material's outlined field (floating label, pill corners), which looked stock.
+ */
+@Composable
+fun BBTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes leadingIcon: Int? = null,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+) {
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(color = BB.Text, fontSize = 16.sp),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(BB.Accent),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        modifier = modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = placeholder },
+        decorationBox = { inner ->
+            androidx.compose.foundation.layout.Row(
+                Modifier
+                    .background(BB.Background, FieldShape)
+                    .border(1.dp, if (focused) BB.Accent else BB.PanelBorder, FieldShape)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leadingIcon != null) {
+                    BBIcon(leadingIcon, null, tint = if (focused) BB.Accent else BB.Muted, size = 18.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+                }
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) Text(placeholder, color = BB.Muted, fontSize = 16.sp, maxLines = 1)
+                    inner()
+                }
+            }
+        },
+    )
+}
+
+private val FieldShape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)

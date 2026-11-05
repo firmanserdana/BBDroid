@@ -69,3 +69,11 @@
 - Verified on emulator: save to Downloads (file contents checked), restore after removing a frame/widget and changing look (all back, no
   duplicates on second restore), retention/Clear options shown, 130% font layout. Battery pre-check (60 s idle on Home): 0% CPU, no alarms,
   jobs or app wakelocks (only system launch/touch-sound locks). Real battery numbers need the Note10.
+
+## 2026-11-05: BB10 theming of frames, widgets and fields (emulator)
+- User asked for frames and edges to look BB10, not stock AOSP.
+- Widgets: night-mode configuration context + BB tonal palette (`setColorResources`) for hosted widgets; Google Clock/Calendar widgets now dark with cyan.
+- Frames: unified `FrameShell` (bevel edges, clipped content, title strip with app name and unread badge); app frames show the latest Hub item;
+  widget edit controls moved onto the frame; widget frames titled with the app name.
+- Search and reply use `BBTextField` instead of Material's outlined field.
+- Verified on emulator (screenshots in docs/screenshots). The keyboard and system dialogs (permissions, file picker) stay system-styled; an app can't theme them.

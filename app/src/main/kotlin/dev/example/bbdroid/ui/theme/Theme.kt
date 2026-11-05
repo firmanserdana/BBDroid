@@ -32,8 +32,17 @@ object BB {
     val BarBackground = Color(0xFF000000)
     val Danger = Color(0xFFE5484D)
 
+    // Active Frame cards: bevelled dark glass look.
+    val FrameTop = Color(0xFF262A31)
+    val FrameBottom = Color(0xFF14161A)
+    val FrameBorder = Color(0xFF30353D)
+    val FrameHighlight = Color(0x1FFFFFFF) // 12% white top edge
+    val FrameShadow = Color(0x66000000)
+    val FrameStrip = Color(0xCC0A0B0D)
+
     val panelBrush = Brush.linearGradient(listOf(PanelTop, PanelBottom))
     val iconBrush = Brush.linearGradient(listOf(IconTop, IconBottom))
+    val frameBrush = Brush.verticalGradient(listOf(FrameTop, FrameBottom))
 }
 
 /** Cyan press highlight instead of Material's grey ripple (BB10 lit items in the accent colour). */

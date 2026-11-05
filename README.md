@@ -29,6 +29,8 @@ Icon set ([Subway](https://github.com/pixle/subway) by Mariusz Ostrowski, CC BY 
 Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 
 - **Active Frames:** live widgets you pin, plus cards for the apps you opened from BBDroid (up to 8, most recent first).
+  Every frame is a BB10-style card with a title strip; app frames show the app's latest Hub message and unread count.
+  Widgets are drawn in a dark theme with BBDroid's cyan palette instead of stock Material You colours.
   Long-press to edit: add widgets, reorder (◀ ▶), remove (✕).
 - **App grid:** 4 columns, paged, BB10-style tiles.
 - **Bottom bar:** Phone, Search, Camera. Search finds apps, then contacts (asks for permission), then offers a web search.

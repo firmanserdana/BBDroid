@@ -52,6 +52,14 @@ import dev.example.bbdroid.data.WidgetRepository
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.ui.theme.BB
 import dev.example.bbdroid.ui.widgets.LongPressWidgetHostView
+import dev.example.bbdroid.ui.widgets.WidgetTheme
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.ceil
 
 /**
@@ -72,6 +80,7 @@ fun FramesPage(
     onMoveWidget: (Int, Int) -> Unit,
     onOpenPicker: () -> Unit,
     onOpenSettings: () -> Unit,
+    hubSummary: (String) -> FrameHub?,
 ) {
     val enterEdit = { onEdit(true) }
     Column(Modifier.fillMaxSize()) {
@@ -107,7 +116,7 @@ fun FramesPage(
                 WidgetFrame(id, widgets, editMode, enterEdit, onRemoveWidget, onMoveWidget)
             }
             items(frames, key = { "a${it.key}" }) { app ->
-                AppFrameCard(app, apps, editMode, onOpen, onClose, enterEdit)
+                AppFrameCard(app, apps, hubSummary(app.packageName), editMode, onOpen, onClose, enterEdit)
             }
         }
     }
@@ -141,6 +150,57 @@ private fun frameHeight(info: AppWidgetProviderInfo, density: Float): Dp {
     return (cells * 100).coerceIn(120, 380).dp
 }
 
+/** Latest Hub activity for an app, shown live on its frame (BB10 frames showed the app's current content). */
+data class FrameHub(val unread: Int, val title: String, val text: String)
+
+private val TitleStripHeight = 32.dp
+
+/**
+ * One BB10 Active Frame: dark bevelled card (light top edge, dark bottom edge), content clipped inside,
+ * and a title strip along the bottom. Accent outline while editing. Used for widget and app frames alike.
+ */
+@Composable
+private fun FrameShell(
+    title: String,
+    editMode: Boolean,
+    modifier: Modifier = Modifier,
+    badge: Int = 0,
+    trailing: @Composable () -> Unit = {},
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(
+        modifier
+            .clip(FrameShape)
+            .background(BB.frameBrush)
+            .drawWithContent {
+                drawContent()
+                val px = 1.dp.toPx()
+                drawRect(BB.FrameHighlight, size = Size(size.width, px))                                   // lit top edge
+                drawRect(BB.FrameShadow, topLeft = Offset(0f, size.height - px), size = Size(size.width, px)) // dark bottom edge
+            }
+            .border(1.dp, if (editMode) BB.Accent else BB.FrameBorder, FrameShape),
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), content = content)
+        Row(
+            Modifier.fillMaxWidth().height(TitleStripHeight).background(BB.FrameStrip).padding(start = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title, color = BB.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            if (badge > 0) {
+                Text(
+                    if (badge > 99) "99+" else badge.toString(),
+                    color = BB.Background, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = 4.dp).background(BB.Accent, PanelShape).padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+            trailing()
+        }
+    }
+}
+
 @Composable
 private fun WidgetFrame(
     id: Int,
@@ -151,15 +211,25 @@ private fun WidgetFrame(
     onMove: (Int, Int) -> Unit,
 ) {
     val info = remember(id) { widgets.info(id) } ?: return
+    val context = LocalContext.current
+    // Title like BB10 frames: the app's name (the widget's own label is often generic, e.g. "Digital").
+    val label = remember(id) {
+        runCatching {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
+        }.getOrNull() ?: runCatching { info.loadLabel(context.packageManager) }.getOrNull() ?: "Widget"
+    }
     val density = LocalDensity.current.density
-    Box(
-        Modifier.fillMaxWidth().height(frameHeight(info, density))
-            .background(BB.panelBrush, PanelShape)
-            .border(1.dp, if (editMode) BB.Accent else BB.PanelBorder, PanelShape),
+    FrameShell(
+        title = label,
+        editMode = editMode,
+        modifier = Modifier.fillMaxWidth().height(frameHeight(info, density) + TitleStripHeight),
     ) {
         AndroidView(
             factory = { ctx ->
-                (widgets.host.createView(ctx, id, info) as LongPressWidgetHostView).apply {
+                // Dark configuration + BB palette so the widget doesn't look like stock Material You.
+                (widgets.host.createView(WidgetTheme.context(ctx), id, info) as LongPressWidgetHostView).apply {
+                    setColorResources(WidgetTheme.colors)
                     setPadding(0, 0, 0, 0)
                     // Tell the widget its real size so it can pick the right layout (Android 12+ API).
                     addOnLayoutChangeListener { v, l, t, r, b, ol, ot, orr, ob ->
@@ -173,20 +243,18 @@ private fun WidgetFrame(
                 }
             },
             update = { it.onLongPress = onLongPress },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(4.dp),
         )
         if (editMode) {
-            // Blocks touches to the widget while editing and shows the controls.
+            // Dims and blocks the widget while editing; controls sit on the frame so the title stays readable.
             Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))
-                    .pointerInput(Unit) { detectTapGestures { } },
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { } },
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    Modifier.align(Alignment.BottomEnd).background(BB.Background.copy(alpha = 0.85f)),
-                ) {
-                    IconAction(BBIcons.left, "Move earlier", size = 18.dp) { onMove(id, -1) }
-                    IconAction(BBIcons.right, "Move later", size = 18.dp) { onMove(id, 1) }
-                    IconAction(BBIcons.close, "Remove widget", size = 16.dp) { onRemove(id) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EditControl(BBIcons.left, "Move earlier") { onMove(id, -1) }
+                    EditControl(BBIcons.right, "Move later") { onMove(id, 1) }
+                    EditControl(BBIcons.close, "Remove widget", tint = BB.Danger) { onRemove(id) }
                 }
             }
         }
@@ -198,37 +266,48 @@ private fun WidgetFrame(
 private fun AppFrameCard(
     app: AppEntry,
     repository: AppRepository,
+    hub: FrameHub?,
     editMode: Boolean,
     onOpen: (AppEntry) -> Unit,
     onClose: (AppEntry) -> Unit,
     onLongPress: () -> Unit,
 ) {
     val tracker = rememberLaunchTracker()
-    Column(
-        Modifier
+    FrameShell(
+        title = app.label,
+        editMode = editMode,
+        badge = hub?.unread ?: 0,
+        modifier = Modifier
             .then(tracker.modifier)
             .aspectRatio(0.62f) // tall cards, roughly the screen's shape like BB10 frames
-            .background(BB.panelBrush, PanelShape)
-            .border(1.dp, if (editMode) BB.Accent else BB.PanelBorder, PanelShape)
             .combinedClickable(
                 onClick = { if (!editMode) { tracker.mark(); onOpen(app) } },
                 onLongClick = onLongPress,
                 onClickLabel = "Open ${app.label}",
                 onLongClickLabel = "Edit frames",
             ),
+        trailing = { IconAction(BBIcons.close, "Close ${app.label}", tint = BB.TextIcon, size = 13.dp) { onClose(app) } },
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AppIconImage(app, repository, 56.dp)
-        }
-        Row(
-            Modifier.fillMaxWidth().background(BB.Background.copy(alpha = 0.6f)).padding(start = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                app.label, color = BB.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            IconAction(BBIcons.close, "Close ${app.label}", tint = BB.TextIcon, size = 14.dp) { onClose(app) }
+        if (hub == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppIconImage(app, repository, 52.dp) }
+        } else {
+            // Live-ish content: the app's latest Hub item, like a BB10 frame showing the newest message.
+            Column(Modifier.fillMaxSize().padding(10.dp)) {
+                AppIconImage(app, repository, 30.dp)
+                Spacer(Modifier.weight(1f))
+                Text(hub.title, color = BB.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(hub.text, color = BB.TextIcon, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
+}
+
+/** Square edit button drawn on a frame in edit mode. */
+@Composable
+private fun EditControl(icon: Int, description: String, tint: Color = BB.Text, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).background(BB.Header, PanelShape).border(1.dp, BB.FrameBorder, PanelShape)
+            .clickable(onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { BBIcon(icon, null, tint = tint, size = 18.dp) }
 }

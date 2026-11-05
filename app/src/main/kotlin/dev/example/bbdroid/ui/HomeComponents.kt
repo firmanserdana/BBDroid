@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.components.BBTextField
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.components.BBIcons
 import dev.example.bbdroid.ui.components.BBIcon
@@ -64,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal val PanelShape = RoundedCornerShape(2.dp)
+internal val FrameShape = RoundedCornerShape(4.dp)
 private val IconShape = RoundedCornerShape(12.dp)
 
 @Composable
@@ -197,23 +199,15 @@ fun SearchPanel(
             Modifier.fillMaxWidth().background(BB.Header).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            BBTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                singleLine = true,
-                placeholder = { Text("Search apps, contacts and the web", color = BB.Muted) },
+                placeholder = "Search apps, contacts and the web",
+                leadingIcon = BBIcons.search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     results.firstOrNull()?.let(onOpen) ?: if (query.isNotBlank()) onWebSearch(query) else Unit
                 }),
-                shape = PanelShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = BB.Accent,
-                    unfocusedBorderColor = BB.Muted,
-                    cursorColor = BB.Accent,
-                    focusedTextColor = BB.Text,
-                    unfocusedTextColor = BB.Text,
-                ),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
             IconAction(BBIcons.close, "Close search", tint = BB.Muted, size = 18.dp, onClick = onClose)

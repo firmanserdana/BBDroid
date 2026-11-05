@@ -130,6 +130,13 @@ fun HomeScreen(
         onReply = viewModel::replyHub,
         onGrantAccess = { context.startSafely(viewModel.hub.accessSettingsIntent()) },
     )
+    // Newest Hub item and unread count per app, shown on that app's Active Frame.
+    val frameHub = remember(hubItems) {
+        hubItems.groupBy { it.packageName }.mapValues { (_, items) ->
+            val latest = items.maxBy { it.postedAt }
+            FrameHub(unread = items.count { it.unread }, title = latest.title, text = latest.text)
+        }
+    }
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
     val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty()
 
@@ -244,6 +251,7 @@ fun HomeScreen(
                         onMoveWidget = viewModel::moveWidget,
                         onOpenPicker = { viewModel.setPickerOpen(true) },
                         onOpenSettings = { viewModel.setSettingsOpen(true) },
+                        hubSummary = { frameHub[it] },
                     )
                     else -> AppGridPage(
                         apps = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },

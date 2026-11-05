@@ -10,6 +10,9 @@
 | Components | Done: action items (icon + label), flat BB10-style slider, cyan press highlight (ripple), no overscroll stretch. Overflow side menu: not yet needed. |
 | Motion | Done: apps zoom open from the tapped tile/frame (ActivityOptions scale-up); Peek parallax; haptic tick at Peek's open point. Not done: zoom back into the frame on return. |
 | Wallpaper | Done: Look > Wallpaper behind Active Frames (on by default, dimmed). |
+| Hosted widgets | Done: inflated in a dark (night) configuration and given a BB tonal palette (cyan accent1, blue-grey neutrals) via `AppWidgetHostView.setColorResources`, so Material You widgets render dark/cyan instead of stock. Widgets with hard-coded colours or shapes keep them. (`ui/widgets/WidgetTheme.kt`) |
+| Frame cards | Done: one `FrameShell` for widget and app frames: bevelled dark card (lit top edge, dark bottom edge), contents clipped, title strip with app name and unread badge; app frames show the app's latest Hub item. Edit controls sit on the frame. |
+| Text fields | Done: `BBTextField` (flat dark well, cyan focus border, leading icon) replaces Material's outlined field in Search and Hub reply. |
 | Design audit table | Partial: see below; needs the user's BB10 screenshots to confirm details marked *(confirm)*. |
 
 ### Audit (current vs BB10, from memory)
