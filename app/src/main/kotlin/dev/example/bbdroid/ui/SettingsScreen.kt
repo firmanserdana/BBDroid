@@ -1,0 +1,181 @@
+package dev.example.bbdroid.ui
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.example.bbdroid.BuildConfig
+import dev.example.bbdroid.data.hub.HubSettings
+import dev.example.bbdroid.ui.components.BBIcon
+import dev.example.bbdroid.ui.components.BBIcons
+import dev.example.bbdroid.ui.components.IconAction
+import dev.example.bbdroid.ui.theme.BB
+
+/** BBDroid settings: home role, look, Hub, permissions, layout backup, about/credits. Opened from Edit Frames. */
+@Composable
+fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
+    val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val retention by viewModel.retentionDays.collectAsStateWithLifecycle()
+    val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
+    val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
+    val qs by viewModel.quickSettings.state.collectAsStateWithLifecycle()
+    val message by viewModel.backupMessage.collectAsStateWithLifecycle()
+
+    val roleManager = remember { context.getSystemService(RoleManager::class.java) }
+    var isHome by remember { mutableStateOf(roleManager.isRoleHeld(RoleManager.ROLE_HOME)) }
+    LifecycleResumeEffect(Unit) {
+        isHome = roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+        onPauseOrDispose { }
+    }
+    val requestHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        isHome = roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let(viewModel::exportLayout)
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importLayout)
+    }
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(message) { if (message != null) { kotlinx.coroutines.delay(6000); viewModel.backupMessage.value = null } }
+
+    Column(
+        Modifier.fillMaxSize().background(BB.AppBackground)
+            .pointerInput(Unit) { detectTapGestures { } } // full-screen: don't let taps reach Home underneath
+            .statusBarsPadding().navigationBarsPadding(),
+    ) {
+        Row(Modifier.fillMaxWidth().background(BB.Header).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            BBIcon(BBIcons.settings, null, tint = BB.Accent, size = 20.dp)
+            Text(
+                "BBDroid settings", color = BB.Text, fontSize = 20.sp, fontWeight = FontWeight.Light,
+                modifier = Modifier.weight(1f).padding(start = 12.dp).semantics { heading() },
+            )
+            IconAction(BBIcons.close, "Close settings", tint = BB.Muted, size = 16.dp, onClick = onClose)
+        }
+        HorizontalDivider(color = BB.Accent, thickness = 2.dp)
+
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            message?.let {
+                Text(it, color = BB.Text, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(BB.Accent.copy(alpha = 0.2f)).padding(14.dp))
+            }
+
+            Section("Home")
+            if (isHome) {
+                Status("BBDroid is your home app")
+            } else {
+                Link("Make BBDroid your home app") { requestHome.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)) }
+            }
+
+            Section("Look")
+            Option("App icons", "Monochrome uses each app's single-colour icon (Android 13+) where it has one.") {
+                Choice("Colour", !monoIcons) { viewModel.setMonoIcons(false) }
+                Choice("Monochrome", monoIcons) { viewModel.setMonoIcons(true) }
+            }
+            Option("Wallpaper behind Active Frames", "Shows your system wallpaper, dimmed.") {
+                Choice("On", wallpaper) { viewModel.setWallpaper(true) }
+                Choice("Off", !wallpaper) { viewModel.setWallpaper(false) }
+            }
+
+            Section("Hub")
+            if (hubAccess) Status("Notification Access is on") else Link("Turn on Notification Access") { context.startSafely(viewModel.hub.accessSettingsIntent()) }
+            Option("Keep history for", "Older Hub items are removed. Everything stays on this phone.") {
+                HubSettings.RETENTION_CHOICES.forEach { days -> Choice("$days days", retention == days) { viewModel.setRetentionDays(days) } }
+            }
+            Link(if (confirmClear) "Tap again to delete all Hub items" else "Clear Hub", danger = true) {
+                if (confirmClear) { viewModel.clearHub(); confirmClear = false } else confirmClear = true
+            }
+
+            Section("Permissions")
+            Status(if (contactsAccess) "Contacts in Search: allowed" else "Contacts in Search: not allowed (Search asks when needed)")
+            if (qs.canWriteSettings) Status("Brightness and auto-rotate: allowed")
+            else Link("Allow brightness and auto-rotate control") { context.startSafely(viewModel.quickSettings.writeSettingsIntent()) }
+
+            Section("Layout backup")
+            Text(
+                "Saves your frames, widget list and look options to a file. Widgets that need a setup screen must be added again after restoring.",
+                color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            Link("Save layout…") { save.launch("bbdroid-layout.json") }
+            Link("Restore layout…") { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+
+            Section("Gestures")
+            Text(
+                "Pull down below the status bar: quick settings. Swipe up on the bottom bar: back to Frames. " +
+                    "Swipe up then right, or drag from the left edge: Peek at the Hub. Long-press a frame: edit.",
+                color = BB.Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+
+            Section("About")
+            Status("BBDroid ${BuildConfig.VERSION_NAME}")
+            Text(
+                "Icons: Subway icon set by Mariusz Ostrowski, licensed CC BY 4.0 (converted and tinted). " +
+                    "BBDroid is not affiliated with BlackBerry Limited.",
+                color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            Link("Icon set source and licence") {
+                context.startSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/pixle/subway")))
+            }
+            Link("CC BY 4.0 licence") {
+                context.startSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://creativecommons.org/licenses/by/4.0/")))
+            }
+            Text("", modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(
+        title.uppercase(), color = BB.Accent, fontSize = 11.sp, letterSpacing = 1.sp,
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).background(BB.Header)
+            .padding(horizontal = 16.dp, vertical = 6.dp).semantics { heading() },
+    )
+}
+
+@Composable
+private fun Status(text: String) {
+    Text(text, color = BB.TextIcon, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
+}
+
+@Composable
+private fun Link(text: String, danger: Boolean = false, onClick: () -> Unit) {
+    Text(
+        text, color = if (danger) BB.Danger else BB.Accent, fontSize = 14.sp,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+    )
+    HorizontalDivider(color = BB.Divider)
+}

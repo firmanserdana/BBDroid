@@ -12,7 +12,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 private const val TAG = "BBDroid"
-private const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000 // keep 30 days of Hub history
 
 /**
  * Feeds the Hub. Needs the user to grant Notification Access in Android settings.
@@ -32,7 +31,7 @@ class HubListenerService : NotificationListenerService() {
             HubLive.handles.clear()
             dao.setAllInactive()
             active.forEach { ingest(it) }
-            dao.deleteOlderThan(System.currentTimeMillis() - RETENTION_MS)
+            dao.deleteOlderThan(System.currentTimeMillis() - HubSettings.retentionMs(this@HubListenerService))
         }
     }
 

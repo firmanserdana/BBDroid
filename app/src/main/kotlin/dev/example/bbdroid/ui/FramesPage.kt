@@ -71,11 +71,11 @@ fun FramesPage(
     onRemoveWidget: (Int) -> Unit,
     onMoveWidget: (Int, Int) -> Unit,
     onOpenPicker: () -> Unit,
-    onOpenLook: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val enterEdit = { onEdit(true) }
     Column(Modifier.fillMaxSize()) {
-        if (editMode) EditBar(onAdd = onOpenPicker, onLook = onOpenLook, onDone = { onEdit(false) })
+        if (editMode) EditBar(onAdd = onOpenPicker, onSettings = onOpenSettings, onDone = { onEdit(false) })
 
         if (widgetIds.isEmpty() && frames.isEmpty() && !editMode) {
             Box(
@@ -114,13 +114,13 @@ fun FramesPage(
 }
 
 @Composable
-private fun EditBar(onAdd: () -> Unit, onLook: () -> Unit, onDone: () -> Unit) {
+private fun EditBar(onAdd: () -> Unit, onSettings: () -> Unit, onDone: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(BB.Header).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Edit Frames", color = BB.Text, fontSize = 18.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
-        ActionItem(BBIcons.palette, "Look", onClick = onLook)
+        ActionItem(BBIcons.settings, "Settings", onClick = onSettings)
         ActionItem(BBIcons.widget, "Add widget", tint = BB.Accent, onClick = onAdd)
         ActionItem(BBIcons.done, "Done", onClick = onDone)
         Spacer(Modifier.width(6.dp))
@@ -210,7 +210,12 @@ private fun AppFrameCard(
             .aspectRatio(0.62f) // tall cards, roughly the screen's shape like BB10 frames
             .background(BB.panelBrush, PanelShape)
             .border(1.dp, if (editMode) BB.Accent else BB.PanelBorder, PanelShape)
-            .combinedClickable(onClick = { if (!editMode) { tracker.mark(); onOpen(app) } }, onLongClick = onLongPress),
+            .combinedClickable(
+                onClick = { if (!editMode) { tracker.mark(); onOpen(app) } },
+                onLongClick = onLongPress,
+                onClickLabel = "Open ${app.label}",
+                onLongClickLabel = "Edit frames",
+            ),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             AppIconImage(app, repository, 56.dp)

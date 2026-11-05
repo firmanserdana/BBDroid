@@ -1,5 +1,8 @@
 package dev.example.bbdroid.ui
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import dev.example.bbdroid.ui.components.ActionItem
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.components.BBIcons
@@ -204,7 +207,21 @@ private fun HubRow(item: HubItem, ui: HubUi) {
     Column(Modifier.fillMaxWidth().background(if (actions) BB.Header else BB.AppBackground)) {
         Row(
             Modifier.fillMaxWidth()
-                .combinedClickable(onClick = { if (actions) actions = false else ui.onOpen(item) }, onLongClick = { actions = !actions })
+                .combinedClickable(
+                    onClick = { if (actions) actions = false else ui.onOpen(item) },
+                    onLongClick = { actions = !actions },
+                    onClickLabel = "Open",
+                    onLongClickLabel = "Show actions",
+                )
+                // TalkBack users get the long-press actions directly in the actions menu.
+                .semantics {
+                    stateDescription = if (item.unread) "Unread" else "Read"
+                    customActions = buildList {
+                        if (ui.canReply(item)) add(CustomAccessibilityAction("Reply") { replying = true; true })
+                        add(CustomAccessibilityAction(if (item.unread) "Mark read" else "Mark unread") { ui.onSetRead(item, item.unread); true })
+                        add(CustomAccessibilityAction("Delete") { ui.onDelete(item); true })
+                    }
+                }
                 .padding(end = 12.dp),
         ) {
             Box(Modifier.width(4.dp).height(64.dp).background(if (item.unread) BB.Accent else BB.AppBackground))

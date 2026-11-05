@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import androidx.compose.foundation.layout.heightIn
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -79,7 +80,7 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(BBIcons.rotate, "Auto-rotate", s.autoRotate.takeIf { s.canWriteSettings }, status = if (s.canWriteSettings) null else "Allow") {
+                Tile(BBIcons.rotate, "Rotation", s.autoRotate.takeIf { s.canWriteSettings }, status = if (s.canWriteSettings) null else "Allow") {
                     if (s.canWriteSettings) ui.onAutoRotate(!s.autoRotate) else ui.onGrantWriteSettings()
                 }
                 Tile(BBIcons.dnd, "Do not disturb", s.dndOn.takeIf { s.canControlDnd }, status = if (s.canControlDnd) null else "Settings") {
@@ -107,8 +108,10 @@ private fun Header(s: QsState) {
         Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(date), color = BB.Text, fontSize = 34.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.width(12.dp))
         Text(
-            DateFormat.getDateInstance(DateFormat.FULL).format(date),
-            color = BB.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(bottom = 6.dp),
+            android.text.format.DateFormat.format(
+                android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEMMMd"), date,
+            ).toString(),
+            color = BB.Muted, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(bottom = 6.dp),
         )
         if (s.batteryPercent >= 0) {
             Text(
@@ -134,7 +137,7 @@ private fun RowScope.Tile(
     Column(
         Modifier
             .weight(1f)
-            .height(84.dp)
+            .heightIn(min = 84.dp) // grows with large system font sizes
             .background(if (active) BB.Accent.copy(alpha = 0.22f) else BB.Header, PanelShape)
             .border(1.dp, if (active) BB.Accent else BB.PanelBorder, PanelShape)
             .clickable(enabled = enabled, onClick = onClick)

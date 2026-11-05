@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,55 +57,18 @@ fun rememberLaunchTracker(): LaunchTracker {
     return remember(source) { LaunchTracker(source) }
 }
 
-/** BB10-style options sheet for the look of Home. Opened from Edit Frames. */
 @Composable
-fun LookSheet(
-    monoIcons: Boolean,
-    onMonoIcons: (Boolean) -> Unit,
-    wallpaper: Boolean,
-    onWallpaper: (Boolean) -> Unit,
-    onClose: () -> Unit,
-) {
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
-            .clickable(interactionSource = null, indication = null, onClick = onClose),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().background(BB.panelBrush)
-                .clickable(interactionSource = null, indication = null) { }
-                .navigationBarsPadding(),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                BBIcon(BBIcons.palette, null, tint = BB.Accent, size = 20.dp)
-                Text("Look", color = BB.Text, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                IconAction(BBIcons.close, "Close", tint = BB.Muted, size = 16.dp, onClick = onClose)
-            }
-            HorizontalDivider(color = BB.Accent, thickness = 2.dp)
-            Option("App icons", "Monochrome uses each app's single-colour icon (Android 13+) where it has one.") {
-                Choice("Colour", !monoIcons) { onMonoIcons(false) }
-                Choice("Monochrome", monoIcons) { onMonoIcons(true) }
-            }
-            HorizontalDivider(color = BB.Divider)
-            Option("Wallpaper behind Active Frames", "Shows your system wallpaper, dimmed.") {
-                Choice("On", wallpaper) { onWallpaper(true) }
-                Choice("Off", !wallpaper) { onWallpaper(false) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Option(title: String, hint: String, choices: @Composable () -> Unit) {
+internal fun Option(title: String, hint: String?, choices: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(title, color = BB.Text, fontSize = 15.sp)
-        Text(hint, color = BB.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+        if (hint != null) Text(hint, color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { choices() }
     }
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
         color = if (selected) BB.Accent else BB.TextIcon,

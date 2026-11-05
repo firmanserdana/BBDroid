@@ -67,6 +67,7 @@ class HubRepository(context: Context) {
 
     suspend fun markAllRead() = dao.markAllRead()
     suspend fun clear() = dao.clear()
+    suspend fun trimOlderThan(ageMs: Long) = dao.deleteOlderThan(System.currentTimeMillis() - ageMs)
 
     private fun send(pi: PendingIntent, activityContext: Context): Boolean = runCatching {
         val options = if (Build.VERSION.SDK_INT >= 34) {

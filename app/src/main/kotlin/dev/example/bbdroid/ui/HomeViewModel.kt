@@ -8,6 +8,8 @@ import dev.example.bbdroid.data.AppRepository
 import dev.example.bbdroid.data.ContactEntry
 import dev.example.bbdroid.data.ContactsRepository
 import dev.example.bbdroid.data.QuickSettings
+import dev.example.bbdroid.data.LayoutBackup
+import dev.example.bbdroid.data.hub.HubSettings
 import dev.example.bbdroid.data.WidgetRepository
 import dev.example.bbdroid.data.hub.HubItem
 import dev.example.bbdroid.data.hub.HubLive
@@ -123,9 +125,42 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val wallpaper: StateFlow<Boolean> = _wallpaper.asStateFlow()
     fun setWallpaper(on: Boolean) { _wallpaper.value = on; prefs.edit().putBoolean(KEY_WALLPAPER, on).apply() }
 
-    private val _lookOpen = MutableStateFlow(false)
-    val lookOpen: StateFlow<Boolean> = _lookOpen.asStateFlow()
-    fun setLookOpen(open: Boolean) { _lookOpen.value = open }
+    // --- Settings (M6) ---
+    private val _settingsOpen = MutableStateFlow(false)
+    val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
+    fun setSettingsOpen(open: Boolean) { _settingsOpen.value = open }
+
+    private val _retentionDays = MutableStateFlow(HubSettings.retentionDays(app))
+    val retentionDays: StateFlow<Int> = _retentionDays.asStateFlow()
+    fun setRetentionDays(days: Int) {
+        HubSettings.setRetentionDays(getApplication(), days)
+        _retentionDays.value = days
+        viewModelScope.launch { hub.trimOlderThan(HubSettings.retentionMs(getApplication())) }
+    }
+    fun clearHub() = viewModelScope.launch { hub.clear() }
+
+    /** Short message for the user after a backup action (null = none). */
+    val backupMessage = MutableStateFlow<String?>(null)
+    private val backup = LayoutBackup(app, widgets)
+
+    fun exportLayout(uri: android.net.Uri) = viewModelScope.launch {
+        backupMessage.value = runCatching {
+            backup.export(uri, frameStack.value.keys, mapOf(KEY_MONO_ICONS to _monoIcons.value, KEY_WALLPAPER to _wallpaper.value))
+            "Layout saved"
+        }.getOrElse { "Couldn't save: ${it.message}" }
+    }
+
+    fun importLayout(uri: android.net.Uri) = viewModelScope.launch {
+        backupMessage.value = runCatching {
+            val parsed = backup.read(uri)
+            updateFrames { FrameStack(parsed.frames) }
+            setMonoIcons(parsed.look.optBoolean(KEY_MONO_ICONS, _monoIcons.value))
+            setWallpaper(parsed.look.optBoolean(KEY_WALLPAPER, _wallpaper.value))
+            val (added, skipped) = backup.restoreWidgets(parsed.widgetProviders)
+            "Restored ${parsed.frames.size} frames and $added widgets" +
+                if (skipped > 0) "; $skipped widgets need to be added again" else ""
+        }.getOrElse { "Couldn't restore: ${it.message}" }
+    }
 
     // --- Quick settings ---
     val quickSettings = QuickSettings(app)

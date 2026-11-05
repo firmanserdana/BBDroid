@@ -105,7 +105,7 @@ fun HomeScreen(
     val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
     val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
-    val lookOpen by viewModel.lookOpen.collectAsStateWithLifecycle()
+    val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
     val launchSource = remember { LaunchSource() }
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
@@ -151,7 +151,8 @@ fun HomeScreen(
         searchOpen = false
         scope.launch { qs.snapTo(0f) }
         viewModel.setQuery("")
-        viewModel.setEditMode(false)
+        viewModel.setEditMode(false) // also closes the widget picker
+        viewModel.setSettingsOpen(false)
         scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
     }
     fun launch(app: AppEntry) {
@@ -167,7 +168,7 @@ fun HomeScreen(
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
     BackHandler {
         when {
-            lookOpen -> viewModel.setLookOpen(false)
+            settingsOpen -> viewModel.setSettingsOpen(false)
             qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
             editMode -> viewModel.setEditMode(false)
@@ -242,7 +243,7 @@ fun HomeScreen(
                         onRemoveWidget = viewModel::removeWidget,
                         onMoveWidget = viewModel::moveWidget,
                         onOpenPicker = { viewModel.setPickerOpen(true) },
-                        onOpenLook = { viewModel.setLookOpen(true) },
+                        onOpenSettings = { viewModel.setSettingsOpen(true) },
                     )
                     else -> AppGridPage(
                         apps = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },
@@ -392,12 +393,8 @@ fun HomeScreen(
             )
         }
 
-        if (lookOpen) {
-            LookSheet(
-                monoIcons = monoIcons, onMonoIcons = viewModel::setMonoIcons,
-                wallpaper = wallpaper, onWallpaper = viewModel::setWallpaper,
-                onClose = { viewModel.setLookOpen(false) },
-            )
+        if (settingsOpen) {
+            SettingsScreen(viewModel, onClose = { viewModel.setSettingsOpen(false) })
         }
     }
     }

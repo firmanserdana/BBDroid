@@ -57,3 +57,15 @@
   Peek parallax + haptic tick.
 - Verified on emulator: wallpaper shows dimmed behind frames; Look options persist; monochrome icons with colour fallback; QS/Hub/Edit icons;
   tile launch opens the app (Clock).
+
+## 2026-11-05: M6 settings, backup, accessibility, battery (emulator)
+- Settings screen (Edit Frames > Settings), replacing the Look sheet: home role status/request (RoleManager), Look options, Hub Notification
+  Access status, history retention 7/30/90 days (`HubSettings`, used by the listener), Clear Hub (tap twice), permission status, gestures, about/credits.
+- Layout backup: JSON via Storage Access Framework (frames, widget providers, look). Restore re-adds widgets that can be bound silently and need no
+  setup; others are counted as "add again". Widgets already on Home are not duplicated.
+- Accessibility: TalkBack custom actions on Hub rows (Reply, Mark read/unread, Delete), click labels on frames, headings in Settings,
+  quick settings tiles grow with font size; shorter QS date and "Rotation" label for 130% font.
+- Bugs found and fixed: Settings let taps through to Edit Frames underneath; Home didn't close Settings.
+- Verified on emulator: save to Downloads (file contents checked), restore after removing a frame/widget and changing look (all back, no
+  duplicates on second restore), retention/Clear options shown, 130% font layout. Battery pre-check (60 s idle on Home): 0% CPU, no alarms,
+  jobs or app wakelocks (only system launch/touch-sound locks). Real battery numbers need the Note10.

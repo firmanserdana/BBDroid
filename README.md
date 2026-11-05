@@ -15,9 +15,9 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|---|
 | ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Reply](docs/screenshots/hub-reply.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
-| Quick settings (pull down) | Search with contacts | Look options | Monochrome icons |
+| Quick settings (pull down) | Search with contacts | Settings | Monochrome icons |
 |---|---|---|---|
-| ![Quick settings](docs/screenshots/quick-settings.png) | ![Search with contacts](docs/screenshots/search-contacts.png) | ![Look](docs/screenshots/look.png) | ![Monochrome icons](docs/screenshots/app-grid-mono.png) |
+| ![Quick settings](docs/screenshots/quick-settings.png) | ![Search with contacts](docs/screenshots/search-contacts.png) | ![Settings](docs/screenshots/settings.png) | ![Monochrome icons](docs/screenshots/app-grid-mono.png) |
 
 Icon set ([Subway](https://github.com/pixle/subway) by Mariusz Ostrowski, CC BY 4.0; see Credits):
 
@@ -39,7 +39,9 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   long-press for Mark read/unread and Delete. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
-- **Look** (Edit Frames > Look): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
+- **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days) and Clear Hub;
+  permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; credits.
+- **Look** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
   and the system wallpaper (dimmed) behind Active Frames. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
@@ -57,7 +59,7 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 | M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 test pending |
 | M4: quick settings, contacts search, gestures | Done on emulator; Note10 test pending |
 | M5: BB10 look and feel: icon set, uniform app icons, components, motion, wallpaper ([plan](docs/THEME-PLAN.md)) | Done on emulator; Note10 test pending |
-| M6: settings, backup, accessibility, battery | Next |
+| M6: settings, backup, accessibility, battery | Done on emulator; 24 h soak and battery on the Note10 pending |
 
 Later tiers: LineageOS 23.2 integration (priv-app, recents, overlays), then an optional SystemUI fork. See `docs/PLAN.md`.
 

@@ -61,7 +61,7 @@ used a horizontal strip. We now follow BB10:
 - M3: Hub shows incoming notification within 1 s; tapping opens the right app; permission-revoked state handled with a clear prompt.
 - M4: all gestures work without conflicting with Samsung's own gestures (document what the user must disable: `docs/GESTURES.md`).
 - M5: BB10 look-and-feel audit done (`docs/THEME-PLAN.md`); no text placeholders for icons; asset licence check.
-- M6: 24 h soak test, battery usage < 3% in `adb shell dumpsys batterystats` for the launcher.
+- M6 (emulator pre-check done 2026-11-05: 0% idle CPU, no app alarms/jobs/wakelocks): 24 h soak test, battery usage < 3% in `adb shell dumpsys batterystats` for the launcher.
 
 ## Privacy
 Hub data stays in the app's private storage. No analytics. Provide "clear Hub data". Note that notification text can include sensitive content; add an option to hide content on the lock screen.
