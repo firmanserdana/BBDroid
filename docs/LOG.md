@@ -13,3 +13,9 @@
 - Installed emulator + Android 16 (API 36) Google Play x86_64 image; AVD `bbdroid_note10` (Note10 screen).
 - ROM build: Docker image `bbdroid-lineage-build:24.04` built; scripts in `scripts/rom/`, runbook `docs/runbooks/build-lineage.md`. Parked: no source synced (needs ~400 GB; host has 391 GB free).
 - Decision: focus on the launcher (Tier 1) first, emulator first, Note10 later.
+
+## 2026-11-05: M1 launcher skeleton (emulator)
+- Gradle 9.8.2 wrapper, AGP 9.5.0, Kotlin 2.4.21, Compose BOM 2026.09.00, compile/target SDK 37, minSdk 31.
+- BB10-style home strip: Hub placeholder | Active Frames (launcher-tracked, max 8, persisted) | paged 4x5 app grid; Phone/Search/Camera bar; app search with web fallback; swipe up on bar returns to Frames; Home press returns to landing page.
+- Verified on emulator `bbdroid_note10` (Android 16): set as HOME role, apps listed (20) and launch, frame appears after launch, search finds apps, swipe-up works, rotation without crash. Unit tests pass (`./gradlew testDebugUnitTest`).
+- Not yet: Note10 device test, cold-start timing, rotation layout polish, original bar icons.

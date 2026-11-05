@@ -1,0 +1,97 @@
+package dev.example.bbdroid.data
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.LauncherApps
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.os.UserManager
+import android.util.Log
+import android.util.LruCache
+import androidx.core.graphics.drawable.toBitmap
+import dev.example.bbdroid.domain.AppEntry
+import dev.example.bbdroid.domain.AppSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+
+private const val TAG = "BBDroid"
+
+/** Installed launchable apps across the user's profiles, via [LauncherApps]. */
+class AppRepository(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
+    private val userManager = appContext.getSystemService(UserManager::class.java)
+    private val iconCache = LruCache<String, Bitmap>(256)
+
+    /** Emits the sorted app list now and again whenever packages change. */
+    fun apps(): Flow<List<AppEntry>> = callbackFlow {
+        fun push() { trySend(load()) }
+        val callback = object : LauncherApps.Callback() {
+            override fun onPackageRemoved(packageName: String, user: UserHandle) = push()
+            override fun onPackageAdded(packageName: String, user: UserHandle) = push()
+            override fun onPackageChanged(packageName: String, user: UserHandle) {
+                iconCache.evictAll(); push()
+            }
+            override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
+            override fun onPackagesUnavailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
+        }
+        push()
+        launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
+        awaitClose { launcherApps.unregisterCallback(callback) }
+    }.flowOn(Dispatchers.IO)
+
+    private fun load(): List<AppEntry> {
+        val self = appContext.packageName
+        val entries = launcherApps.profiles.flatMap { user ->
+            val serial = userManager.getSerialNumberForUser(user)
+            launcherApps.getActivityList(null, user).map { info ->
+                AppEntry(
+                    label = info.label.toString(),
+                    packageName = info.componentName.packageName,
+                    activityName = info.componentName.className,
+                    userSerial = serial,
+                )
+            }
+        }.filterNot { it.packageName == self }
+        Log.d(TAG, "Loaded ${entries.size} launchable activities")
+        return AppSearch.sortByLabel(entries)
+    }
+
+    /** Loads (and caches) the icon at [sizePx]. Call off the main thread. */
+    fun icon(app: AppEntry, sizePx: Int): Bitmap? {
+        val cacheKey = "${app.key}@$sizePx"
+        iconCache.get(cacheKey)?.let { return it }
+        val user = userFor(app) ?: return null
+        return runCatching {
+            val info = launcherApps.resolveActivity(app.intentFor(), user) ?: return null
+            info.getBadgedIcon(appContext.resources.displayMetrics.densityDpi)
+                .toBitmap(sizePx, sizePx)
+        }.onFailure { Log.w(TAG, "Icon load failed for ${app.key}", it) }
+            .getOrNull()
+            ?.also { iconCache.put(cacheKey, it) }
+    }
+
+    /** Starts the app's main activity. Returns false if it could not be started. */
+    fun launch(app: AppEntry, sourceBounds: Rect? = null, options: Bundle? = null): Boolean {
+        val user = userFor(app) ?: return false
+        return runCatching {
+            launcherApps.startMainActivity(ComponentName(app.packageName, app.activityName), user, sourceBounds, options)
+            Log.i(TAG, "Launched ${app.packageName}")
+            true
+        }.onFailure { Log.w(TAG, "Launch failed for ${app.key}", it) }.getOrDefault(false)
+    }
+
+    private fun userFor(app: AppEntry): UserHandle? = userManager.getUserForSerialNumber(app.userSerial)
+
+    private fun AppEntry.intentFor() = android.content.Intent(android.content.Intent.ACTION_MAIN)
+        .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        .setComponent(ComponentName(packageName, activityName))
+}

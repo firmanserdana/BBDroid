@@ -27,8 +27,21 @@ Be honest in the UI and in code comments.
 - Gesture handling: Compose `pointerInput` with edge zones; thresholds in a single `GestureConfig`.
 - Settings via DataStore.
 
+## BB10 flow fidelity (review 2026-11-05)
+The first draft followed the web prototype (frames above the app grid on one screen). Real BB10 (10.2/10.3, from memory; user to confirm)
+used a horizontal strip. We now follow BB10:
+- **Home = horizontal pager:** `[Hub] <- [Active Frames] <- [App grid page 1..n]`. Opens on Active Frames (or the app grid when no frames).
+- **Bottom bar** on Frames/App pages: Phone, Search, Camera (opens default dialer, our search, default camera).
+- **Swipe up from bottom edge** = back to Frames (inside launcher). **Peek** = swipe up then slide right to reveal Hub; holding mid-swipe shows unread
+  icons per account on the side. Android gesture navigation owns the bottom edge, so this only works fully with 3-button nav or on the ROM tiers;
+  left-edge drag (system gesture exclusion, max 200 dp tall) is the Tier 1 fallback.
+- **Active Frames:** max 8, 2 columns, dark gradient cards, app name + close (x) at the bottom.
+- **Top-edge pull-down on home** = quick settings.
+- **Hub:** account/app list on the left (pull right to reveal), unread counts, action bar at the bottom.
+- Typeface: Open Sans/Roboto only (BB10's Slate Pro is BlackBerry's, not allowed). Original icons only.
+
 ## Screens
-1. **Home:** top: 2x2 or 2x3 grid of Frames; below: app grid (4 columns); bottom edge reserved for gestures.
+1. **Home:** horizontal pager (see above). Frames page: 2-column grid of up to 8 frames. App pages: 4 columns. Bottom bar on both. Bottom edge reserved for gestures.
 2. **Hub:** list grouped by account/app, unread first; filters (All/Messages/Mail/Other); tap opens the source via `PendingIntent`; swipe to dismiss/mark read where permitted.
 3. **Peek:** drag from left edge reveals the Hub over Home with a spring animation; release past threshold to open fully.
 4. **Search:** installed apps first, then contacts (permission), then web search intent.

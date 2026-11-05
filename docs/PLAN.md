@@ -23,7 +23,7 @@ See `docs/ARCH-SETUP.md`.
 ## Phase 2: Tier 1, launcher app (C)
 Spec: `docs/LAUNCHER-SPEC.md`. Works on stock Android, no flashing needed.
 Milestones (each ends with a debug APK the user installs):
-- [ ] M1: Project skeleton, HOME intent filter, app grid with search, dark BB10-style theme.
+- [~] M1: Project skeleton, HOME intent filter, app grid with search, dark BB10-style theme. Emulator-verified 2026-11-05; Note10 device test pending.
 - [ ] M2: Active Frames (widget-hosted tiles) and long-press edit mode.
 - [ ] M3: Hub: notification listener, Room storage, unified list, swipe-to-peek gesture inside launcher, reply/mark-read where the notification allows it.
 - [ ] M4: Quick settings panel, search (apps/contacts/web), keyboard-less gesture navigation inside launcher.
