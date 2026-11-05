@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.width
@@ -170,17 +171,18 @@ private fun FrameShell(
     trailing: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val shapes = LocalBBShapes.current
     Column(
         modifier
             // Soft depth instead of hard outlines: a diffuse shadow, then a hairline edge that fades from a faint
             // top highlight to nothing at the bottom, so corners read as rounded glass rather than a box.
-            .shadow(10.dp, FrameShape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(FrameShape)
+            .shadow(shapes.frameShadow, shapes.frame, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shapes.frame)
             .background(BB.frameBrush)
             .border(
                 width = if (editMode) 1.5.dp else 1.dp,
                 brush = if (editMode) SolidColor(BB.Accent) else BB.frameEdge,
-                shape = FrameShape,
+                shape = shapes.frame,
             ),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), content = content)
@@ -309,7 +311,7 @@ private fun AppFrameCard(
 @Composable
 private fun EditControl(icon: Int, description: String, tint: Color = BB.Text, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).background(BB.Header, ControlShape).border(1.dp, BB.FrameBorder, ControlShape)
+        Modifier.size(44.dp).background(BB.Header, LocalBBShapes.current.control).border(1.dp, BB.FrameBorder, LocalBBShapes.current.control)
             .clickable(onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { BBIcon(icon, null, tint = tint, size = 18.dp) }

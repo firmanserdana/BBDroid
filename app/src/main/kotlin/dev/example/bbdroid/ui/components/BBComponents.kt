@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui.components
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -174,8 +175,8 @@ fun BBTextField(
         decorationBox = { inner ->
             androidx.compose.foundation.layout.Row(
                 Modifier
-                    .background(BB.Background, FieldShape)
-                    .border(1.dp, if (focused) BB.Accent else BB.PanelBorder, FieldShape)
+                    .background(BB.Background, LocalBBShapes.current.control)
+                    .border(1.dp, if (focused) BB.Accent else BB.PanelBorder, LocalBBShapes.current.control)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -191,5 +192,3 @@ fun BBTextField(
         },
     )
 }
-
-private val FieldShape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)

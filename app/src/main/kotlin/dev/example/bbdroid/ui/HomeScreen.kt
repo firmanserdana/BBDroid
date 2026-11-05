@@ -1,5 +1,7 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
+import dev.example.bbdroid.ui.theme.BBShapes
 import android.app.SearchManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
@@ -106,6 +108,9 @@ fun HomeScreen(
     val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
+    val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
+    val shadows by viewModel.shadows.collectAsStateWithLifecycle()
+    val shapes = remember(cornerRadius, shadows) { BBShapes(cornerRadius, shadows) }
     val launchSource = remember { LaunchSource() }
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
@@ -216,7 +221,9 @@ fun HomeScreen(
         onClose = { setQs(false) },
     )
 
-    CompositionLocalProvider(LocalMonoIcons provides monoIcons, LocalLaunchSource provides launchSource) {
+    CompositionLocalProvider(
+        LocalMonoIcons provides monoIcons, LocalLaunchSource provides launchSource, LocalBBShapes provides shapes,
+    ) {
     Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Black.copy(alpha = 0.45f) else BB.Background)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()

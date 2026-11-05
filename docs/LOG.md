@@ -82,3 +82,8 @@
 - User asked for softer/rounded frame edges like a modern OS. Frames: 20 dp corners, diffuse shadow, fading hairline edge (replaces the hard bevel lines);
   live widgets are clipped to the rounded frame. Quick settings: rounded-bottom sheet with shadow; rounded tiles, choices, edit controls and text fields;
   pill badges and page marks. Verified on emulator (screenshots refreshed).
+
+## 2026-11-05: Adjustable corners (emulator)
+- Settings > Look > Corners: presets (Square/Soft/Round), slider 2-32 dp with live preview, soft shadows on/off. One radius drives frames,
+  icon tiles, QS tiles/sheet, controls and fields (`BBShapes` via `LocalBBShapes`). Saved in prefs and in layout backups.
+- Verified on emulator: Square, Round and a slider value (14 dp) apply immediately across Home and Settings; shadows off removes depth.

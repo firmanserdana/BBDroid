@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
 import dev.example.bbdroid.ui.components.BBTextField
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.customActions
@@ -185,7 +186,7 @@ private fun KindFilter(selected: HubKind?, onSelect: (HubKind?) -> Unit) {
 
 @Composable
 private fun AccessPrompt(onGrant: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(12.dp).background(BB.panelBrush, SoftShape).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(12.dp).background(BB.panelBrush, LocalBBShapes.current.tile).padding(14.dp)) {
         Text("Turn on Notification Access", color = BB.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(

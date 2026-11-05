@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.BBShapes
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -125,6 +126,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val wallpaper: StateFlow<Boolean> = _wallpaper.asStateFlow()
     fun setWallpaper(on: Boolean) { _wallpaper.value = on; prefs.edit().putBoolean(KEY_WALLPAPER, on).apply() }
 
+    // Corner style (Settings > Look > Corners): frame radius in dp drives every adjustable shape.
+    private val _cornerRadius = MutableStateFlow(prefs.getFloat(KEY_CORNER_RADIUS, BBShapes.DEFAULT_RADIUS))
+    val cornerRadius: StateFlow<Float> = _cornerRadius.asStateFlow()
+    fun setCornerRadius(dp: Float) {
+        val v = Math.round(dp).toFloat().coerceIn(BBShapes.MIN_RADIUS, BBShapes.MAX_RADIUS) // whole dp
+        _cornerRadius.value = v; prefs.edit().putFloat(KEY_CORNER_RADIUS, v).apply()
+    }
+    private val _shadows = MutableStateFlow(prefs.getBoolean(KEY_SHADOWS, true))
+    val shadows: StateFlow<Boolean> = _shadows.asStateFlow()
+    fun setShadows(on: Boolean) { _shadows.value = on; prefs.edit().putBoolean(KEY_SHADOWS, on).apply() }
+
     // --- Settings (M6) ---
     private val _settingsOpen = MutableStateFlow(false)
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
@@ -145,7 +157,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportLayout(uri: android.net.Uri) = viewModelScope.launch {
         backupMessage.value = runCatching {
-            backup.export(uri, frameStack.value.keys, mapOf(KEY_MONO_ICONS to _monoIcons.value, KEY_WALLPAPER to _wallpaper.value))
+            backup.export(
+                uri, frameStack.value.keys,
+                mapOf(
+                    KEY_MONO_ICONS to _monoIcons.value, KEY_WALLPAPER to _wallpaper.value,
+                    KEY_CORNER_RADIUS to _cornerRadius.value.toDouble(), KEY_SHADOWS to _shadows.value,
+                ),
+            )
             "Layout saved"
         }.getOrElse { "Couldn't save: ${it.message}" }
     }
@@ -156,6 +174,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             updateFrames { FrameStack(parsed.frames) }
             setMonoIcons(parsed.look.optBoolean(KEY_MONO_ICONS, _monoIcons.value))
             setWallpaper(parsed.look.optBoolean(KEY_WALLPAPER, _wallpaper.value))
+            setCornerRadius(parsed.look.optDouble(KEY_CORNER_RADIUS, _cornerRadius.value.toDouble()).toFloat())
+            setShadows(parsed.look.optBoolean(KEY_SHADOWS, _shadows.value))
             val (added, skipped) = backup.restoreWidgets(parsed.widgetProviders)
             "Restored ${parsed.frames.size} frames and $added widgets" +
                 if (skipped > 0) "; $skipped widgets need to be added again" else ""
@@ -184,5 +204,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_FRAMES = "frames"
         const val KEY_MONO_ICONS = "mono_icons"
         const val KEY_WALLPAPER = "wallpaper"
+        const val KEY_CORNER_RADIUS = "corner_radius"
+        const val KEY_SHADOWS = "shadows"
     }
 }

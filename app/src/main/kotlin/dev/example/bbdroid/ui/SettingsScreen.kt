@@ -1,5 +1,13 @@
 package dev.example.bbdroid.ui
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import dev.example.bbdroid.ui.components.BBSlider
+import dev.example.bbdroid.ui.theme.BBShapes
 import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
@@ -49,6 +57,8 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
     val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
+    val shadows by viewModel.shadows.collectAsStateWithLifecycle()
     val retention by viewModel.retentionDays.collectAsStateWithLifecycle()
     val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
@@ -108,6 +118,26 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Option("Wallpaper behind Active Frames", "Shows your system wallpaper, dimmed.") {
                 Choice("On", wallpaper) { viewModel.setWallpaper(true) }
                 Choice("Off", !wallpaper) { viewModel.setWallpaper(false) }
+            }
+
+            Option("Corners", "Square is classic BB10; Soft and Round are more modern. Frames, tiles, buttons and icons follow.") {
+                BBShapes.PRESETS.forEach { (name, radius) ->
+                    Choice(name, kotlin.math.abs(cornerRadius - radius) < 0.5f) { viewModel.setCornerRadius(radius) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CornerPreview()
+                BBSlider(
+                    value = (cornerRadius - BBShapes.MIN_RADIUS) / (BBShapes.MAX_RADIUS - BBShapes.MIN_RADIUS),
+                    onValueChange = { viewModel.setCornerRadius(BBShapes.MIN_RADIUS + it * (BBShapes.MAX_RADIUS - BBShapes.MIN_RADIUS)) },
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    description = "Corner radius",
+                )
+                Text("${cornerRadius.toInt()} dp", color = BB.Muted, fontSize = 12.sp, modifier = Modifier.width(44.dp))
+            }
+            Option("Soft shadows", "Depth under frames and the quick settings sheet.") {
+                Choice("On", shadows) { viewModel.setShadows(true) }
+                Choice("Off", !shadows) { viewModel.setShadows(false) }
             }
 
             Section("Hub")
@@ -178,4 +208,20 @@ private fun Link(text: String, danger: Boolean = false, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
     )
     HorizontalDivider(color = BB.Divider)
+}
+
+/** Small live sample of an Active Frame with the current corner style. */
+@Composable
+private fun CornerPreview() {
+    val shapes = dev.example.bbdroid.ui.theme.LocalBBShapes.current
+    androidx.compose.foundation.layout.Box(
+        Modifier.size(width = 44.dp, height = 60.dp)
+            .shadow(shapes.frameShadow / 2, shapes.frame)
+            .clip(shapes.frame)
+            .background(BB.frameBrush)
+            .border(1.dp, BB.frameEdge, shapes.frame),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(12.dp).background(BB.FrameStrip))
+    }
 }

@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,9 +76,9 @@ internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
         color = if (selected) BB.Accent else BB.TextIcon,
         fontSize = 13.sp,
         modifier = Modifier
-            .clip(ControlShape)
-            .background(if (selected) BB.Accent.copy(alpha = 0.18f) else BB.Header, ControlShape)
-            .border(1.dp, if (selected) BB.Accent else BB.PanelBorder, ControlShape)
+            .clip(LocalBBShapes.current.control)
+            .background(if (selected) BB.Accent.copy(alpha = 0.18f) else BB.Header, LocalBBShapes.current.control)
+            .border(1.dp, if (selected) BB.Accent else BB.PanelBorder, LocalBBShapes.current.control)
             .clickable(onClick = onClick)
             .semantics { role = Role.RadioButton; this.selected = selected }
             .padding(horizontal = 16.dp, vertical = 10.dp),

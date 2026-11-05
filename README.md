@@ -43,6 +43,8 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
 - **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days) and Clear Hub;
   permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; credits.
+- **Corners** (Settings > Look): Square (classic BB10), Soft or Round presets, or any radius from 2 to 32 dp with the slider;
+  frames, tiles, buttons, fields and icon tiles follow in proportion. Soft shadows can be turned off.
 - **Look** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
   and the system wallpaper (dimmed) behind Active Frames. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the

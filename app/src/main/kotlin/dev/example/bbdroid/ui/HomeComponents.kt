@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
 import dev.example.bbdroid.ui.components.BBTextField
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.components.BBIcons
@@ -65,12 +66,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal val PanelShape = RoundedCornerShape(2.dp)
-/** Modern, soft corner scale: frames > tiles/controls > pills. */
-internal val FrameShape = RoundedCornerShape(20.dp)
-internal val SoftShape = RoundedCornerShape(14.dp)
-internal val ControlShape = RoundedCornerShape(10.dp)
+/** Fixed shapes; adjustable ones (frames, tiles, controls, icons) come from LocalBBShapes (Settings > Look > Corners). */
 internal val PillShape = RoundedCornerShape(50)
-private val IconShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: Modifier = Modifier) {
@@ -99,8 +96,8 @@ fun AppTile(app: AppEntry, repository: AppRepository, onOpen: (AppEntry) -> Unit
         Box(
             Modifier
                 .size(58.dp)
-                .background(BB.iconBrush, IconShape)
-                .border(1.dp, BB.IconBorder, IconShape),
+                .background(BB.iconBrush, LocalBBShapes.current.icon)
+                .border(1.dp, BB.IconBorder, LocalBBShapes.current.icon),
             contentAlignment = Alignment.Center,
         ) {
             AppIconImage(app, repository, 42.dp)

@@ -1,5 +1,6 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.theme.LocalBBShapes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
@@ -73,8 +74,8 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
     // Rounded bottom corners and a soft shadow: the panel reads as a sheet dropped over Home.
     Column(
         modifier.fillMaxWidth()
-            .shadow(16.dp, QsShape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(QsShape)
+            .shadow(LocalBBShapes.current.sheetShadow, LocalBBShapes.current.sheet, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(LocalBBShapes.current.sheet)
             .background(BB.panelBrush)
             .padding(top = 8.dp),
     ) {
@@ -148,9 +149,9 @@ private fun RowScope.Tile(
         Modifier
             .weight(1f)
             .heightIn(min = 84.dp) // grows with large system font sizes
-            .clip(SoftShape)
-            .background(if (active) BB.Accent.copy(alpha = 0.22f) else BB.Header, SoftShape)
-            .border(1.dp, if (active) BB.Accent.copy(alpha = 0.8f) else BB.PanelBorder.copy(alpha = 0.6f), SoftShape)
+            .clip(LocalBBShapes.current.tile)
+            .background(if (active) BB.Accent.copy(alpha = 0.22f) else BB.Header, LocalBBShapes.current.tile)
+            .border(1.dp, if (active) BB.Accent.copy(alpha = 0.8f) else BB.PanelBorder.copy(alpha = 0.6f), LocalBBShapes.current.tile)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 contentDescription = label
@@ -201,5 +202,3 @@ private fun BrightnessRow(ui: QsUi) {
         }
     }
 }
-
-private val QsShape = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
