@@ -15,9 +15,13 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|---|
 | ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Reply](docs/screenshots/hub-reply.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
-| Quick settings (pull down) | Search with contacts |
-|---|---|
-| ![Quick settings](docs/screenshots/quick-settings.png) | ![Search with contacts](docs/screenshots/search-contacts.png) |
+| Quick settings (pull down) | Search with contacts | Look options | Monochrome icons |
+|---|---|---|---|
+| ![Quick settings](docs/screenshots/quick-settings.png) | ![Search with contacts](docs/screenshots/search-contacts.png) | ![Look](docs/screenshots/look.png) | ![Monochrome icons](docs/screenshots/app-grid-mono.png) |
+
+Icon set ([Subway](https://github.com/pixle/subway) by Mariusz Ostrowski, CC BY 4.0; see Credits):
+
+![Icon set](docs/screenshots/icon-set.png)
 
 *Screenshots: Android 16 emulator at the Note10's 1080×2280 resolution.*
 
@@ -35,6 +39,8 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   long-press for Mark read/unread and Delete. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
+- **Look** (Edit Frames > Look): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
+  and the system wallpaper (dimmed) behind Active Frames. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 
@@ -50,8 +56,8 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 | M2: widget frames, long-press edit mode | Done on emulator (survive reboot); Note10 test pending |
 | M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 test pending |
 | M4: quick settings, contacts search, gestures | Done on emulator; Note10 test pending |
-| M5: BB10 look and feel: original icons, uniform app icons, type, components, motion ([plan](docs/THEME-PLAN.md)) | Next |
-| M6: settings, backup, accessibility, battery | Planned |
+| M5: BB10 look and feel: icon set, uniform app icons, components, motion, wallpaper ([plan](docs/THEME-PLAN.md)) | Done on emulator; Note10 test pending |
+| M6: settings, backup, accessibility, battery | Next |
 
 Later tiers: LineageOS 23.2 integration (priv-app, recents, overlays), then an optional SystemUI fork. See `docs/PLAN.md`.
 
@@ -81,3 +87,9 @@ rom/, scripts/rom/   LineageOS build container (parked until Phase 4)
 ```
 
 Stack: Kotlin, Jetpack Compose, Gradle Kotlin DSL with a version catalog. minSdk 31, target/compile SDK 37.
+
+## Credits
+- **Icons:** most UI icons are from the **Subway** icon set by **Mariusz Ostrowski** ([github.com/pixle/subway](https://github.com/pixle/subway)),
+  licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to Android vector drawables and tinted; shapes unchanged.
+  Details, file mapping and licence: [`third_party/subway-icons/`](third_party/subway-icons/). The overflow (⋯) icon and the app icon are original BBDroid artwork.
+- BBDroid is not affiliated with or endorsed by BlackBerry Limited. No BlackBerry logos, fonts, icons or sounds are used.

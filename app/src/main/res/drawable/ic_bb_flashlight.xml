@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "power" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M439.6,0 L204.9,0 L55.4,256 L204.9,256 L76.9,512 L418.2,192 L247.5,192 Z" />
+</vector>

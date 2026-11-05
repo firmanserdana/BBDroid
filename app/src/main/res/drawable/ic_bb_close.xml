@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "multiply-1" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M513,76.8 L436.2,0 L257,179.2 L77.8,0 L1,76.8 L180.2,256 L1,435.2 L77.8,512 L257,332.8 L436.2,512 L513,435.2 L333.8,256 Z" />
+</vector>

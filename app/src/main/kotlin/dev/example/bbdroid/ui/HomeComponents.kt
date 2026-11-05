@@ -1,5 +1,8 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.components.IconAction
+import dev.example.bbdroid.ui.components.BBIcons
+import dev.example.bbdroid.ui.components.BBIcon
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,8 +69,9 @@ private val IconShape = RoundedCornerShape(12.dp)
 @Composable
 fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: Modifier = Modifier) {
     val px = with(LocalDensity.current) { size.roundToPx() }
-    val bitmap by produceState<ImageBitmap?>(null, app.key, px) {
-        value = withContext(Dispatchers.IO) { repository.icon(app, px)?.asImageBitmap() }
+    val mono = LocalMonoIcons.current
+    val bitmap by produceState<ImageBitmap?>(null, app.key, px, mono) {
+        value = withContext(Dispatchers.IO) { repository.icon(app, px, mono)?.asImageBitmap() }
     }
     Box(modifier.size(size)) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
@@ -77,9 +81,11 @@ fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: M
 /** BB10-style icon tile: rounded dark gradient square with the app's icon inside, label below. */
 @Composable
 fun AppTile(app: AppEntry, repository: AppRepository, onOpen: (AppEntry) -> Unit) {
+    val tracker = rememberLaunchTracker()
     Column(
         Modifier
-            .clickable { onOpen(app) }
+            .then(tracker.modifier)
+            .clickable { tracker.mark(); onOpen(app) }
             .padding(vertical = 6.dp)
             .semantics { contentDescription = app.label },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,23 +154,25 @@ fun PageIndicator(pageCount: Int, current: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** BB10-style fixed bottom bar: Phone, Search, Camera. Text labels until original icons are drawn. */
+/** BB10-style fixed bottom bar: Phone, Search, Camera. */
 @Composable
 fun BottomBar(onPhone: () -> Unit, onSearch: () -> Unit, onCamera: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(52.dp).background(BB.BarBackground),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BarButton("Phone", onPhone)
-        BarButton("Search", onSearch, accent = true)
-        BarButton("Camera", onCamera)
+        BarButton(BBIcons.phone, "Phone", onPhone)
+        BarButton(BBIcons.search, "Search", onSearch, accent = true)
+        BarButton(BBIcons.camera, "Camera", onCamera)
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.BarButton(label: String, onClick: () -> Unit, accent: Boolean = false) {
+private fun androidx.compose.foundation.layout.RowScope.BarButton(
+    icon: Int, label: String, onClick: () -> Unit, accent: Boolean = false,
+) {
     Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, color = if (accent) BB.Accent else BB.TextIcon, fontSize = 13.sp, letterSpacing = 1.sp)
+        BBIcon(icon, label, tint = if (accent) BB.Accent else BB.TextIcon, size = 24.dp)
     }
 }
 
@@ -208,10 +216,7 @@ fun SearchPanel(
                 ),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
-            Box(
-                Modifier.size(48.dp).clickable(onClick = onClose).semantics { contentDescription = "Close search" },
-                contentAlignment = Alignment.Center,
-            ) { Text("✕", color = BB.Muted, fontSize = 18.sp) }
+            IconAction(BBIcons.close, "Close search", tint = BB.Muted, size = 18.dp, onClick = onClose)
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         LazyColumn(Modifier.fillMaxSize()) {
@@ -256,12 +261,14 @@ fun SearchPanel(
             }
             if (query.isNotBlank()) {
                 item {
-                    Text(
-                        "Search the web for “$query”",
-                        color = BB.Accent,
-                        fontSize = 15.sp,
-                        modifier = Modifier.fillMaxWidth().clickable { onWebSearch(query) }.padding(16.dp),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onWebSearch(query) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BBIcon(BBIcons.web, null, tint = BB.Accent, size = 22.dp, modifier = Modifier.padding(horizontal = 7.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Text("Search the web for “$query”", color = BB.Accent, fontSize = 15.sp)
+                    }
                 }
             }
         }

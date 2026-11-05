@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "tick" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M437.3,30 L202.7,339.3 L64,200.7 L0,264.7 L213.3,478 L512,94 Z" />
+</vector>

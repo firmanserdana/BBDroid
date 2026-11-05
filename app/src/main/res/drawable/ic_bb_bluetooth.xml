@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "bluetooth" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M375.4,157.5L217.8,0v196.9l-78.8-78.8l-39.4,39.4l98.5,98.5l-98.5,98.5l39.4,39.4l78.8-78.8V512l157.5-157.5L276.9,256 L375.4,157.5z M257.2,98.5l59.1,59.1l-59.1,59.1V98.5z M316.3,354.5l-59.1,59.1V295.4L316.3,354.5z" />
+</vector>

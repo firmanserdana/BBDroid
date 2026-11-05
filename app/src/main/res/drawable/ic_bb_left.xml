@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "left-arrow" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M513,216.6 L158.5,216.6 L316.1,59.1 L197.9,59.1 L1,256 L197.9,452.9 L316.1,452.9 L158.5,295.4 L513,295.4 Z" />
+</vector>

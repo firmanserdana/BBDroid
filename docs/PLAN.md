@@ -27,7 +27,7 @@ Milestones (each ends with a debug APK the user installs):
 - [~] M2: Active Frames (widget-hosted tiles) and long-press edit mode. Emulator-verified 2026-11-05 (incl. reboot); Note10 test pending.
 - [~] M3 (emulator-verified 2026-11-05; Note10 test pending): Hub: notification listener, Room storage, unified list, swipe-to-peek gesture inside launcher, reply/mark-read where the notification allows it.
 - [~] M4 (emulator-verified 2026-11-05; Note10 test pending): Quick settings pull-down panel, search (apps/contacts/web), gesture map and Samsung conflicts (`docs/GESTURES.md`).
-- [ ] M5: BB10 look-and-feel pass: original icon set, uniform app icons, typography, BB10-style components and motion. Plan: `docs/THEME-PLAN.md`.
+- [~] M5 (emulator-verified 2026-11-05; Note10 test pending): BB10 look-and-feel pass: icon set (Subway, CC BY 4.0, credited), uniform (monochrome) app icons, BB10-style components and motion, wallpaper behind frames. Plan and status: `docs/THEME-PLAN.md`.
 - [ ] M6: Settings, backup/restore of layout, accessibility pass, battery check.
 Acceptance: a day of normal use with it as the default home app, no crashes, Hub shows notifications from at least messaging and email apps.
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "massage-1" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M78.8,56.1v78.8H0v315.1h433.2v-78.8H512V56.1H78.8z M433.2,95.5L295.4,233.3L157.5,95.5H433.2z M393.8,410.5H39.4V193.9 l39.4,39.4v137.8h315.1V410.5z M472.6,331.8H118.2V115.2l177.2,177.2l177.2-177.2V331.8z" />
+</vector>

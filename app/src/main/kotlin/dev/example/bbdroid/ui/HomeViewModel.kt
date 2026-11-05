@@ -113,11 +113,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         .mapLatest { (q, ok) -> if (ok) contacts.search(q) else emptyList() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // --- Look (BB10 theme options) ---
+    private val _monoIcons = MutableStateFlow(prefs.getBoolean(KEY_MONO_ICONS, false))
+    val monoIcons: StateFlow<Boolean> = _monoIcons.asStateFlow()
+    fun setMonoIcons(on: Boolean) { _monoIcons.value = on; prefs.edit().putBoolean(KEY_MONO_ICONS, on).apply() }
+
+    private val _wallpaper = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER, true))
+    /** Show the system wallpaper (dimmed) behind Active Frames. */
+    val wallpaper: StateFlow<Boolean> = _wallpaper.asStateFlow()
+    fun setWallpaper(on: Boolean) { _wallpaper.value = on; prefs.edit().putBoolean(KEY_WALLPAPER, on).apply() }
+
+    private val _lookOpen = MutableStateFlow(false)
+    val lookOpen: StateFlow<Boolean> = _lookOpen.asStateFlow()
+    fun setLookOpen(open: Boolean) { _lookOpen.value = open }
+
     // --- Quick settings ---
     val quickSettings = QuickSettings(app)
 
-    fun launch(app: AppEntry): Boolean {
-        val ok = repository.launch(app)
+    fun launch(app: AppEntry, sourceBounds: android.graphics.Rect? = null, options: android.os.Bundle? = null): Boolean {
+        val ok = repository.launch(app, sourceBounds, options)
         if (ok) updateFrames { it.opened(app.key) }
         return ok
     }
@@ -131,5 +145,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() = quickSettings.close()
 
-    private companion object { const val KEY_FRAMES = "frames" }
+    private companion object {
+        const val KEY_FRAMES = "frames"
+        const val KEY_MONO_ICONS = "mono_icons"
+        const val KEY_WALLPAPER = "wallpaper"
+    }
 }

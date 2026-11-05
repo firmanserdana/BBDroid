@@ -46,3 +46,14 @@
 - Verified on emulator: pull opens panel; torch on (camera service log); DND -> zen_mode 1 and back; brightness slider 102 -> 17;
   contacts permission prompt and result; contact opens Google Contacts; horizontal swipe in the top zone still pages; widget long-press still edits.
 - Docs: `docs/GESTURES.md` (gesture map, Samsung conflicts to verify on device), `docs/THEME-PLAN.md` (new M5: BB10 look and feel; old M5 is now M6).
+
+## 2026-11-05: M5 BB10 look and feel (emulator)
+- Icons: searched for existing BB10 icon sets (user request). BlackBerry's own action icons are not licensed for reuse; chose **Subway** by
+  Mariusz Ostrowski (github.com/pixle/subway, CC BY 4.0, made for BB10 among others). 29 SVGs vendored in `third_party/subway-icons/`
+  with credit, licence and mapping; converted to VectorDrawables by `scripts/icons/gen_icons.py`; README Credits section. CLAUDE.md rule updated
+  to allow licensed third-party assets with credit.
+- All text placeholders replaced by icons; Edit Frames bar uses BB10-style action items (icon + label); new Look sheet (monochrome app icons,
+  wallpaper behind Active Frames); flat slider; cyan press highlight; no overscroll stretch; apps zoom open from the tapped tile/frame;
+  Peek parallax + haptic tick.
+- Verified on emulator: wallpaper shows dimmed behind frames; Look options persist; monochrome icons with colour fallback; QS/Hub/Edit icons;
+  tile launch opens the app (Clock).

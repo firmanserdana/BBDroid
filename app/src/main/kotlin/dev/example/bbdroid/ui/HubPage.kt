@@ -1,5 +1,9 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.components.ActionItem
+import dev.example.bbdroid.ui.components.IconAction
+import dev.example.bbdroid.ui.components.BBIcons
+import dev.example.bbdroid.ui.components.BBIcon
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.text.format.DateUtils
@@ -90,10 +94,8 @@ fun HubPage(ui: HubUi) {
                     color = BB.Text, fontSize = 22.sp, fontWeight = FontWeight.Light,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                Text(
-                    "Mark all read", color = BB.Accent, fontSize = 13.sp,
-                    modifier = Modifier.clickable(onClick = ui.onMarkAllRead).padding(14.dp),
-                )
+                ActionItem(BBIcons.done, "All read", tint = BB.Accent, onClick = ui.onMarkAllRead)
+                Spacer(Modifier.width(4.dp))
             }
             HorizontalDivider(color = BB.Accent, thickness = 2.dp)
             KindFilter(ui.selectedKind, ui.onSelectKind)
@@ -131,7 +133,7 @@ private fun AccountRail(ui: HubUi) {
     LazyColumn(Modifier.width(60.dp).fillMaxHeight().background(BB.Background), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
             RailEntry(selected = ui.selectedPackage == null, unread = ui.allItems.count { it.unread }, onClick = { ui.onSelectPackage(null) }, label = "All") {
-                Text("All", color = BB.Text, fontSize = 12.sp)
+                BBIcon(BBIcons.hub, null, tint = if (ui.selectedPackage == null) BB.Accent else BB.TextIcon, size = 24.dp)
             }
         }
         items(packages, key = { it.first }) { (pkg, unread, _) ->
@@ -223,10 +225,11 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                 }
                 Text(item.text, color = if (item.unread) BB.TextIcon else BB.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row {
-                    if (ui.canReply(item) && !replying) RowAction("Reply") { replying = true; actions = false }
+                    if (ui.canReply(item) && !replying) RowAction(BBIcons.reply, "Reply") { replying = true; actions = false }
                     if (actions) {
-                        RowAction(if (item.unread) "Mark read" else "Mark unread") { ui.onSetRead(item, item.unread); actions = false }
-                        RowAction("Delete") { ui.onDelete(item) }
+                        if (item.unread) RowAction(BBIcons.markRead, "Mark read") { ui.onSetRead(item, true); actions = false }
+                        else RowAction(BBIcons.mail, "Mark unread") { ui.onSetRead(item, false); actions = false }
+                        RowAction(BBIcons.delete, "Delete") { ui.onDelete(item) }
                     }
                 }
             }
@@ -237,8 +240,15 @@ private fun HubRow(item: HubItem, ui: HubUi) {
 }
 
 @Composable
-private fun RowAction(label: String, onClick: () -> Unit) {
-    Text(label, color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).padding(top = 6.dp, end = 18.dp, bottom = 2.dp))
+private fun RowAction(icon: Int, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clickable(onClick = onClick).padding(top = 8.dp, end = 18.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BBIcon(icon, null, tint = BB.Accent, size = 15.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = BB.Accent, fontSize = 13.sp)
+    }
 }
 
 @Composable
@@ -257,8 +267,8 @@ private fun ReplyField(onSend: (String) -> Unit, onCancel: () -> Unit) {
             ),
             modifier = Modifier.weight(1f),
         )
-        Text("Send", color = BB.Accent, fontSize = 14.sp, modifier = Modifier.clickable { if (text.isNotBlank()) onSend(text) }.padding(10.dp))
-        Text("✕", color = BB.Muted, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onCancel).padding(10.dp))
+        IconAction(BBIcons.send, "Send", tint = BB.Accent) { if (text.isNotBlank()) onSend(text) }
+        IconAction(BBIcons.close, "Cancel reply", tint = BB.Muted, size = 14.dp, onClick = onCancel)
     }
 }
 

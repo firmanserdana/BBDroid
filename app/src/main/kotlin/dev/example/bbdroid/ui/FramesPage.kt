@@ -1,5 +1,11 @@
 package dev.example.bbdroid.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import dev.example.bbdroid.ui.components.ActionItem
+import dev.example.bbdroid.ui.components.IconAction
+import dev.example.bbdroid.ui.components.BBIcons
+import dev.example.bbdroid.ui.components.BBIcon
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Bundle
 import android.util.SizeF
@@ -65,10 +71,11 @@ fun FramesPage(
     onRemoveWidget: (Int) -> Unit,
     onMoveWidget: (Int, Int) -> Unit,
     onOpenPicker: () -> Unit,
+    onOpenLook: () -> Unit,
 ) {
     val enterEdit = { onEdit(true) }
     Column(Modifier.fillMaxSize()) {
-        if (editMode) EditBar(onAdd = onOpenPicker, onDone = { onEdit(false) })
+        if (editMode) EditBar(onAdd = onOpenPicker, onLook = onOpenLook, onDone = { onEdit(false) })
 
         if (widgetIds.isEmpty() && frames.isEmpty() && !editMode) {
             Box(
@@ -107,24 +114,18 @@ fun FramesPage(
 }
 
 @Composable
-private fun EditBar(onAdd: () -> Unit, onDone: () -> Unit) {
+private fun EditBar(onAdd: () -> Unit, onLook: () -> Unit, onDone: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(BB.Header).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Edit Frames", color = BB.Text, fontSize = 18.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
-        BarText("+ Widget", BB.Accent, onAdd)
-        BarText("Done", BB.Text, onDone)
+        ActionItem(BBIcons.palette, "Look", onClick = onLook)
+        ActionItem(BBIcons.widget, "Add widget", tint = BB.Accent, onClick = onAdd)
+        ActionItem(BBIcons.done, "Done", onClick = onDone)
+        Spacer(Modifier.width(6.dp))
     }
     HorizontalDivider(color = BB.Accent, thickness = 2.dp)
-}
-
-@Composable
-private fun BarText(label: String, color: Color, onClick: () -> Unit) {
-    Text(
-        label, color = color, fontSize = 14.sp, letterSpacing = 1.sp,
-        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
-    )
 }
 
 /** Wide widgets (3+ cells or >= 180 dp min width) take the full row. */
@@ -183,21 +184,13 @@ private fun WidgetFrame(
                 Row(
                     Modifier.align(Alignment.BottomEnd).background(BB.Background.copy(alpha = 0.85f)),
                 ) {
-                    EditButton("◀", "Move earlier") { onMove(id, -1) }
-                    EditButton("▶", "Move later") { onMove(id, 1) }
-                    EditButton("✕", "Remove widget") { onRemove(id) }
+                    IconAction(BBIcons.left, "Move earlier", size = 18.dp) { onMove(id, -1) }
+                    IconAction(BBIcons.right, "Move later", size = 18.dp) { onMove(id, 1) }
+                    IconAction(BBIcons.close, "Remove widget", size = 16.dp) { onRemove(id) }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun EditButton(glyph: String, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clickable(onClick = onClick).semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { Text(glyph, color = BB.Text, fontSize = 15.sp) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -210,12 +203,14 @@ private fun AppFrameCard(
     onClose: (AppEntry) -> Unit,
     onLongPress: () -> Unit,
 ) {
+    val tracker = rememberLaunchTracker()
     Column(
         Modifier
+            .then(tracker.modifier)
             .aspectRatio(0.62f) // tall cards, roughly the screen's shape like BB10 frames
             .background(BB.panelBrush, PanelShape)
             .border(1.dp, if (editMode) BB.Accent else BB.PanelBorder, PanelShape)
-            .combinedClickable(onClick = { if (!editMode) onOpen(app) }, onLongClick = onLongPress),
+            .combinedClickable(onClick = { if (!editMode) { tracker.mark(); onOpen(app) } }, onLongClick = onLongPress),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             AppIconImage(app, repository, 56.dp)
@@ -228,7 +223,7 @@ private fun AppFrameCard(
                 app.label, color = BB.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            EditButton("✕", "Close ${app.label}") { onClose(app) }
+            IconAction(BBIcons.close, "Close ${app.label}", tint = BB.TextIcon, size = 14.dp) { onClose(app) }
         }
     }
 }

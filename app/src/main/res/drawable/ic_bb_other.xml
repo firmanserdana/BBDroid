@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "bell" from the Subway icon set by Mariusz Ostrowski (github.com/pixle/subway),
+     CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted to VectorDrawable; see third_party/subway-icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M419.7,340.3c0-42.7,0-170.7,0-170.7C419.7,75.4,343.3-1,249-1S78.3,75.4,78.3,169.7c0,0,0,128,0,170.7 s-42.7,85.3-42.7,85.3h426.7C462.3,425.7,419.7,383,419.7,340.3z M249,511c35.4,0,64-19.1,64-42.7H185C185,491.9,213.6,511,249,511z" />
+</vector>

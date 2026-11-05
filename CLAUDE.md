@@ -25,7 +25,8 @@ Arch Linux PC. Setup steps are in `docs/ARCH-SETUP.md`. AOSP/LineageOS builds ru
 - **Back up before anything destructive**, including the EFS/IMEI partitions (see `docs/PLAN.md` Phase 0).
 - Never commit firmware images, keys, IMEI/serial numbers, or `local.properties`.
 - Do not use BlackBerry logos, wordmarks, fonts or sound assets. "BB10-style" visual language
-  (flat dark tiles, cyan accent, edge gestures) is fine. Ship original assets only.
+  (flat dark tiles, cyan accent, edge gestures) is fine. Ship original assets, or third-party assets whose licence allows it
+  (user-approved 2026-11-05), vendored under `third_party/<name>/` with author, source URL, licence and changes, and credited in the README.
 - Stop and ask the user before: choosing the device model, anything irreversible, anything that needs > 50 GB of disk.
 
 ## Conventions

@@ -4,6 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
@@ -65,18 +70,35 @@ class AppRepository(context: Context) {
         return AppSearch.sortByLabel(entries)
     }
 
-    /** Loads (and caches) the icon at [sizePx]. Call off the main thread. */
-    fun icon(app: AppEntry, sizePx: Int): Bitmap? {
-        val cacheKey = "${app.key}@$sizePx"
+    /**
+     * Loads (and caches) the icon at [sizePx]. Call off the main thread.
+     * With [monochrome], uses the adaptive icon's monochrome layer (Android 13+ "themed icons") in white,
+     * for a uniform BB10-like grid; falls back to the full-colour icon when the app has none.
+     */
+    fun icon(app: AppEntry, sizePx: Int, monochrome: Boolean = false): Bitmap? {
+        val cacheKey = "${app.key}@$sizePx${if (monochrome) "m" else ""}"
         iconCache.get(cacheKey)?.let { return it }
         val user = userFor(app) ?: return null
+        val density = appContext.resources.displayMetrics.densityDpi
         return runCatching {
             val info = launcherApps.resolveActivity(app.intentFor(), user) ?: return null
-            info.getBadgedIcon(appContext.resources.displayMetrics.densityDpi)
-                .toBitmap(sizePx, sizePx)
+            (if (monochrome) monochromeBitmap(info.getIcon(density), sizePx) else null)
+                ?: info.getBadgedIcon(density).toBitmap(sizePx, sizePx)
         }.onFailure { Log.w(TAG, "Icon load failed for ${app.key}", it) }
             .getOrNull()
             ?.also { iconCache.put(cacheKey, it) }
+    }
+
+    private fun monochromeBitmap(icon: Drawable, sizePx: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val mono = (icon as? AdaptiveIconDrawable)?.monochrome?.mutate() ?: return null
+        // Adaptive layers are 108 dp with the visible 72 dp in the middle: draw the layer 1.5x and centre it.
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val inset = sizePx / 4
+        mono.setBounds(-inset, -inset, sizePx + inset, sizePx + inset)
+        mono.setTint(Color.WHITE)
+        mono.draw(Canvas(bitmap))
+        return bitmap
     }
 
     /** Starts the app's main activity. Returns false if it could not be started. */

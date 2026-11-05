@@ -1,6 +1,12 @@
 package dev.example.bbdroid.ui.theme
 
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
@@ -30,6 +36,14 @@ object BB {
     val iconBrush = Brush.linearGradient(listOf(IconTop, IconBottom))
 }
 
+/** Cyan press highlight instead of Material's grey ripple (BB10 lit items in the accent colour). */
+@OptIn(ExperimentalMaterial3Api::class)
+private val BBRipple = RippleConfiguration(
+    color = BB.Accent,
+    rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.24f, hoveredAlpha = 0.08f, pressedAlpha = 0.28f),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BBDroidTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -41,6 +55,8 @@ fun BBDroidTheme(content: @Composable () -> Unit) {
             onSurface = BB.Text,
             outline = BB.Divider,
         ),
-        content = content,
-    )
+    ) {
+        // Flat edges like BB10: no stretch/glow when a list or the home strip hits its end.
+        CompositionLocalProvider(LocalRippleConfiguration provides BBRipple, LocalOverscrollFactory provides null, content = content)
+    }
 }

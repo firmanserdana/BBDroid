@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import dev.example.bbdroid.ui.components.BBIcon
+import dev.example.bbdroid.ui.components.BBIcons
+import dev.example.bbdroid.ui.components.BBSlider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,22 +71,22 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Wi-Fi", s.wifiOn) { ui.onOpen(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) }
-                Tile("Bluetooth", s.bluetoothOn) { ui.onOpen(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                Tile("Airplane", s.airplaneOn) { ui.onOpen(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) }
-                Tile("Flashlight", s.torchOn, enabled = s.torchAvailable, status = if (s.torchAvailable) null else "None") {
+                Tile(BBIcons.wifi, "Wi-Fi", s.wifiOn) { ui.onOpen(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) }
+                Tile(BBIcons.bluetooth, "Bluetooth", s.bluetoothOn) { ui.onOpen(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                Tile(BBIcons.airplane, "Airplane", s.airplaneOn) { ui.onOpen(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) }
+                Tile(BBIcons.flashlight, "Flashlight", s.torchOn, enabled = s.torchAvailable, status = if (s.torchAvailable) null else "None") {
                     ui.onTorch(!s.torchOn)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Auto-rotate", s.autoRotate.takeIf { s.canWriteSettings }, status = if (s.canWriteSettings) null else "Allow") {
+                Tile(BBIcons.rotate, "Auto-rotate", s.autoRotate.takeIf { s.canWriteSettings }, status = if (s.canWriteSettings) null else "Allow") {
                     if (s.canWriteSettings) ui.onAutoRotate(!s.autoRotate) else ui.onGrantWriteSettings()
                 }
-                Tile("Do not disturb", s.dndOn.takeIf { s.canControlDnd }, status = if (s.canControlDnd) null else "Settings") {
+                Tile(BBIcons.dnd, "Do not disturb", s.dndOn.takeIf { s.canControlDnd }, status = if (s.canControlDnd) null else "Settings") {
                     if (s.canControlDnd) ui.onDnd(!s.dndOn) else ui.onOpen(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS))
                 }
-                Tile("Volume", null) { ui.onOpen(Intent(Settings.Panel.ACTION_VOLUME)) }
-                Tile("Settings", null) { ui.onOpen(Intent(Settings.ACTION_SETTINGS)) }
+                Tile(BBIcons.volume, "Volume", null) { ui.onOpen(Intent(Settings.Panel.ACTION_VOLUME)) }
+                Tile(BBIcons.settings, "Settings", null) { ui.onOpen(Intent(Settings.ACTION_SETTINGS)) }
             }
         }
         BrightnessRow(ui)
@@ -122,6 +123,7 @@ private fun Header(s: QsState) {
 /** Square BB10-style tile. `on == null` means a shortcut tile with no on/off state. */
 @Composable
 private fun RowScope.Tile(
+    icon: Int,
     label: String,
     on: Boolean?,
     enabled: Boolean = true,
@@ -132,7 +134,7 @@ private fun RowScope.Tile(
     Column(
         Modifier
             .weight(1f)
-            .height(76.dp)
+            .height(84.dp)
             .background(if (active) BB.Accent.copy(alpha = 0.22f) else BB.Header, PanelShape)
             .border(1.dp, if (active) BB.Accent else BB.PanelBorder, PanelShape)
             .clickable(enabled = enabled, onClick = onClick)
@@ -143,7 +145,7 @@ private fun RowScope.Tile(
             .padding(8.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(Modifier.size(width = 18.dp, height = 3.dp).background(if (active) BB.Accent else BB.PanelBorder))
+        BBIcon(icon, null, tint = if (active) BB.Accent else if (enabled) BB.TextIcon else BB.Muted, size = 22.dp)
         Column {
             Text(label, color = if (enabled) BB.Text else BB.Muted, fontSize = 12.sp, maxLines = 2, lineHeight = 14.sp)
             Text(
@@ -158,16 +160,14 @@ private fun RowScope.Tile(
 private fun BrightnessRow(ui: QsUi) {
     val s = ui.state
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Brightness", color = BB.TextIcon, fontSize = 12.sp, modifier = Modifier.width(78.dp))
+        BBIcon(BBIcons.brightness, "Brightness", tint = BB.TextIcon, size = 22.dp, modifier = Modifier.padding(end = 12.dp))
         if (s.canWriteSettings) {
             var value by remember(s.brightness) { mutableStateOf(s.brightness) }
-            Slider(
+            BBSlider(
                 value = value,
                 onValueChange = { value = it; ui.onBrightness(it) },
-                colors = SliderDefaults.colors(
-                    thumbColor = BB.Accent, activeTrackColor = BB.Accent, inactiveTrackColor = BB.PanelBorder,
-                ),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Brightness" },
+                modifier = Modifier.weight(1f),
+                description = "Brightness",
             )
             Text(
                 "Auto",

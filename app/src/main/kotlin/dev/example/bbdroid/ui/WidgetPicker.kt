@@ -1,5 +1,7 @@
 package dev.example.bbdroid.ui
 
+import dev.example.bbdroid.ui.components.BBIcons
+import dev.example.bbdroid.ui.components.BBIcon
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -53,7 +55,7 @@ fun WidgetPicker(widgets: WidgetRepository, onPick: (AppWidgetProviderInfo) -> U
             Box(
                 Modifier.size(52.dp).clickable(onClick = onClose).semantics { contentDescription = "Close" },
                 contentAlignment = Alignment.Center,
-            ) { Text("✕", color = BB.Muted, fontSize = 18.sp) }
+            ) { BBIcon(BBIcons.close, null, tint = BB.Muted, size = 18.dp) }
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         val list = providers

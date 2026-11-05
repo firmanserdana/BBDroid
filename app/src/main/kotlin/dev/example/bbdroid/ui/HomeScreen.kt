@@ -61,6 +61,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.example.bbdroid.domain.AppEntry
@@ -99,6 +103,17 @@ fun HomeScreen(
     val contactResults by viewModel.contactResults.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
     val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
+    val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
+    val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val lookOpen by viewModel.lookOpen.collectAsStateWithLifecycle()
+    val launchSource = remember { LaunchSource() }
+    val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
+    // Wallpaper shows through the (transparent) window only where pages don't paint their own background: Active Frames.
+    LaunchedEffect(wallpaper) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
+        (context as? android.app.Activity)?.window?.let { if (wallpaper) it.addFlags(flag) else it.clearFlags(flag) }
+    }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.refreshContactsAccess()
     }
@@ -140,12 +155,19 @@ fun HomeScreen(
         scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
     }
     fun launch(app: AppEntry) {
-        if (viewModel.launch(app)) { searchOpen = false; viewModel.setQuery("") }
+        // Zoom the app open from the tile/frame that was tapped (BB10-style), when we know where it was.
+        val bounds = launchSource.bounds?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
+        launchSource.bounds = null
+        val options = bounds?.let {
+            android.app.ActivityOptions.makeScaleUpAnimation(view, it.left, it.top, it.width(), it.height()).toBundle()
+        }
+        if (viewModel.launch(app, bounds, options)) { searchOpen = false; viewModel.setQuery("") }
     }
 
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
     BackHandler {
         when {
+            lookOpen -> viewModel.setLookOpen(false)
             qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
             editMode -> viewModel.setEditMode(false)
@@ -164,6 +186,12 @@ fun HomeScreen(
             peek.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         }
     }
+    fun setPeek(fraction: Float) {
+        val f = fraction.coerceIn(0f, 1f)
+        val t = GestureConfig.PEEK_OPEN_FRACTION
+        if ((peek.value < t) != (f < t)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        scope.launch { peek.snapTo(f) }
+    }
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { GestureConfig.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
     val qsZonePx = with(density) { GestureConfig.TOP_EDGE_ZONE_DP.dp.toPx() }
@@ -180,7 +208,8 @@ fun HomeScreen(
         onClose = { setQs(false) },
     )
 
-    Box(Modifier.fillMaxSize().background(BB.Background)) {
+    CompositionLocalProvider(LocalMonoIcons provides monoIcons, LocalLaunchSource provides launchSource) {
+    Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Black.copy(alpha = 0.45f) else BB.Background)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .topEdgePull(
@@ -189,7 +218,9 @@ fun HomeScreen(
                     onStart = { LongPressWidgetHostView.abortAllGestures() },
                     onDrag = { dy -> scope.launch { qs.snapTo((dy / qsTravelPx).coerceIn(0f, 1f)) } },
                     onEnd = { releaseQs() },
-                ),
+                )
+                // Peek parallax: Home drifts right a little while the Hub slides over it.
+                .graphicsLayer { translationX = peek.value * 48.dp.toPx() },
         ) {
             HorizontalPager(
                 state = pager,
@@ -211,6 +242,7 @@ fun HomeScreen(
                         onRemoveWidget = viewModel::removeWidget,
                         onMoveWidget = viewModel::moveWidget,
                         onOpenPicker = { viewModel.setPickerOpen(true) },
+                        onOpenLook = { viewModel.setLookOpen(true) },
                     )
                     else -> AppGridPage(
                         apps = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },
@@ -244,7 +276,7 @@ fun HomeScreen(
                         onDrag = { _, d ->
                             dx += d.x; dy += d.y
                             if (!peeking && -dy > swipeThresholdPx && pager.currentPage != HomePages.HUB) peeking = true
-                            if (peeking) scope.launch { peek.snapTo((dx / width).coerceIn(0f, 1f)) }
+                            if (peeking) setPeek(dx / width)
                         },
                     )
                 },
@@ -284,7 +316,7 @@ fun HomeScreen(
                                 onDragCancel = { releasePeek() },
                                 onHorizontalDrag = { _, d ->
                                     dx += d
-                                    scope.launch { peek.snapTo((dx / widthPx).coerceIn(0f, 1f)) }
+                                    setPeek(dx / widthPx)
                                 },
                             )
                         },
@@ -359,6 +391,15 @@ fun HomeScreen(
                 onClose = { viewModel.setPickerOpen(false) },
             )
         }
+
+        if (lookOpen) {
+            LookSheet(
+                monoIcons = monoIcons, onMonoIcons = viewModel::setMonoIcons,
+                wallpaper = wallpaper, onWallpaper = viewModel::setWallpaper,
+                onClose = { viewModel.setLookOpen(false) },
+            )
+        }
+    }
     }
 }
 
