@@ -16,6 +16,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
+import dev.example.bbdroid.data.mail.MailAccount
+import dev.example.bbdroid.data.mail.MailMeta
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,6 +108,35 @@ class HubUi(
     val onCloseCompose: () -> Unit = {},
     val onLoadOlder: () -> Unit = {},
     val loadingOlder: Boolean = false,
+    // Search, Priority Hub, conversations
+    val query: String = "",
+    val onQuery: (String) -> Unit = {},
+    val priorityOnly: Boolean = false,
+    val onPriorityOnly: (Boolean) -> Unit = {},
+    val isPriority: (HubItem) -> Boolean = { false },
+    val onTogglePriority: (HubItem) -> Unit = {},
+    val threadCounts: Map<String, Int> = emptyMap(),
+    /** The open mail's whole conversation, oldest first. */
+    val conversation: List<HubItem> = emptyList(),
+    val loadHtml: suspend (HubItem) -> String? = { null },
+    val onOpenLink: (String) -> Unit = {},
+    val canReplyAll: (HubItem) -> Boolean = { false },
+    val onReplyAll: (HubItem) -> Unit = {},
+    // Drafts and outbox
+    val hasDraft: Boolean = false,
+    val onDraftChange: (ComposeDraft) -> Unit = {},
+    val onDiscardCompose: () -> Unit = {},
+    val outboxCount: Int = 0,
+    val outboxProblem: String? = null,
+    val onRetryOutbox: () -> Unit = {},
+    val onDiscardOutbox: () -> Unit = {},
+    // Agenda strip
+    val agenda: List<dev.example.bbdroid.data.people.AgendaEvent> = emptyList(),
+    val agendaAccess: Boolean = false,
+    val showAgenda: Boolean = true,
+    val onAgendaAccess: () -> Unit = {},
+    val onHideAgenda: () -> Unit = {},
+    val onOpenEvent: (dev.example.bbdroid.data.people.AgendaEvent) -> Unit = {},
 )
 
 /** Status line at the top of the Hub (mail errors, "Reply sent"). Tap to dismiss. */
@@ -124,7 +157,7 @@ internal fun HubMessage(ui: HubUi) {
  */
 @Composable
 fun HubPage(ui: HubUi) {
-    ui.compose?.let { MailCompose(it, ui); return }
+    ui.compose?.let { androidx.compose.runtime.key(it) { MailCompose(it, ui) }; return }
     ui.reading?.let { HubReader(it, ui); return }
     Row(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         AccountRail(ui)
@@ -135,25 +168,54 @@ fun HubPage(ui: HubUi) {
                     color = BB.Text, fontSize = 22.sp, fontWeight = FontWeight.Light,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
+                var searching by searchState
+                ActionItem(BBIcons.search, "Search", tint = if (searching || ui.query.isNotEmpty()) BB.Accent else BB.Text) {
+                    searching = !searching; if (!searching) ui.onQuery("")
+                }
                 if (ui.mailAccounts.isNotEmpty()) {
-                    // Write from the selected account, else the first one.
+                    // Write from the selected account, else the first one. An unsent draft reopens first.
                     val from = ui.mailAccounts.firstOrNull { it.hubPackage == ui.selectedPackage } ?: ui.mailAccounts.first()
-                    ActionItem(BBIcons.add, "Compose", onClick = { ui.onCompose(ComposeDraft(from.id)) })
+                    ActionItem(BBIcons.add, if (ui.hasDraft) "Draft" else "Compose", tint = if (ui.hasDraft) BB.Accent else BB.Text,
+                        onClick = { ui.onCompose(ComposeDraft(from.id)) })
                 }
                 ActionItem(BBIcons.done, "All read", tint = BB.Accent, onClick = ui.onMarkAllRead)
                 Spacer(Modifier.width(4.dp))
             }
             HorizontalDivider(color = BB.Accent, thickness = 2.dp)
             HubMessage(ui)
-            KindFilter(ui.selectedKind, ui.onSelectKind)
+            if (ui.query.isNotEmpty() || searchOpen(ui)) {
+                val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                BBTextField(
+                    ui.query, ui.onQuery, "Search the Hub",
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).focusRequester(searchFocus),
+                    leadingIcon = BBIcons.search,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                )
+                androidx.compose.runtime.LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { searchFocus.requestFocus() } }
+            }
+            OutboxBanner(ui)
+            KindFilter(ui.selectedKind, ui.priorityOnly, ui.onSelectKind, ui.onPriorityOnly)
             if (!ui.access) AccessPrompt(ui.onGrantAccess)
             if (ui.items.isEmpty()) {
                 Text(
-                    if (ui.access) "Nothing here yet. New messages and notifications will collect here." else "",
+                    when {
+                        !ui.access -> ""
+                        ui.query.isNotEmpty() -> "Nothing matches \"${ui.query}\"."
+                        ui.priorityOnly -> "No Priority items yet. Long-press a message and choose Priority to see that sender here."
+                        else -> "Nothing here yet. New messages and notifications will collect here."
+                    },
                     color = BB.Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp),
                 )
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            // Events load after the list: if the user is at the top, show them instead of staying anchored below.
+            val hasAgenda = ui.agenda.isNotEmpty()
+            androidx.compose.runtime.LaunchedEffect(hasAgenda) {
+                if (hasAgenda && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                // Always the first slot (empty until events load), so the list stays anchored at the top when it fills.
+                item(key = "agenda") { if (ui.showAgenda && ui.query.isEmpty() && ui.selectedPackage == null) AgendaStrip(ui) }
                 var lastHeader: String? = null
                 ui.items.forEach { item ->
                     val header = dayHeader(item.postedAt)
@@ -225,18 +287,107 @@ private fun RailEntry(selected: Boolean, unread: Int, onClick: () -> Unit, label
 }
 
 @Composable
-private fun KindFilter(selected: HubKind?, onSelect: (HubKind?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun KindFilter(selected: HubKind?, priorityOnly: Boolean, onSelect: (HubKind?) -> Unit, onPriority: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        @Composable fun tab(label: String, on: Boolean, click: () -> Unit) = Text(
+            label, fontSize = 13.sp,
+            color = if (on) BB.Accent else BB.Muted,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 10.dp),
+        )
+        // BB10 Priority Hub: only people you marked.
+        tab("Priority", priorityOnly) { onPriority(!priorityOnly); if (!priorityOnly) onSelect(null) }
         listOf(null to "All", HubKind.MESSAGES to "Messages", HubKind.MAIL to "Mail", HubKind.OTHER to "Other").forEach { (kind, label) ->
-            Text(
-                label, fontSize = 13.sp,
-                color = if (kind == selected) BB.Accent else BB.Muted,
-                fontWeight = if (kind == selected) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.clickable { onSelect(kind) }.padding(horizontal = 8.dp, vertical = 10.dp),
-            )
+            tab(label, !priorityOnly && kind == selected) { onPriority(false); onSelect(kind) }
         }
     }
     HorizontalDivider(color = BB.Divider)
+}
+
+/** The search field stays open while there's a query or the user opened it. */
+private val searchState = androidx.compose.runtime.mutableStateOf(false)
+private fun searchOpen(@Suppress("UNUSED_PARAMETER") ui: HubUi) = searchState.value
+
+/** Mail waiting to go out (offline), or a waiting mail that failed for good. */
+@Composable
+private fun OutboxBanner(ui: HubUi) {
+    if (ui.outboxCount == 0) return
+    Row(
+        Modifier.fillMaxWidth().background(BB.Header).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            ui.outboxProblem?.let { "Not sent: $it" }
+                ?: "${ui.outboxCount} ${if (ui.outboxCount == 1) "mail waits" else "mails wait"} in the outbox; sending when online",
+            color = if (ui.outboxProblem != null) BB.Text else BB.Muted, fontSize = 12.sp, lineHeight = 16.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text("Retry", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onRetryOutbox).padding(10.dp))
+        if (ui.outboxProblem != null) {
+            Text("Discard", color = BB.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onDiscardOutbox).padding(10.dp))
+        }
+    }
+}
+
+/** BB10-style agenda above the messages: what's on now and next (36 h). */
+@Composable
+private fun AgendaStrip(ui: HubUi) {
+    val context = LocalContext.current
+    if (!ui.agendaAccess) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            BBIcon(BBIcons.other, null, tint = BB.Muted, size = 14.dp)
+            Text("Show your next meetings here", color = BB.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            Text("Allow", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onAgendaAccess).padding(10.dp))
+            Text("Hide", color = BB.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onHideAgenda).padding(10.dp))
+        }
+        return
+    }
+    if (ui.agenda.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).background(BB.Header, LocalBBShapes.current.tile).padding(vertical = 4.dp)) {
+        Text("UPCOMING", color = BB.Accent, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
+        ui.agenda.forEach { e ->
+            val now = System.currentTimeMillis()
+            val time = when {
+                e.allDay -> "All day"
+                e.begin <= now -> "Now"
+                else -> DateUtils.formatDateTime(context, e.begin, DateUtils.FORMAT_SHOW_TIME or
+                    (if (DateUtils.isToday(e.begin)) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY))
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable { ui.onOpenEvent(e) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(time, color = if (e.begin <= now && !e.allDay) BB.Accent else BB.Muted, fontSize = 12.sp, modifier = Modifier.width(78.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.title, color = BB.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (e.location.isNotBlank()) Text(e.location, color = BB.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Who a Hub row is from: the contact's photo when the sender is in Contacts (BB10 showed people), else the app
+ * icon. With a photo, a small app badge keeps the source visible.
+ */
+@Composable
+internal fun SenderAvatar(item: HubItem, sizeDp: Int) {
+    val context = LocalContext.current
+    val photo by produceState<ImageBitmap?>(null, item.packageName, item.title, item.meta) {
+        value = dev.example.bbdroid.data.people.ContactPhotos.photo(context, item)
+    }
+    Box(Modifier.size(sizeDp.dp)) {
+        val p = photo
+        if (p == null) PackageIcon(item.packageName, sizeDp)
+        else {
+            Image(p, null, Modifier.fillMaxSize().clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp)) { PackageIcon(item.packageName, (sizeDp * 0.45f).toInt()) }
+        }
+    }
 }
 
 @Composable
@@ -276,6 +427,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                     customActions = buildList {
                         if (ui.canReply(item)) add(CustomAccessibilityAction("Reply") { replying = true; true })
                         add(CustomAccessibilityAction(if (item.unread) "Mark read" else "Mark unread") { ui.onSetRead(item, item.unread); true })
+                        add(CustomAccessibilityAction(if (ui.isPriority(item)) "Remove from Priority" else "Add to Priority") { ui.onTogglePriority(item); true })
                         add(CustomAccessibilityAction("Delete") { ui.onDelete(item); true })
                     }
                 }
@@ -283,26 +435,41 @@ private fun HubRow(item: HubItem, ui: HubUi) {
         ) {
             Box(Modifier.width(4.dp).height(64.dp).background(if (item.unread) BB.Accent else BB.AppBackground))
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.padding(top = 12.dp)) { PackageIcon(item.packageName, 30) }
+            Box(Modifier.padding(top = 12.dp)) { SenderAvatar(item, 30) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        item.title, color = BB.Text, fontSize = 14.sp,
-                        fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
+                    // Title takes what's left after the markers; the time stays right-aligned.
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        if (ui.isPriority(item)) {
+                            BBIcon(BBIcons.star, "Priority", tint = BB.Accent, size = 13.dp)
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            item.title, color = BB.Text, fontSize = 14.sp,
+                            fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        ui.threadCounts[item.key]?.let { n -> Text("  ($n)", color = BB.Muted, fontSize = 13.sp) }
+                        val hasFiles = remember(item.meta) {
+                            MailAccount.isMailPackage(item.packageName) && MailMeta.decode(item.meta)?.attachments?.isNotEmpty() == true
+                        }
+                        if (hasFiles) { Spacer(Modifier.width(4.dp)); BBIcon(BBIcons.attach, "Has attachments", tint = BB.Muted, size = 13.dp) }
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         DateUtils.formatDateTime(LocalContext.current, item.postedAt, DateUtils.FORMAT_SHOW_TIME),
                         color = BB.Muted, fontSize = 11.sp,
                     )
                 }
                 Text(item.text, color = if (item.unread) BB.TextIcon else BB.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow {
                     if (ui.canReply(item) && !replying) RowAction(BBIcons.reply, "Reply") { replying = true; actions = false }
                     if (actions) {
                         if (item.unread) RowAction(BBIcons.markRead, "Mark read") { ui.onSetRead(item, true); actions = false }
                         else RowAction(BBIcons.mail, "Mark unread") { ui.onSetRead(item, false); actions = false }
+                        RowAction(BBIcons.star, if (ui.isPriority(item)) "Not priority" else "Priority") { ui.onTogglePriority(item); actions = false }
                         RowAction(BBIcons.delete, "Delete") { ui.onDelete(item) }
                     }
                 }
@@ -321,7 +488,7 @@ private fun RowAction(icon: Int, label: String, onClick: () -> Unit) {
     ) {
         BBIcon(icon, null, tint = BB.Accent, size = 15.dp)
         Spacer(Modifier.width(6.dp))
-        Text(label, color = BB.Accent, fontSize = 13.sp)
+        Text(label, color = BB.Accent, fontSize = 13.sp, maxLines = 1, softWrap = false)
     }
 }
 

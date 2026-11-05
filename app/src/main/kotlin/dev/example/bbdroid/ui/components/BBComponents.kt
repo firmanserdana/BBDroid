@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import dev.example.bbdroid.R
 import dev.example.bbdroid.ui.theme.BB
 
-/** Icon ids. Most are from the Subway set (CC BY 4.0, see third_party/subway-icons); `overflow` is original. */
+/** Icon ids. Most are from the Subway set (CC BY 4.0, see third_party/subway-icons); `overflow`, `attach` and `star` are original. */
 object BBIcons {
     val phone = R.drawable.ic_bb_phone
     val search = R.drawable.ic_bb_search
@@ -73,6 +73,8 @@ object BBIcons {
     val widget = R.drawable.ic_bb_widget
     val palette = R.drawable.ic_bb_palette
     val overflow = R.drawable.ic_bb_overflow
+    val attach = R.drawable.ic_bb_attach   // original
+    val star = R.drawable.ic_bb_star       // original
 }
 
 @Composable

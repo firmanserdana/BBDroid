@@ -107,6 +107,18 @@ fun HomeScreen(
     val composeDraft by viewModel.composeDraft.collectAsStateWithLifecycle()
     val mailAccountList by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
     val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
+    val hubQuery by viewModel.hubQuery.collectAsStateWithLifecycle()
+    val hubPriorityOnly by viewModel.hubPriorityOnly.collectAsStateWithLifecycle()
+    val priority by viewModel.priority.collectAsStateWithLifecycle()
+    val threadCounts by viewModel.hubThreadCounts.collectAsStateWithLifecycle()
+    val conversation by viewModel.hubConversation.collectAsStateWithLifecycle()
+    val savedDraft by viewModel.savedDraft.collectAsStateWithLifecycle()
+    val outboxCount by viewModel.outboxCount.collectAsStateWithLifecycle()
+    val outboxProblem by viewModel.outboxProblem.collectAsStateWithLifecycle()
+    val agenda by viewModel.agenda.collectAsStateWithLifecycle()
+    val agendaAccess by viewModel.agendaAccess.collectAsStateWithLifecycle()
+    val showAgenda by viewModel.showAgenda.collectAsStateWithLifecycle()
+    LaunchedEffect(outboxCount) { viewModel.refreshOutbox() }
     // Live mail (IMAP IDLE) only while the launcher is on screen; the 15-minute worker covers the rest.
     androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
         viewModel.startMailWatch()
@@ -133,6 +145,9 @@ fun HomeScreen(
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.refreshContactsAccess()
     }
+    val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.refreshAgenda()
+    }
     val hubUi = HubUi(
         items = hubVisible, allItems = hubItems, access = hubAccess,
         selectedPackage = hubPackage, selectedKind = hubKind,
@@ -158,13 +173,38 @@ fun HomeScreen(
         mailAccounts = mailAccountList,
         onOpenAttachment = viewModel::openAttachment,
         compose = composeDraft,
-        onCompose = viewModel::startCompose,
+        onCompose = { viewModel.compose(it.accountId) },
         onForward = viewModel::forward,
         onSendCompose = { d, done -> viewModel.sendCompose(d, done) },
         onComposeInApp = viewModel::composeInApp,
         onCloseCompose = viewModel::closeCompose,
         onLoadOlder = { viewModel.loadOlderMail() },
         loadingOlder = loadingOlder,
+        query = hubQuery,
+        onQuery = { viewModel.hubQuery.value = it },
+        priorityOnly = hubPriorityOnly,
+        onPriorityOnly = { viewModel.hubPriorityOnly.value = it },
+        isPriority = { dev.example.bbdroid.data.hub.HubSettings.priorityKey(it) in priority },
+        onTogglePriority = viewModel::togglePriority,
+        threadCounts = threadCounts,
+        conversation = conversation,
+        loadHtml = viewModel::hubHtml,
+        onOpenLink = viewModel::openLink,
+        canReplyAll = viewModel::canReplyAll,
+        onReplyAll = viewModel::replyAll,
+        hasDraft = savedDraft != null,
+        onDraftChange = viewModel::updateDraft,
+        onDiscardCompose = viewModel::discardCompose,
+        outboxCount = outboxCount,
+        outboxProblem = outboxProblem,
+        onRetryOutbox = { viewModel.retryOutbox() },
+        onDiscardOutbox = { viewModel.discardOutbox() },
+        agenda = agenda,
+        agendaAccess = agendaAccess,
+        showAgenda = showAgenda,
+        onAgendaAccess = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
+        onHideAgenda = { viewModel.setShowAgenda(false) },
+        onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
     )
     // Newest Hub item and unread count per app, shown on that app's Active Frame.
     val frameHub = remember(hubItems) {
@@ -211,6 +251,13 @@ fun HomeScreen(
     }
 
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
+    // A new-mail notification was tapped: show the Hub (the reader is already pointed at the mail).
+    LaunchedEffect(Unit) {
+        viewModel.showHubRequests.collect {
+            searchOpen = false; viewModel.setSettingsOpen(false); viewModel.closeCompose()
+            pager.animateScrollToPage(HomePages.HUB)
+        }
+    }
     BackHandler {
         when {
             settingsOpen -> viewModel.setSettingsOpen(false)
@@ -236,7 +283,7 @@ fun HomeScreen(
     }
     // Fresh mail when the Hub comes into view (pager or Peek); throttled in the ViewModel.
     LaunchedEffect(pager.currentPage) {
-        if (pager.currentPage == HomePages.HUB) viewModel.syncMail()
+        if (pager.currentPage == HomePages.HUB) { viewModel.syncMail(); viewModel.refreshAgenda() }
         // Edit mode belongs to Frames and locks paging; never leave it on elsewhere (it looked like a frozen Hub).
         if (pager.currentPage != HomePages.FRAMES && editMode) viewModel.setEditMode(false)
     }

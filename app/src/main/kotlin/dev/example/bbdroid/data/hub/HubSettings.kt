@@ -22,5 +22,19 @@ object HubSettings {
     fun setReadInHub(context: Context, value: Boolean) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_READ_IN_HUB, value).apply()
 
+    // --- Priority Hub (BB10): people and senders whose items are marked and can be shown on their own ---
+    private const val KEY_PRIORITY = "priority"
+
+    /** Who an item is from, as stored in the priority list: mail sender address, else app + sender name. */
+    fun priorityKey(item: HubItem): String =
+        if (dev.example.bbdroid.data.mail.MailAccount.isMailPackage(item.packageName))
+            "mail|" + (dev.example.bbdroid.data.mail.MailMeta.decode(item.meta)?.fromAddress?.lowercase()?.ifBlank { null } ?: item.title)
+        else item.packageName + "|" + item.title
+
+    fun priority(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_PRIORITY, emptySet()).orEmpty().toSet()
+    fun setPriority(context: Context, keys: Set<String>) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY_PRIORITY, keys).apply()
+
     fun retentionMs(context: Context): Long = retentionDays(context) * 24L * 60 * 60 * 1000
 }

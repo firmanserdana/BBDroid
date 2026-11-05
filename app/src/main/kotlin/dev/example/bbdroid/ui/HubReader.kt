@@ -89,7 +89,11 @@ fun HubReader(item: HubItem, ui: HubUi) {
         HubMessage(ui)
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (messages.isNotEmpty() && !mail) Conversation(messages) else Body(item, mail) { ui.onOpenAttachment(item, it) }
+            when {
+                messages.isNotEmpty() && !mail -> Conversation(messages)
+                mail -> MailThread(item, ui)
+                else -> Body(item, mail) { ui.onOpenAttachment(item, it) }
+            }
         }
 
         if (!item.active && !mail) {
@@ -107,15 +111,40 @@ fun HubReader(item: HubItem, ui: HubUi) {
                 multiline = mail,
             )
         }
+        // BB10 action bar: the main actions, the rest behind More.
+        data class Act(val icon: Int, val label: String, val accent: Boolean = false, val run: () -> Unit)
+        val all = buildList {
+            if (canReply && !composing) add(Act(BBIcons.reply, "Reply", accent = true) { composing = true })
+            if (mail && ui.canReplyAll(item)) add(Act(BBIcons.reply, "Reply all") { ui.onReplyAll(item) })
+            if (mail) add(Act(BBIcons.right, "Forward") { ui.onForward(item) })
+            actions.take(2).forEach { a -> add(Act(actionIcon(a), a.label) { ui.onRunAction(item, a) }) }
+            add(Act(BBIcons.mail, "Unread") { ui.onSetRead(item, false); ui.onCloseReader() })
+            add(Act(BBIcons.star, if (ui.isPriority(item)) "Not priority" else "Priority") { ui.onTogglePriority(item) })
+            add(Act(BBIcons.delete, "Delete") { ui.onCloseReader(); ui.onDelete(item) })
+            if (ui.canOpenApp(item)) add(Act(BBIcons.right, "Open app") { ui.onOpenInApp(item) })
+        }
+        val main = if (all.size <= 5) all else all.take(4)
+        val more = all.drop(main.size)
+        var showMore by remember(item.key) { mutableStateOf(false) }
+        if (showMore && more.isNotEmpty()) {
+            HorizontalDivider(color = BB.Divider)
+            Column(Modifier.fillMaxWidth().background(BB.Header)) {
+                more.forEach { a ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showMore = false; a.run() }.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dev.example.bbdroid.ui.components.BBIcon(a.icon, null, tint = BB.Text, size = 18.dp)
+                        Text(a.label, color = BB.Text, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
+                    }
+                }
+            }
+        }
         HorizontalDivider(color = BB.Divider)
         Row(Modifier.fillMaxWidth().background(BB.Header).padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             val mod = Modifier.weight(1f)
-            if (canReply && !composing) ActionItem(BBIcons.reply, "Reply", mod, tint = BB.Accent) { composing = true }
-            actions.take(2).forEach { a -> ActionItem(actionIcon(a), a.label, mod) { ui.onRunAction(item, a) } }
-            if (mail) ActionItem(BBIcons.right, "Forward", mod) { ui.onForward(item) }
-            ActionItem(BBIcons.mail, "Unread", mod) { ui.onSetRead(item, false); ui.onCloseReader() }
-            ActionItem(BBIcons.delete, "Delete", mod) { ui.onCloseReader(); ui.onDelete(item) }
-            if (ui.canOpenApp(item)) ActionItem(BBIcons.right, "Open app", mod) { ui.onOpenInApp(item) }
+            main.forEach { a -> ActionItem(a.icon, a.label, mod, tint = if (a.accent) BB.Accent else BB.Text) { a.run() } }
+            if (more.isNotEmpty()) ActionItem(BBIcons.overflow, "More", mod, tint = if (showMore) BB.Accent else BB.Text) { showMore = !showMore }
         }
     }
 }
@@ -159,6 +188,158 @@ private fun Body(item: HubItem, mail: Boolean, onAttachment: (Int) -> Unit) {
                 color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp,
             )
         }
+    }
+}
+
+/**
+ * A mail and the rest of its conversation (oldest first). Earlier mails are collapsed to sender and first line;
+ * tap to expand. The opened mail is expanded and shows its formatted (HTML) version when it has one.
+ */
+@Composable
+private fun MailThread(item: HubItem, ui: HubUi) {
+    val thread = ui.conversation.ifEmpty { listOf(item) }
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val meta = remember(item.meta) { dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) }
+        if (meta != null && meta.subject.isNotBlank()) {
+            Text(
+                meta.subject, color = BB.Text, fontSize = 18.sp, fontWeight = FontWeight.Light, lineHeight = 24.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+            )
+        }
+        if (thread.size > 1) Text("${thread.size} mails", color = BB.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 2.dp))
+        thread.forEach { m ->
+            var open by rememberSaveable(m.key) { mutableStateOf(m.key == item.key) }
+            val mMeta = remember(m.meta) { dev.example.bbdroid.data.mail.MailMeta.decode(m.meta) }
+            HorizontalDivider(color = BB.Divider, modifier = Modifier.padding(top = 10.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SenderAvatar(m, 28)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(m.title, color = BB.Text, fontSize = 14.sp, fontWeight = if (m.unread) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        if (open) listOfNotNull(mMeta?.fromAddress, mMeta?.to?.takeIf { it.isNotEmpty() }?.let { "to " + it.joinToString() },
+                            mMeta?.cc?.takeIf { it.isNotEmpty() }?.let { "cc " + it.joinToString() }).joinToString(" · ")
+                        else m.body.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith(">") }.orEmpty(),
+                        color = BB.Muted, fontSize = 12.sp, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    DateUtils.formatDateTime(context, m.postedAt, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH),
+                    color = BB.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+            if (open) MailBody(m, mMeta, ui)
+        }
+        Spacer(Modifier.padding(bottom = 16.dp))
+    }
+}
+
+/** One mail's content: formatted HTML (remote images off until asked) or plain text, then attachments. */
+@Composable
+private fun MailBody(item: HubItem, meta: dev.example.bbdroid.data.mail.MailMeta?, ui: HubUi) {
+    var html by remember(item.key) { mutableStateOf<String?>(null) }
+    var plain by rememberSaveable(item.key) { mutableStateOf(false) }
+    var images by rememberSaveable(item.key) { mutableStateOf(false) }
+    if (meta?.hasHtml == true) LaunchedEffect(item.key) { html = ui.loadHtml(item) }
+    val h = html
+    if (h != null && !plain) {
+        val remote = remember(h) { Regex("(?i)<img[^>]+src\\s*=\\s*[\"']?https?:").containsMatchIn(h) || Regex("(?i)url\\(\\s*['\"]?https?:").containsMatchIn(h) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+            if (remote && !images) Text("Show images", color = BB.Accent, fontSize = 12.sp, modifier = Modifier.clickable { images = true }.padding(6.dp))
+            Text("Plain text", color = BB.Accent, fontSize = 12.sp, modifier = Modifier.clickable { plain = true }.padding(6.dp))
+        }
+        MailHtmlView(h, images, ui.onOpenLink, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+    } else {
+        if (h != null) Text("Formatted", color = BB.Accent, fontSize = 12.sp,
+            modifier = Modifier.padding(start = 16.dp).clickable { plain = false }.padding(6.dp))
+        SelectionContainer {
+            Text(item.body.ifBlank { item.text }, color = BB.Text, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    }
+    if (!meta?.attachments.isNullOrEmpty()) {
+        Text("ATTACHMENTS", color = BB.Accent, fontSize = 11.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
+        meta!!.attachments.forEachIndexed { i, name ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)
+                    .background(BB.Header, LocalBBShapes.current.control)
+                    .clickable { ui.onOpenAttachment(item, i) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                dev.example.bbdroid.ui.components.BBIcon(BBIcons.attach, null, tint = BB.Accent, size = 16.dp)
+                Text(name, color = BB.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp))
+                Text("Open", color = BB.Accent, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+/**
+ * Mail HTML in a locked-down WebView: no JavaScript, no file or content access, and no network unless [images]
+ * (blocks tracking pixels and remote CSS). Links open in the browser. Shown on white, as most mail is designed.
+ */
+@Composable
+private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit, modifier: Modifier) {
+    val link by androidx.compose.runtime.rememberUpdatedState(onLink)
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = modifier.background(androidx.compose.ui.graphics.Color.White, LocalBBShapes.current.control),
+        factory = { ctx ->
+            android.webkit.WebView(ctx).apply {
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                setBackgroundColor(android.graphics.Color.WHITE)
+                isVerticalScrollBarEnabled = false
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                        link(request.url.toString()); return true
+                    }
+                    override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                        // Nothing leaves the phone until the user asks for images.
+                        val scheme = request.url.scheme.orEmpty()
+                        return if (!(tag as Boolean) && (scheme == "http" || scheme == "https"))
+                            android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                        else null
+                    }
+                }
+            }
+        },
+        update = { web ->
+            val key = "${html.hashCode()}-$images"
+            if (web.getTag(R_TAG_KEY) != key) {
+                web.tag = images
+                web.settings.blockNetworkImage = !images
+                web.settings.blockNetworkLoads = !images
+                web.setTag(R_TAG_KEY, key)
+                web.loadDataWithBaseURL(null, mobileHtml(html), "text/html", "utf-8", null)
+            }
+        },
+    )
+}
+
+private val R_TAG_KEY = dev.example.bbdroid.R.id.mail_html_state
+
+/**
+ * Most mail HTML has no viewport tag and would be laid out 980 px wide and shrunk. Adds a phone viewport (unless the
+ * mail has its own) and keeps images and long words inside the screen; fixed-width newsletters still fit via overview mode.
+ */
+internal fun mobileHtml(html: String): String {
+    val head = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+        "<style>body{margin:8px;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
+        "pre{white-space:pre-wrap}</style>"
+    if (Regex("(?i)<meta[^>]+name\\s*=\\s*[\"']?viewport").containsMatchIn(html)) return html
+    val at = Regex("(?i)<head[^>]*>").find(html)
+    return when {
+        at != null -> html.substring(0, at.range.last + 1) + head + html.substring(at.range.last + 1)
+        else -> head + html
     }
 }
 

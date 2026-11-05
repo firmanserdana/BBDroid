@@ -3,6 +3,8 @@
 
     <!-- Search: contacts (runtime permission, asked from Search). -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Hub agenda strip: upcoming events (read only; asked in the Hub). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Quick settings: brightness/auto-rotate (user grants "Modify system settings"),
          Do Not Disturb (policy access; enabled notification listeners have it), Wi-Fi state. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
@@ -10,6 +12,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Mail accounts in the Hub (IMAP/SMTP, Gmail API) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- New-mail alerts for accounts connected to the Hub (asked when an account is added; Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Package visibility (Android 11+): see launchable apps and the targets of the bottom bar. -->
@@ -59,6 +63,20 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Microsoft sign-in returns here from the browser (<applicationId>://oauth/microsoft), then hands over to Home. -->
+        <activity
+            android:name=".ui.OAuthRedirectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="oauth" android:path="/microsoft" />
+            </intent-filter>
+        </activity>
         <!-- Lets the app chosen to view a mail attachment read that one file (temporary read grant). -->
         <provider
             android:name="androidx.core.content.FileProvider"

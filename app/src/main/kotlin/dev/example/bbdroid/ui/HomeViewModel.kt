@@ -78,12 +78,53 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val hubConnected: StateFlow<Boolean> = HubLive.connected
     fun refreshHubAccess() { _hubAccess.value = hub.hasAccess() }
 
-    /** Hub filters: by app (null = all accounts) and by kind (null = all). */
+    /** Hub filters: by app (null = all accounts), by kind (null = all), Priority only, and a search query. */
     val hubPackage = MutableStateFlow<String?>(null)
     val hubKind = MutableStateFlow<HubKind?>(null)
-    val hubVisible: StateFlow<List<HubItem>> = combine(hubItems, hubPackage, hubKind) { items, pkg, kind ->
-        items.filter { (pkg == null || it.packageName == pkg) && (kind == null || it.kind == kind.name) }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val hubPriorityOnly = MutableStateFlow(false)
+    val hubQuery = MutableStateFlow("")
+
+    // Priority Hub: senders whose items are marked and can be listed on their own.
+    private val _priority = MutableStateFlow(HubSettings.priority(app))
+    val priority: StateFlow<Set<String>> = _priority.asStateFlow()
+    fun isPriority(item: HubItem) = HubSettings.priorityKey(item) in _priority.value
+    fun togglePriority(item: HubItem) {
+        val key = HubSettings.priorityKey(item)
+        val next = _priority.value.let { if (key in it) it - key else it + key }
+        _priority.value = next; HubSettings.setPriority(getApplication(), next)
+        hubMessage.value = if (key in next) "${item.title} is now in Priority" else "${item.title} removed from Priority"
+    }
+
+    /** Mail conversations: key of the newest mail -> number of mails in its conversation (only when > 1). */
+    private data class Threads(val visible: List<HubItem>, val counts: Map<String, Int>)
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private val hubThreads: StateFlow<Threads> = combine(
+        combine(hubItems, hubPackage, hubKind, ::Triple), hubPriorityOnly, hubQuery.debounce(150), _priority,
+    ) { (items, pkg, kind), priorityOnly, query, priority ->
+        val q = query.trim()
+        val filtered = items.filter { item ->
+            (pkg == null || item.packageName == pkg) && (kind == null || item.kind == kind.name) &&
+                (!priorityOnly || HubSettings.priorityKey(item) in priority) &&
+                (q.isEmpty() || item.title.contains(q, true) || item.text.contains(q, true) || item.body.contains(q, true))
+        }
+        if (q.isNotEmpty()) return@combine Threads(filtered, emptyMap()) // search shows every hit
+        // Collapse each mail conversation to its newest mail (items arrive newest first).
+        val counts = mutableMapOf<String, Int>()
+        val newestOf = mutableMapOf<String, String>()
+        val visible = filtered.filter { item ->
+            val conv = dev.example.bbdroid.data.mail.MailMeta.decode(item.meta)?.conversation?.takeIf { it.isNotBlank() }
+                ?: return@filter true
+            val group = item.packageName + "|" + conv
+            val head = newestOf[group]
+            if (head == null) { newestOf[group] = item.key; counts[item.key] = 1; true }
+            else { counts[head] = counts.getValue(head) + 1; false }
+        }
+        Threads(visible, counts.filterValues { it > 1 })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Threads(emptyList(), emptyMap()))
+
+    val hubVisible: StateFlow<List<HubItem>> = hubThreads.map { it.visible }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val hubThreadCounts: StateFlow<Map<String, Int>> = hubThreads.map { it.counts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val hubUnread: StateFlow<Int> = hubItems.map { items -> items.count { it.unread } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
@@ -94,9 +135,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val hubReadingKey = MutableStateFlow<String?>(null)
     val hubReading: StateFlow<HubItem?> = combine(hubItems, hubReadingKey) { items, key -> key?.let { k -> items.firstOrNull { it.key == k } } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    fun readHubItem(item: HubItem) { hubReadingKey.value = item.key; viewModelScope.launch { hub.markSeen(item) } }
-    fun markHubSeen(item: HubItem) = viewModelScope.launch { hub.markSeen(item) }
+    /** All mails of the open mail's conversation, oldest first (just the item itself otherwise). */
+    val hubConversation: StateFlow<List<HubItem>> = combine(hubItems, hubReading) { items, item ->
+        if (item == null) emptyList() else hub.conversationOf(item, items)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun readHubItem(item: HubItem) { hubReadingKey.value = item.key; markHubSeen(item) }
+    /** Opened: the item and, for mail, the rest of its conversation are read. */
+    fun markHubSeen(item: HubItem) = viewModelScope.launch {
+        hub.conversationOf(item, hubItems.value).forEach { if (it.unread || hub.isMail(it)) hub.markSeen(it) }
+    }
     fun closeHubReader() { hubReadingKey.value = null }
+    suspend fun hubHtml(item: HubItem) = hub.html(item)
+
+    /** Asks Home to show the Hub (a notification was tapped); [key] opens that item in the reader. */
+    val showHubRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    fun showHub(key: String?) {
+        if (key != null) { hubReadingKey.value = key; hubItems.value.firstOrNull { it.key == key }?.let(::markHubSeen) }
+        showHubRequests.tryEmit(Unit)
+    }
+
     /** Row tap: read inside the Hub (default) or jump to the app, per Settings. */
     fun tapHubItem(item: HubItem, activityContext: android.content.Context) {
         if (readInHub.value) readHubItem(item) else openHubItem(item, activityContext)
@@ -112,11 +169,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun markAllHubRead() = viewModelScope.launch { hub.markAllRead() }
     fun replyHub(item: HubItem, text: String, done: (Boolean) -> Unit) = viewModelScope.launch {
         val ok = try { hub.reply(item, text) } catch (e: MailException) { hubMessage.value = e.message; false }
-        if (ok && hub.isMail(item)) hubMessage.value = "Reply sent"
+        if (ok && hub.isMail(item)) hubMessage.value = sentMessage(hub.lastSend, "Reply")
         done(ok)
     }
+    private fun sentMessage(result: dev.example.bbdroid.data.mail.Outbox.Result, what: String) =
+        if (result == dev.example.bbdroid.data.mail.Outbox.Result.SENT) "$what sent"
+        else "No connection: $what waits in the outbox and goes out when you're back online"
 
-    // --- Mail accounts (IMAP / Gmail API) ---
+    // --- Mail accounts (IMAP / Outlook / Gmail API) ---
     private var lastMailSync = 0L
     /** Called when the Hub is shown; at most once a minute unless [force]. */
     fun syncMail(force: Boolean = false) {
@@ -126,6 +186,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { MailSync.syncAll(getApplication()) }
     }
     val mailBusy = MutableStateFlow(false)
+    /** Result line for the Settings mail section (sign-in errors, "Added ..."). */
+    val mailSettingsMessage = MutableStateFlow<String?>(null)
     fun addImapAccount(account: MailAccount, password: String, done: (String?) -> Unit) = viewModelScope.launch {
         mailBusy.value = true
         val app = getApplication<Application>()
@@ -143,21 +205,93 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         mailAccounts.save(account); MailSync.sync(app, account); MailSync.schedule(app)
         done(mailAccounts.get(account.id)?.error)
     }
+    /** Browser address that starts Microsoft sign-in (null when no client id is configured in this build). */
+    fun microsoftSignInUri(emailHint: String): android.net.Uri? =
+        if (!dev.example.bbdroid.data.mail.MicrosoftAuth.configured) null
+        else dev.example.bbdroid.data.mail.MicrosoftAuth.startUri(getApplication(), emailHint)
+    /** The browser came back from Microsoft: finish sign-in and add the account. */
+    fun finishMicrosoft(redirect: android.net.Uri) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        mailBusy.value = true
+        mailSettingsMessage.value = try {
+            val grant = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.example.bbdroid.data.mail.MicrosoftAuth.finish(app, redirect)
+            }
+            val account = MailAccount.outlook(grant.email, grant.name)
+                .copy(hidePackage = OUTLOOK_APP.takeIf { appInstalled(it) })
+            SecretStore.put(app, account.id, grant.refreshToken)
+            dev.example.bbdroid.data.mail.MicrosoftAuth.remember(account.id, grant)
+            MailProvider.of(app, account).test()
+            mailAccounts.save(account); MailSync.sync(app, account); MailSync.schedule(app)
+            "Added ${grant.email}"
+        } catch (e: MailException) { e.message }
+        mailBusy.value = false
+        setSettingsOpen(true)
+    }
     fun removeMailAccount(account: MailAccount) = viewModelScope.launch {
         mailAccounts.remove(account.id); hub.removeAccountItems(account); MailSync.schedule(getApplication())
+        dev.example.bbdroid.data.mail.MicrosoftAuth.forget(account.id)
     }
     fun setMailHidePackage(account: MailAccount, pkg: String?) = mailAccounts.update(account.id) { it.copy(hidePackage = pkg) }
+    fun setMailNotify(account: MailAccount, on: Boolean) = mailAccounts.update(account.id) { it.copy(notify = on) }
     fun syncAccountNow(account: MailAccount) = viewModelScope.launch { MailSync.sync(getApplication(), account) }
 
-    // --- Compose, forward, attachments, older mail, live updates ---
+    // --- Agenda strip (upcoming events at the top of the Hub) ---
+    val agenda = MutableStateFlow<List<dev.example.bbdroid.data.people.AgendaEvent>>(emptyList())
+    val agendaAccess = MutableStateFlow(dev.example.bbdroid.data.people.Agenda.canRead(app))
+    val showAgenda = MutableStateFlow(prefs.getBoolean(KEY_AGENDA, true))
+    fun setShowAgenda(on: Boolean) { showAgenda.value = on; prefs.edit().putBoolean(KEY_AGENDA, on).apply(); refreshAgenda() }
+    fun refreshAgenda() = viewModelScope.launch {
+        val app = getApplication<Application>()
+        agendaAccess.value = dev.example.bbdroid.data.people.Agenda.canRead(app)
+        agenda.value = if (showAgenda.value) dev.example.bbdroid.data.people.Agenda.upcoming(app) else emptyList()
+    }
+
+    // --- Outbox (mail written while offline) ---
+    val outboxCount: StateFlow<Int> = hub.outbox.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    /** First problem in the outbox, if a waiting mail failed for good (bad address, account removed...). */
+    val outboxProblem = MutableStateFlow<String?>(null)
+    fun refreshOutbox() = viewModelScope.launch {
+        outboxProblem.value = hub.outboxEntries().firstOrNull { it.lastError.startsWith(dev.example.bbdroid.data.mail.Outbox.PERMANENT) }
+            ?.lastError?.removePrefix(dev.example.bbdroid.data.mail.Outbox.PERMANENT)
+    }
+    fun retryOutbox() = viewModelScope.launch {
+        dev.example.bbdroid.data.mail.Outbox.retryAll(getApplication()); outboxProblem.value = null
+    }
+    fun discardOutbox() = viewModelScope.launch {
+        hub.outboxEntries().forEach { dev.example.bbdroid.data.mail.Outbox.discard(getApplication(), it) }; outboxProblem.value = null
+    }
+
+    // --- Compose (new, reply all, forward) with a saved draft ---
+    /** The compose screen, when open. Changes only when it opens; typing goes to [savedDraft]. */
     val composeDraft = MutableStateFlow<ComposeDraft?>(null)
-    fun startCompose(draft: ComposeDraft) { composeDraft.value = draft }
-    fun closeCompose() { composeDraft.value = null }
+    /** The draft kept on the device (survives Back, Home and restarts) until sent or discarded. */
+    val savedDraft = MutableStateFlow(ComposeDraft.decode(prefs.getString(KEY_DRAFT, null)))
+    private var draftSave: kotlinx.coroutines.Job? = null
+    fun updateDraft(draft: ComposeDraft) {
+        savedDraft.value = draft
+        draftSave?.cancel()
+        draftSave = viewModelScope.launch { kotlinx.coroutines.delay(400); prefs.edit().putString(KEY_DRAFT, draft.encode()).apply() }
+    }
+    /** Compose button: reopens the saved draft if there is one. */
+    fun compose(defaultAccount: String) = openCompose(savedDraft.value ?: ComposeDraft(defaultAccount))
+    private fun openCompose(draft: ComposeDraft) {
+        val old = savedDraft.value
+        if (old != null && old != draft && !old.isEmpty) hubMessage.value = "Your earlier draft was replaced"
+        composeDraft.value = draft; updateDraft(draft)
+    }
+    /** Back / Home: closes the screen, keeps the draft (unless nothing was written). */
+    fun closeCompose() {
+        composeDraft.value = null
+        if (savedDraft.value?.isEmpty == true) discardDraft()
+    }
+    fun discardCompose() { composeDraft.value = null; discardDraft() }
+    private fun discardDraft() { draftSave?.cancel(); savedDraft.value = null; prefs.edit().remove(KEY_DRAFT).apply() }
 
     fun forward(item: HubItem) {
         val meta = dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) ?: return
         val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.postedAt))
-        startCompose(ComposeDraft(
+        openCompose(ComposeDraft(
             accountId = meta.accountId,
             subject = if (meta.subject.startsWith("fwd:", true)) meta.subject else "Fwd: ${meta.subject}",
             body = "\n\n---------- Forwarded message ----------\nFrom: ${item.title} <${meta.fromAddress}>\nDate: $date\n" +
@@ -167,32 +301,63 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         ))
     }
 
+    /** Reply to everyone: the sender (or Reply-To) in To, the other recipients minus this account in Cc. */
+    fun replyAll(item: HubItem) {
+        val meta = dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) ?: return
+        val me = mailAccounts.get(meta.accountId)?.email?.lowercase()
+        val to = meta.replyAddresses
+        val cc = (meta.to + meta.cc).filter { it.lowercase() != me && it.lowercase() !in to.map(String::lowercase) }.distinctBy { it.lowercase() }
+        openCompose(ComposeDraft(
+            accountId = meta.accountId, to = to.joinToString(", "), cc = cc.joinToString(", "),
+            subject = dev.example.bbdroid.data.mail.replySubject(meta.subject),
+            body = "\n\n" + hub.quote(item),
+            inReplyTo = meta.messageId, references = meta.references, threadId = meta.threadId,
+        ))
+    }
+    /** Reply all is offered when the mail went to more people than this account. */
+    fun canReplyAll(item: HubItem): Boolean {
+        val meta = dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) ?: return false
+        val me = mailAccounts.get(meta.accountId)?.email?.lowercase()
+        return (meta.to + meta.cc).any { it.lowercase() != me }
+    }
+
     fun sendCompose(draft: ComposeDraft, done: (Boolean) -> Unit) = viewModelScope.launch {
         val account = mailAccounts.get(draft.accountId)
+        var result = dev.example.bbdroid.data.mail.Outbox.Result.SENT
         val ok = try {
             if (account == null) throw MailException("That account was removed.")
-            if (draft.to.isBlank()) throw MailException("Add someone to send to.")
             val original = draft.forwardKey?.let { k -> hubItems.value.firstOrNull { it.key == k } }
             if (draft.forwardKey != null && draft.forwardedFiles.isNotEmpty() && original == null)
                 throw MailException("The original mail is gone, so its attachments can't be forwarded.")
-            hub.compose(account, draft.to, draft.subject, draft.body, original); true
+            result = hub.compose(
+                account,
+                dev.example.bbdroid.data.mail.OutgoingMail(
+                    to = draft.to, cc = draft.cc, bcc = draft.bcc, subject = draft.subject, body = draft.body,
+                    inReplyTo = draft.inReplyTo, references = draft.references, threadId = draft.threadId,
+                ),
+                original,
+            )
+            true
         } catch (e: MailException) { hubMessage.value = e.message; false }
-        if (ok) hubMessage.value = "Sent"
+        if (ok) hubMessage.value = sentMessage(result, if (draft.inReplyTo != null) "Reply" else "Mail")
         done(ok)
     }
 
     /** Hands the draft to a mail app (the account's linked app if it has one), for attachments or anything the Hub can't do. */
     fun composeInApp(draft: ComposeDraft) {
         val app = getApplication<Application>()
+        fun list(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray()
         val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
-            .putExtra(android.content.Intent.EXTRA_EMAIL, draft.to.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray())
+            .putExtra(android.content.Intent.EXTRA_EMAIL, list(draft.to))
+            .putExtra(android.content.Intent.EXTRA_CC, list(draft.cc))
+            .putExtra(android.content.Intent.EXTRA_BCC, list(draft.bcc))
             .putExtra(android.content.Intent.EXTRA_SUBJECT, draft.subject)
             .putExtra(android.content.Intent.EXTRA_TEXT, draft.body)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         mailAccounts.get(draft.accountId)?.hidePackage?.let { pkg ->
             if (intent.setPackage(pkg).resolveActivity(app.packageManager) == null) intent.setPackage(null)
         }
-        try { app.startActivity(intent); closeCompose() }
+        try { app.startActivity(intent); discardCompose() }
         catch (_: android.content.ActivityNotFoundException) { hubMessage.value = "No mail app on this phone." }
     }
 
@@ -216,6 +381,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Opens a link from a mail in the browser. */
+    fun openLink(url: String) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { hubMessage.value = "No app opens this link." }
+    }
+
     val loadingOlder = MutableStateFlow(false)
     fun loadOlderMail() = viewModelScope.launch {
         if (loadingOlder.value) return@launch
@@ -231,9 +405,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun startMailWatch() {
         if (mailWatch?.isActive == true) return
         val app = getApplication<Application>()
+        // Anything waiting in the outbox gets another go when the launcher comes back.
+        if (outboxCount.value > 0) dev.example.bbdroid.data.mail.Outbox.schedule(app)
+        refreshOutbox()
         mailWatch = viewModelScope.launch {
             mailAccounts.accounts
-                .map { list -> list.map { it.copy(lastSync = 0, error = null, window = 0, hasOlder = false) } }
+                .map { list -> list.map { it.copy(lastSync = 0, error = null, window = 0, hasOlder = false, generation = null, notify = true) } }
                 .distinctUntilChanged()
                 .collectLatest { list ->
                     kotlinx.coroutines.coroutineScope { list.forEach { a -> launch { MailSync.watch(app, a) } } }
@@ -368,6 +545,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() = quickSettings.close()
 
     companion object {
+        const val OUTLOOK_APP = "com.microsoft.office.outlook"
+        private const val KEY_DRAFT = "mail_draft"
+        private const val KEY_AGENDA = "hub_agenda"
         const val GMAIL_APP = "com.google.android.gm"
         private const val KEY_FRAMES = "frames"
         private const val KEY_MONO_ICONS = "mono_icons"

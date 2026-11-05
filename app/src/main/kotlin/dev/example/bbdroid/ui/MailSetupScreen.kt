@@ -43,7 +43,7 @@ import dev.example.bbdroid.ui.theme.LocalBBShapes
 
 /** Add an IMAP/SMTP mailbox. Server settings are guessed from the address and can be edited. */
 @Composable
-fun MailSetupScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
+fun MailSetupScreen(viewModel: HomeViewModel, onClose: (added: Boolean) -> Unit) {
     val busy by viewModel.mailBusy.collectAsStateWithLifecycle()
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -74,7 +74,7 @@ fun MailSetupScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth().background(BB.Header).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             BBIcon(BBIcons.mail, null, tint = BB.Accent, size = 20.dp)
             Text("Add email account", color = BB.Text, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 12.dp))
-            IconAction(BBIcons.close, "Cancel", tint = BB.Muted, size = 16.dp, onClick = onClose)
+            IconAction(BBIcons.close, "Cancel", tint = BB.Muted, size = 16.dp, onClick = { onClose(false) })
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -88,7 +88,7 @@ fun MailSetupScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation())
             }
             Hint(
-                if (MailAccount.needsOAuth(email)) "Outlook.com and Hotmail don't allow password sign-in for other apps any more, so they can't be added here."
+                if (MailAccount.needsOAuth(email)) "Outlook.com and Hotmail don't allow password sign-in for other apps. Use \"Sign in with Microsoft\" in Settings instead."
                 else "Gmail, Yahoo and iCloud need an app password (made in your account's security settings), not your normal password. " +
                     "Stored encrypted on this phone only.",
             )
@@ -122,7 +122,7 @@ fun MailSetupScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                             smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpSecurity = smtpSec,
                             username = username.ifBlank { email },
                         )
-                        viewModel.addImapAccount(account, password) { err -> if (err == null) onClose() else { error = err; advanced = true } }
+                        viewModel.addImapAccount(account, password) { err -> if (err == null) onClose(true) else { error = err; advanced = true } }
                     }
                     .padding(vertical = 14.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

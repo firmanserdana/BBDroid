@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +37,10 @@ import dev.example.bbdroid.ui.components.BBTextField
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.theme.BB
 
-/** A new mail (or forward) being written in the Hub. [accountId] is the connected account it is sent from. */
+/**
+ * A mail being written in the Hub: new, reply-all or forward. [accountId] is the connected account it is sent from.
+ * Kept as a draft (saved on the device) until sent or discarded.
+ */
 data class ComposeDraft(
     val accountId: String,
     val to: String = "",
@@ -45,27 +49,67 @@ data class ComposeDraft(
     /** Forwarding: the original's Hub key; its attachments ([forwardedFiles]) are downloaded and sent along. */
     val forwardKey: String? = null,
     val forwardedFiles: List<String> = emptyList(),
-)
+    val cc: String = "",
+    val bcc: String = "",
+    /** Replying: threading headers of the original. */
+    val inReplyTo: String? = null,
+    val references: String? = null,
+    val threadId: String? = null,
+) {
+    val title get() = when {
+        forwardKey != null -> "Forward"
+        inReplyTo != null -> "Reply all"
+        else -> "New email"
+    }
+    val isEmpty get() = to.isBlank() && cc.isBlank() && bcc.isBlank() && body.isBlank() && subject.isBlank()
 
-/** BB10-style compose inside the Hub: From (connected account), To, Subject, message; Send or hand off to a mail app. */
+    fun encode(): String = org.json.JSONObject().put("acct", accountId).put("to", to).put("subject", subject).put("body", body)
+        .put("fwd", forwardKey ?: "").put("files", org.json.JSONArray(forwardedFiles)).put("cc", cc).put("bcc", bcc)
+        .put("irt", inReplyTo ?: "").put("refs", references ?: "").put("thread", threadId ?: "").toString()
+
+    companion object {
+        fun decode(json: String?): ComposeDraft? = if (json.isNullOrBlank()) null else runCatching {
+            val o = org.json.JSONObject(json)
+            val files = o.optJSONArray("files")
+            ComposeDraft(
+                o.getString("acct"), o.optString("to"), o.optString("subject"), o.optString("body"),
+                o.optString("fwd").ifBlank { null }, if (files == null) emptyList() else (0 until files.length()).map { files.getString(it) },
+                o.optString("cc"), o.optString("bcc"),
+                o.optString("irt").ifBlank { null }, o.optString("refs").ifBlank { null }, o.optString("thread").ifBlank { null },
+            )
+        }.getOrNull()
+    }
+}
+
+/**
+ * BB10-style compose inside the Hub: From (connected account), To, Cc/Bcc, Subject, message. Send, or hand off to a
+ * mail app. Everything typed is kept as a draft: Back or Home keeps it, Discard throws it away.
+ */
 @Composable
 fun MailCompose(draft: ComposeDraft, ui: HubUi) {
     val accounts = ui.mailAccounts
     var from by rememberSaveable { mutableStateOf(draft.accountId) }
     var to by rememberSaveable { mutableStateOf(draft.to) }
+    var cc by rememberSaveable { mutableStateOf(draft.cc) }
+    var bcc by rememberSaveable { mutableStateOf(draft.bcc) }
+    var showCc by rememberSaveable { mutableStateOf(draft.cc.isNotBlank() || draft.bcc.isNotBlank()) }
     var subject by rememberSaveable { mutableStateOf(draft.subject) }
     var body by rememberSaveable { mutableStateOf(draft.body) }
     var sending by remember { mutableStateOf(false) }
-    val current = { ComposeDraft(from, to, subject, body, draft.forwardKey, draft.forwardedFiles) }
+    val current = { draft.copy(accountId = from, to = to, cc = cc, bcc = bcc, subject = subject, body = body) }
+    // Autosave (the ViewModel debounces the writes).
+    LaunchedEffect(from, to, cc, bcc, subject, body) { ui.onDraftChange(current()) }
+    // Start where typing is needed: To for a new mail, else the message (reply all, forward with To filled).
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val bodyFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { if (draft.to.isBlank()) focus.requestFocus() else bodyFocus.requestFocus() } }
 
     Column(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         Row(Modifier.fillMaxWidth().background(BB.Header).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(BBIcons.close, "Discard", tint = BB.Muted, size = 16.dp, onClick = ui.onCloseCompose)
+            IconAction(BBIcons.left, "Close, keep draft", tint = BB.Accent, onClick = ui.onCloseCompose)
             Text(
-                if (draft.forwardKey != null) "Forward" else "New email",
-                color = BB.Text, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                draft.title, color = BB.Text, fontSize = 20.sp, fontWeight = FontWeight.Light,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
@@ -73,16 +117,28 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
             if (accounts.size > 1) {
                 ComposeLabel("From")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                ) {
                     accounts.forEach { a -> ComposeChoice(a.email, selected = a.id == from) { from = a.id } }
                 }
             } else accounts.firstOrNull()?.let { ComposeLabel("From  ${it.email}") }
-            ComposeLabel("To")
-            BBTextField(
-                to, { to = it }, "name@example.com, …",
-                Modifier.fillMaxWidth().focusRequester(focus),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                ComposeLabel("To", Modifier.weight(1f))
+                if (!showCc) Text(
+                    "Cc/Bcc", color = BB.Accent, fontSize = 12.sp,
+                    modifier = Modifier.clickable { showCc = true }.padding(horizontal = 4.dp, vertical = 6.dp),
+                )
+            }
+            val email = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
+            BBTextField(to, { to = it }, "name@example.com, …", Modifier.fillMaxWidth().focusRequester(focus), keyboardOptions = email)
+            if (showCc) {
+                ComposeLabel("Cc")
+                BBTextField(cc, { cc = it }, "Copy to", Modifier.fillMaxWidth(), keyboardOptions = email)
+                ComposeLabel("Bcc")
+                BBTextField(bcc, { bcc = it }, "Hidden copy to", Modifier.fillMaxWidth(), keyboardOptions = email)
+            }
             ComposeLabel("Subject")
             BBTextField(
                 subject, { subject = it }, "Subject", Modifier.fillMaxWidth(),
@@ -90,7 +146,7 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
             )
             ComposeLabel("Message")
             BBTextField(
-                body, { body = it }, "Write your message", Modifier.fillMaxWidth(),
+                body, { body = it }, "Write your message", Modifier.fillMaxWidth().focusRequester(bodyFocus),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 singleLine = false, minLines = 8,
             )
@@ -107,16 +163,18 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
             ActionItem(BBIcons.send, if (sending) "Sending…" else "Send", mod, tint = if (sending) BB.Muted else BB.Accent) {
                 if (sending) return@ActionItem
                 sending = true
-                ui.onSendCompose(current()) { ok -> sending = false; if (ok) ui.onCloseCompose() }
+                ui.onSendCompose(current()) { ok -> sending = false; if (ok) ui.onDiscardCompose() }
             }
             // A mailto: hand-off can't carry the forwarded attachments, so it is only offered without them.
             if (draft.forwardedFiles.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.onComposeInApp(current()) }
+            ActionItem(BBIcons.delete, "Discard", mod) { ui.onDiscardCompose() }
         }
     }
 }
 
 @Composable
-private fun ComposeLabel(text: String) = Text(text, color = BB.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+private fun ComposeLabel(text: String, modifier: Modifier = Modifier) =
+    Text(text, color = BB.Muted, fontSize = 12.sp, modifier = modifier.padding(top = 10.dp, bottom = 4.dp))
 
 @Composable
 private fun ComposeChoice(text: String, selected: Boolean, onClick: () -> Unit) = Text(

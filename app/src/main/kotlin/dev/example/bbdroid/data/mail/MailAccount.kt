@@ -8,7 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class MailType { IMAP, GMAIL }
+/** IMAP: IMAP/SMTP with a password. OUTLOOK: IMAP/SMTP with a Microsoft OAuth token (XOAUTH2). GMAIL: Gmail REST API. */
+enum class MailType { IMAP, OUTLOOK, GMAIL }
 enum class Security { SSL, STARTTLS, NONE }
 
 /** A mailbox connected to the Hub. The password (IMAP) lives in [SecretStore], never here. */
@@ -32,6 +33,10 @@ data class MailAccount(
     val window: Int = DEFAULT_WINDOW,
     /** The inbox holds more mail than [window] (set by each sync); "Load older mail" is offered only then. */
     val hasOlder: Boolean = true,
+    /** Mailbox generation (IMAP UIDVALIDITY) seen at the last sync; a change means stored refs are stale. */
+    val generation: String? = null,
+    /** Post a notification for new mail. Off when a linked mail app ([hidePackage]) already notifies. */
+    val notify: Boolean = true,
 ) {
     /** Hub "package" for this account's items, so the account rail groups them like an app. */
     val hubPackage get() = PREFIX + id
@@ -43,6 +48,7 @@ data class MailAccount(
         .put("smtpHost", smtpHost).put("smtpPort", smtpPort).put("smtpSecurity", smtpSecurity.name)
         .put("username", username).put("hidePackage", hidePackage ?: "").put("lastSync", lastSync).put("error", error ?: "")
         .put("window", window).put("hasOlder", hasOlder)
+        .put("generation", generation ?: "").put("notify", notify)
 
     companion object {
         const val PREFIX = "mail:"
@@ -61,6 +67,7 @@ data class MailAccount(
             username = o.optString("username"), hidePackage = o.optString("hidePackage").ifBlank { null },
             lastSync = o.optLong("lastSync"), error = o.optString("error").ifBlank { null },
             window = o.optInt("window", DEFAULT_WINDOW), hasOlder = o.optBoolean("hasOlder", true),
+            generation = o.optString("generation").ifBlank { null }, notify = o.optBoolean("notify", true),
         )
 
         /**
@@ -79,6 +86,21 @@ data class MailAccount(
             }
             return MailAccount(type = MailType.IMAP, email = email, imapHost = imap, smtpHost = smtp, smtpPort = smtpPort, smtpSecurity = smtpSec)
         }
+        /**
+         * Outlook.com / Hotmail / Microsoft 365: IMAP and SMTP signed in with OAuth (XOAUTH2).
+         * Personal accounts: outlook.office365.com:993 SSL and smtp-mail.outlook.com:587 STARTTLS (Microsoft support,
+         * "POP, IMAP, and SMTP settings for Outlook.com", read 2026-11-06). Work/school (Microsoft 365) send through
+         * smtp.office365.com:587 STARTTLS.
+         */
+        fun outlook(email: String, name: String = ""): MailAccount {
+            val personal = email.substringAfter('@', "").lowercase() in PERSONAL_MICROSOFT
+            return MailAccount(
+                type = MailType.OUTLOOK, email = email, name = name,
+                imapHost = "outlook.office365.com", imapPort = 993, imapSecurity = Security.SSL,
+                smtpHost = if (personal) "smtp-mail.outlook.com" else "smtp.office365.com", smtpPort = 587, smtpSecurity = Security.STARTTLS,
+            )
+        }
+        private val PERSONAL_MICROSOFT = setOf("outlook.com", "hotmail.com", "live.com", "msn.com")
         fun needsOAuth(email: String) = email.substringAfter('@', "").lowercase() in setOf("outlook.com", "hotmail.com", "live.com", "msn.com")
     }
 }

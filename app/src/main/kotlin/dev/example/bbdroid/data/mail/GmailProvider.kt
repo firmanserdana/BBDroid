@@ -51,7 +51,7 @@ object GmailAuth {
             if (conn.responseCode != 200) throw MailException("Gmail refused access (HTTP ${conn.responseCode}). Is the Gmail API enabled in the Cloud project?")
             JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getString("emailAddress")
         } catch (e: java.io.IOException) {
-            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e)
+            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e, retryable = true)
         } finally { conn.disconnect() }
     }
 
@@ -113,7 +113,7 @@ class GmailProvider(private val context: Context, private val account: MailAccou
             }
             if (text.isBlank()) JSONObject() else JSONObject(text)
         } catch (e: java.io.IOException) {
-            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e)
+            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e, retryable = true)
         } finally { conn.disconnect() }
     }
 
@@ -121,12 +121,13 @@ class GmailProvider(private val context: Context, private val account: MailAccou
 
     override suspend fun test() { profileEmail() }
 
-    override suspend fun inbox(limit: Int, known: Set<String>): List<MailMsg> {
-        val ids = call("GET", "messages?labelIds=INBOX&maxResults=$limit").optJSONArray("messages").objects().map { it.getString("id") }
-        return ids.map { id ->
+    override suspend fun inbox(limit: Int, known: Set<String>): Inbox {
+        // Gmail pages at most 500 ids per call; the Hub's window is at most 400.
+        val ids = call("GET", "messages?labelIds=INBOX&maxResults=${limit.coerceAtMost(500)}").optJSONArray("messages").objects().map { it.getString("id") }
+        return Inbox(ids.map { id ->
             val format = if (id in known) "metadata&metadataHeaders=From&metadataHeaders=Subject" else "full"
             parse(call("GET", "messages/$id?format=$format"), withBody = id !in known)
-        }
+        }, generation = null) // Gmail ids never change
     }
 
     private fun parse(m: JSONObject, withBody: Boolean): MailMsg {
@@ -154,6 +155,11 @@ class GmailProvider(private val context: Context, private val account: MailAccou
             seen = "UNREAD" !in labels,
             messageId = headers["message-id"],
             references = headers["references"],
+            inReplyTo = headers["in-reply-to"],
+            html = if (withBody) html else null,
+            replyTo = addresses(headers["reply-to"]).filter { it != from?.address },
+            to = addresses(headers["to"]),
+            cc = addresses(headers["cc"]),
             threadId = m.optString("threadId").ifBlank { null },
             attachments = files,
         )
@@ -185,6 +191,9 @@ class GmailProvider(private val context: Context, private val account: MailAccou
         return part.optString("mimeType").ifBlank { "application/octet-stream" }
     }
 
+    private fun addresses(header: String?): List<String> =
+        if (header.isNullOrBlank()) emptyList() else runCatching { addressList(InternetAddress.parseHeader(header, false)) }.getOrDefault(emptyList())
+
     private fun decode(data: String) = String(Base64.decode(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
 
     private suspend fun modify(ref: String, add: List<String> = emptyList(), remove: List<String> = emptyList()) {
@@ -198,16 +207,53 @@ class GmailProvider(private val context: Context, private val account: MailAccou
 
     override suspend fun delete(ref: String) { call("POST", "messages/$ref/trash") }
 
-    override suspend fun send(
-        to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?,
-        attachments: List<OutgoingFile>,
-    ) {
-        val message = buildMessage(Session.getInstance(Properties()), account, to, subject, body, inReplyTo, references, attachments)
+    override suspend fun send(mail: OutgoingMail) {
+        val message = buildMessage(Session.getInstance(Properties()), account, mail)
         val raw = ByteArrayOutputStream().also { message.writeTo(it) }.toByteArray()
-        val json = JSONObject().put("raw", Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_WRAP))
-        if (threadId != null) json.put("threadId", threadId)
-        call("POST", "messages/send", json)
+        if (raw.size < SIMPLE_SEND_LIMIT) {
+            val json = JSONObject().put("raw", Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_WRAP))
+            if (mail.threadId != null) json.put("threadId", mail.threadId)
+            call("POST", "messages/send", json)
+        } else upload(raw, mail.threadId)
     }
+
+    /**
+     * Big mails (forwarded attachments): the JSON send above is capped by Google at about 5 MB, so these go to the
+     * upload endpoint as multipart/related (JSON metadata + the RFC 822 message), which takes up to 35 MB.
+     */
+    private suspend fun upload(raw: ByteArray, threadId: String?, retried: Boolean = false): Unit = withContext(Dispatchers.IO) {
+        val token = GmailAuth.token(context, account.email)
+        val boundary = "bbdroid-" + java.util.UUID.randomUUID()
+        val meta = JSONObject().apply { if (threadId != null) put("threadId", threadId) }.toString()
+        val conn = URL("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart")
+            .openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"; conn.doOutput = true
+            conn.connectTimeout = 15_000; conn.readTimeout = 120_000
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
+            conn.outputStream.use { out ->
+                out.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n".toByteArray())
+                out.write("--$boundary\r\nContent-Type: message/rfc822\r\n\r\n".toByteArray())
+                out.write(raw)
+                out.write("\r\n--$boundary--\r\n".toByteArray())
+            }
+            val code = conn.responseCode
+            if (code == 401 && !retried) {
+                runCatching { Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(token).build()).await() }
+                return@withContext upload(raw, threadId, retried = true)
+            }
+            if (code !in 200..299) {
+                val text = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val message = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrDefault("HTTP $code")
+                throw MailException("Gmail: $message")
+            }
+        } catch (e: java.io.IOException) {
+            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e, retryable = true)
+        } finally { conn.disconnect() }
+    }
+
+    private companion object { const val SIMPLE_SEND_LIMIT = 4_000_000 } // raw bytes; base64 grows it by a third
 }
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }

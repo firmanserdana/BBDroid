@@ -28,7 +28,12 @@ import java.util.Properties
  * IMAP (read, flags, move) + SMTP (send) through Angus Mail. One short connection per operation, plus one long-lived
  * IDLE connection from [watch] while the launcher is on screen.
  */
-class ImapProvider(private val account: MailAccount, private val password: () -> String) : MailProvider {
+class ImapProvider(
+    private val account: MailAccount,
+    /** Signs in with an OAuth access token (XOAUTH2) instead of a password; [password] then returns the token. */
+    private val oauth: Boolean = false,
+    private val password: () -> String,
+) : MailProvider {
 
     private val imapProtocol = if (account.imapSecurity == Security.SSL) "imaps" else "imap"
     private val smtpProtocol = if (account.smtpSecurity == Security.SSL) "smtps" else "smtp"
@@ -48,6 +53,10 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
         proto(imapProtocol, account.imapSecurity)
         proto(smtpProtocol, account.smtpSecurity)
         p["mail.$smtpProtocol.auth"] = "true"
+        if (oauth) {
+            p["mail.$imapProtocol.auth.mechanisms"] = "XOAUTH2"
+            p["mail.$smtpProtocol.auth.mechanisms"] = "XOAUTH2"
+        }
         p["mail.$imapProtocol.partialfetch"] = "false"
         Session.getInstance(p)
     }
@@ -58,9 +67,14 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
             store.connect(account.imapHost, account.imapPort, account.username, password())
             return block(store)
         } catch (e: AuthenticationFailedException) {
-            throw MailException("Sign-in failed: wrong email or password. Gmail, Yahoo and iCloud need an app password.", e)
+            throw MailException(
+                if (oauth) "Microsoft refused the sign-in. Remove the account and sign in again."
+                else "Sign-in failed: wrong email or password. Gmail, Yahoo and iCloud need an app password.", e,
+            )
+        } catch (e: MailException) {
+            throw e
         } catch (e: MessagingException) {
-            throw MailException("Can't reach ${account.imapHost}:${account.imapPort} (${e.message?.take(120)})", e)
+            throw MailException("Can't reach ${account.imapHost}:${account.imapPort} (${e.message?.take(120)})", e, retryable = isNetwork(e))
         } finally {
             runCatching { store.close() }
         }
@@ -84,33 +98,39 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
         } finally { runCatching { transport.close() } }
     }
 
-    override suspend fun inbox(limit: Int, known: Set<String>): List<MailMsg> = withContext(Dispatchers.IO) {
+    override suspend fun inbox(limit: Int, known: Set<String>): Inbox = withContext(Dispatchers.IO) {
         withInbox(Folder.READ_ONLY) { inbox ->
+            val generation = inbox.uidValidity.toString()
             val count = inbox.messageCount
-            if (count == 0) return@withInbox emptyList()
+            if (count == 0) return@withInbox Inbox(emptyList(), generation)
             val messages = inbox.getMessages(maxOf(1, count - limit + 1), count)
             inbox.fetch(messages, FetchProfile().apply {
                 add(FetchProfile.Item.ENVELOPE); add(FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID)
                 add("References")
             })
-            messages.reversed().map { m ->
+            Inbox(messages.reversed().map { m ->
                 (m as IMAPMessage).peek = true // never set \Seen just by syncing
                 val ref = inbox.getUID(m).toString()
                 val from = m.from?.firstOrNull() as? InternetAddress
-                val (body, files) = if (ref in known) null to emptyList() else extract(m)
+                val content = if (ref in known) null else extract(m)
                 MailMsg(
                     ref = ref,
                     fromName = from?.personal ?: from?.address.orEmpty(),
                     fromAddress = from?.address.orEmpty(),
                     subject = m.subject.orEmpty(),
-                    body = body,
+                    body = content?.plain,
+                    html = content?.html,
                     receivedAt = (m.receivedDate ?: m.sentDate)?.time ?: 0L,
                     seen = m.isSet(Flags.Flag.SEEN),
                     messageId = m.messageID,
                     references = m.getHeader("References")?.firstOrNull(),
-                    attachments = files,
+                    inReplyTo = m.getHeader("In-Reply-To")?.firstOrNull(),
+                    attachments = content?.files.orEmpty(),
+                    replyTo = addressList(m.replyTo).filter { it != from?.address }, // replyTo defaults to From
+                    to = addressList(m.getRecipients(Message.RecipientType.TO)),
+                    cc = addressList(m.getRecipients(Message.RecipientType.CC)),
                 )
-            }
+            }, generation)
         }
     }
 
@@ -158,17 +178,18 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
         } finally { runCatching { inbox.close(true) } }
     }
 
-    override suspend fun send(
-        to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?,
-        attachments: List<OutgoingFile>,
-    ) = withContext(Dispatchers.IO) {
-            val message = buildMessage(session, account, to, subject, body, inReplyTo, references, attachments)
+    override suspend fun send(mail: OutgoingMail) = withContext(Dispatchers.IO) {
+            val message = buildMessage(session, account, mail)
             val transport = session.getTransport(smtpProtocol)
             try {
                 transport.connect(account.smtpHost, account.smtpPort, account.username, password())
                 transport.sendMessage(message, message.allRecipients)
+            } catch (e: jakarta.mail.SendFailedException) {
+                throw MailException("Not sent: the server refused an address (${e.message?.take(100)})", e)
+            } catch (e: AuthenticationFailedException) {
+                throw MailException("Not sent: ${account.smtpHost} refused the sign-in.", e)
             } catch (e: MessagingException) {
-                throw MailException("Sending failed: ${e.message?.take(120)}", e)
+                throw MailException("Not sent: ${e.message?.take(120)}", e, retryable = isNetwork(e))
             } finally { runCatching { transport.close() } }
             // Gmail files sent mail itself; other servers need a copy in Sent.
             if (!account.imapHost.endsWith("gmail.com")) runCatching {
@@ -231,15 +252,17 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
         }
     }
 
-    /** Best plain-text body and attachment names. */
-    private fun extract(part: Part): Pair<String, List<String>> {
+    private class Content(val plain: String, val html: String?, val files: List<String>)
+
+    /** Plain-text body (from HTML if that's all there is), the HTML version, and attachment names. */
+    private fun extract(part: Part): Content {
         var plain: String? = null
         var html: String? = null
         val files = runCatching { attachmentParts(part) { p ->
             if (p.isMimeType("text/plain") && plain == null) plain = p.content as? String
             else if (p.isMimeType("text/html") && html == null) html = p.content as? String
         } }.getOrDefault(emptyList()).map { it.fileName }
-        return (plain?.trim() ?: html?.let(::htmlToText) ?: "") to files
+        return Content(plain?.trim() ?: html?.let(::htmlToText) ?: "", html, files)
     }
 
     /** Attachments in document order (the order the Hub numbers them); [onText] sees every other leaf part. */
@@ -259,10 +282,11 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
     }
 }
 
-internal fun buildMessage(
-    session: Session, account: MailAccount, to: String, subject: String, body: String, inReplyTo: String?, references: String?,
-    attachments: List<OutgoingFile> = emptyList(),
-): MimeMessage = object : MimeMessage(session) {
+/** True when [e] comes from the network (unreachable, timed out, dropped): worth retrying later. */
+internal fun isNetwork(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException && it !is java.io.FileNotFoundException }
+
+internal fun buildMessage(session: Session, account: MailAccount, mail: OutgoingMail): MimeMessage = object : MimeMessage(session) {
     // Default ids end in "@localhost" on Android, which spam filters dislike; use the sender's domain.
     override fun updateMessageID() {
         val domain = account.email.substringAfter('@', "localhost")
@@ -270,21 +294,23 @@ internal fun buildMessage(
     }
 }.apply {
     setFrom(InternetAddress(account.email, account.name.ifBlank { null }))
-    setRecipients(Message.RecipientType.TO, InternetAddress.parse(to))
-    setSubject(subject, "UTF-8")
-    if (attachments.isEmpty()) setText(body, "UTF-8")
+    setRecipients(Message.RecipientType.TO, InternetAddress.parse(mail.to))
+    if (mail.cc.isNotBlank()) setRecipients(Message.RecipientType.CC, InternetAddress.parse(mail.cc))
+    if (mail.bcc.isNotBlank()) setRecipients(Message.RecipientType.BCC, InternetAddress.parse(mail.bcc))
+    setSubject(mail.subject, "UTF-8")
+    if (mail.attachments.isEmpty()) setText(mail.body, "UTF-8")
     else setContent(jakarta.mail.internet.MimeMultipart().apply {
-        addBodyPart(jakarta.mail.internet.MimeBodyPart().apply { setText(body, "UTF-8") })
-        attachments.forEach { f ->
+        addBodyPart(jakarta.mail.internet.MimeBodyPart().apply { setText(mail.body, "UTF-8") })
+        mail.attachments.forEach { f ->
             addBodyPart(jakarta.mail.internet.MimeBodyPart().apply {
                 attachFile(f.file, f.mimeType, null)
                 fileName = jakarta.mail.internet.MimeUtility.encodeText(f.name, "UTF-8", null)
             })
         }
     })
-    if (inReplyTo != null) {
-        setHeader("In-Reply-To", inReplyTo)
-        setHeader("References", listOfNotNull(references, inReplyTo).joinToString(" "))
+    if (mail.inReplyTo != null) {
+        setHeader("In-Reply-To", mail.inReplyTo)
+        setHeader("References", listOfNotNull(mail.references, mail.inReplyTo).joinToString(" "))
     }
     sentDate = java.util.Date()
     saveChanges()

@@ -147,3 +147,28 @@
   PNG attachment opened in Google Photos; forward delivered both attachments byte-identical; new mail to two recipients delivered to
   both; "Load older mail" synced all 47 and then hid; hand-off opened Gmail (no account on the emulator, not completed).
 - Not verified: Gmail API paths (no OAuth client yet), TLS servers, IDLE on a real provider over mobile data.
+
+## 2026-11-06: "Do all 4" - reliability, everyday mail, BB10 Hub extras, app id recommendation
+- User: do all four groups of improvements; recommend an app id; Gmail sign-in, phone test and unit tests later; run the
+  emulator in the background. Emulator now runs headless (`-no-window`), driven by adb.
+- Reliability: new-mail notifications per account (grouped; off when a linked mail app notifies; tap opens the mail in the Hub
+  reader); outbox for mail sent offline (retries with backoff when a network is back, permanent errors shown with Retry/Discard);
+  compose drafts autosave and survive Home and app restarts; the Hub keeps exactly each inbox's newest window (mail deleted
+  elsewhere leaves); IMAP UIDVALIDITY change reloads the account; Gmail sends over ~4 MB use the upload endpoint (multipart/related).
+- Everyday mail: Reply all (Reply-To, To/Cc minus own address) with Cc/Bcc in compose; HTML mail in a locked-down WebView
+  (no JS/file access; remote content blocked until "Show images"; links to the browser; mobile viewport added); conversations
+  grouped in the list ("(2)") and shown as a thread in the reader; Hub search; paperclip icon (original artwork);
+  Microsoft (Outlook/Hotmail/365) via OAuth PKCE + IMAP/SMTP XOAUTH2 (scopes/hosts from Microsoft docs, cited in the runbook).
+- BB10: Priority Hub (long-press > Priority, star marker, Priority tab), contact photos with app badge, upcoming-events strip
+  (CalendarContract, 36 h) with Allow/Hide and a Settings switch.
+- App id: recommended `io.github.firmanserdana.bbdroid` (docs/DECISIONS.md); not applied until the user confirms.
+- Fixed while testing: summary notification count; agenda strip loaded above the visible list (list now scrolls to it);
+  row actions wrapped one letter per line ("Delete") -> FlowRow; title row pushed the time off-screen; search field didn't take focus;
+  reply-all focused To instead of the message; Priority-empty text.
+- Verified on emulator with GreenMail (checked on the server/in logs): DB v3->v4 migration; renumbered mailbox reload; 3 notifications
+  grouped, tap opened the thread in the reader; reply all queued while the server was down ("waits in the outbox"), delivered to
+  To+2 Cc with In-Reply-To after it came back (30 s retry); HTML newsletter rendered; tracking image: 0 requests until "Show images",
+  then 1 (debug build allows cleartext to 10.0.2.2 only, for this test); agenda showed 2 events from a local calendar; search
+  "kickoff" found both thread mails; Priority tab showed only the starred sender; draft survived force-stop.
+- Not verified: Microsoft sign-in (no app registration), Gmail paths, contact photos (no contacts with photos on the emulator),
+  TLS servers, phone. First swipe after an app restart is sometimes ignored on the emulator (seen twice; to investigate).

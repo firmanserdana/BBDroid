@@ -15,27 +15,50 @@ data class MailMsg(
     val references: String? = null,
     val threadId: String? = null,
     val attachments: List<String> = emptyList(),
+    /** HTML version of the body when the mail has one (null when [body] is null). */
+    val html: String? = null,
+    val replyTo: List<String> = emptyList(),
+    val to: List<String> = emptyList(),
+    val cc: List<String> = emptyList(),
+    val inReplyTo: String? = null,
 )
+
+/**
+ * One sync's view of the inbox. [generation] changes when the server renumbers the mailbox (IMAP UIDVALIDITY), which
+ * makes every stored ref meaningless; null when the provider has no such concept.
+ */
+data class Inbox(val messages: List<MailMsg>, val generation: String?)
 
 /** A file to attach to an outgoing mail. */
 data class OutgoingFile(val file: java.io.File, val name: String, val mimeType: String)
 
-class MailException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** A mail to send. Address fields hold comma-separated addresses. */
+data class OutgoingMail(
+    val to: String,
+    val subject: String,
+    val body: String,
+    val cc: String = "",
+    val bcc: String = "",
+    val inReplyTo: String? = null,
+    val references: String? = null,
+    val threadId: String? = null,
+    val attachments: List<OutgoingFile> = emptyList(),
+)
+
+/** [retryable]: the network or server was unreachable, so trying again later can work (the outbox does). */
+class MailException(message: String, cause: Throwable? = null, val retryable: Boolean = false) : Exception(message, cause)
 
 /** What the Hub can do with a mailbox. All calls do network I/O; call off the main thread. */
 interface MailProvider {
     /** Signs in (and checks sending, where possible). Throws [MailException] with a user-readable message. */
     suspend fun test()
     /** Newest [limit] inbox messages, newest first. Bodies are fetched only for refs not in [known]. */
-    suspend fun inbox(limit: Int, known: Set<String>): List<MailMsg>
+    suspend fun inbox(limit: Int, known: Set<String>): Inbox
     suspend fun setSeen(ref: String, seen: Boolean)
     /** False when the server has no archive. */
     suspend fun archive(ref: String): Boolean
     suspend fun delete(ref: String)
-    suspend fun send(
-        to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?,
-        attachments: List<OutgoingFile> = emptyList(),
-    )
+    suspend fun send(mail: OutgoingMail)
     /**
      * Saves attachment number [index] (in the order of [MailMsg.attachments]) of message [ref] into [dest].
      * Returns its MIME type.
@@ -50,10 +73,15 @@ interface MailProvider {
     companion object {
         fun of(context: Context, account: MailAccount): MailProvider = when (account.type) {
             MailType.IMAP -> ImapProvider(account) { SecretStore.get(context, account.id) ?: throw MailException("Password missing. Remove the account and add it again.") }
+            MailType.OUTLOOK -> ImapProvider(account, oauth = true) { MicrosoftAuth.accessToken(context, account) }
             MailType.GMAIL -> GmailProvider(context, account)
         }
     }
 }
+
+/** Addresses in a header as plain "a@b" strings. */
+internal fun addressList(header: Array<out jakarta.mail.Address>?): List<String> =
+    header.orEmpty().mapNotNull { (it as? jakarta.mail.internet.InternetAddress)?.address }
 
 /** Plain text for the Hub from an HTML mail: drops style/script, keeps paragraphs and links' text. */
 internal fun htmlToText(html: String): String {

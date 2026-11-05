@@ -92,6 +92,13 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val accounts by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
     val hubItems by viewModel.hubItems.collectAsStateWithLifecycle()
     var mailSetup by remember { mutableStateOf(false) }
+    // New-mail alerts need the notification permission (Android 13+); asked when a mail account is added.
+    val notifyLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun notifyPermission() {
+        if (!dev.example.bbdroid.data.mail.MailNotifier.canPost(context)) notifyLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun finishGmail(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
         val token = result.accessToken ?: run { viewModel.backupMessage.value = "Google sign-in returned no access."; return }
@@ -118,7 +125,7 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     }
     if (mailSetup) {
         androidx.activity.compose.BackHandler { mailSetup = false }
-        MailSetupScreen(viewModel) { mailSetup = false }
+        MailSetupScreen(viewModel) { added -> mailSetup = false; if (added) notifyPermission() }
         return
     }
     LaunchedEffect(message) { if (message != null) { kotlinx.coroutines.delay(6000); viewModel.backupMessage.value = null } }
@@ -189,14 +196,20 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Option("Keep history for", "Older Hub items are removed. Everything stays on this phone.") {
                 HubSettings.RETENTION_CHOICES.forEach { days -> Choice("$days days", retention == days) { viewModel.setRetentionDays(days) } }
             }
+            val showAgenda by viewModel.showAgenda.collectAsStateWithLifecycle()
+            Option("Upcoming events", "Your next meetings above the messages, from the calendars on this phone (needs calendar access).") {
+                Choice("Show", showAgenda) { viewModel.setShowAgenda(true) }
+                Choice("Hide", !showAgenda) { viewModel.setShowAgenda(false) }
+            }
             Link(if (confirmClear) "Tap again to delete all Hub items" else "Clear Hub", danger = true) {
                 if (confirmClear) { viewModel.clearHub(); confirmClear = false } else confirmClear = true
             }
 
             Section("Mail accounts")
             Text(
-                "Connect a mailbox to read whole emails, attachments' names and older mail in the Hub, and to reply, archive and delete " +
-                    "on the server. Synced every 15 minutes and when you open the Hub. Stored only on this phone.",
+                "Connect a mailbox to read whole emails, open attachments, write and forward mail, and reply, archive and delete " +
+                    "on the server. New mail arrives instantly while BBDroid is on screen and every 15 minutes otherwise. " +
+                    "Stored only on this phone.",
                 color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
             val mailApps = remember(hubItems, accounts) {
@@ -205,7 +218,20 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             }
             accounts.forEach { AccountRow(it, mailApps, viewModel) }
             Link("Add email account (IMAP)…") { mailSetup = true }
-            Link("Sign in with Google (Gmail)…") { startGmail() }
+            Link("Sign in with Google (Gmail)…") { notifyPermission(); startGmail() }
+            Link("Sign in with Microsoft (Outlook, Hotmail, Microsoft 365)…") {
+                notifyPermission()
+                val uri = viewModel.microsoftSignInUri("")
+                if (uri == null) viewModel.mailSettingsMessage.value =
+                    "Microsoft sign-in isn't set up in this build yet (no app registration). See docs/runbooks/microsoft-mail-setup.md."
+                else context.startSafely(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+            }
+            val mailMessage by viewModel.mailSettingsMessage.collectAsStateWithLifecycle()
+            mailMessage?.let {
+                LaunchedEffect(it) { kotlinx.coroutines.delay(8000); viewModel.mailSettingsMessage.value = null }
+                Text(it, color = BB.Text, fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(BB.Header).padding(10.dp))
+            }
 
             Section("Permissions")
             Status(if (contactsAccess) "Contacts in Search: allowed" else "Contacts in Search: not allowed (Search asks when needed)")
@@ -276,7 +302,7 @@ private fun AccountRow(account: MailAccount, mailApps: List<String>, viewModel: 
         PackageIcon(account.hubPackage, 30)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(account.label, color = BB.Text, fontSize = 15.sp)
-            val kind = if (account.type == MailType.GMAIL) "Gmail" else "IMAP"
+            val kind = when (account.type) { MailType.GMAIL -> "Gmail"; MailType.OUTLOOK -> "Microsoft"; MailType.IMAP -> "IMAP" }
             Text(
                 account.error?.let { "$kind · $it" }
                     ?: "$kind · " + if (account.lastSync == 0L) "not synced yet" else "synced " +
@@ -291,6 +317,14 @@ private fun AccountRow(account: MailAccount, mailApps: List<String>, viewModel: 
             if (confirmRemove) "Tap again to remove" else "Remove", color = BB.Danger, fontSize = 13.sp,
             modifier = Modifier.clickable { if (confirmRemove) viewModel.removeMailAccount(account) else confirmRemove = true }.padding(10.dp).padding(start = 14.dp),
         )
+    }
+    Option(
+        "New mail alerts",
+        if (account.hidePackage != null) "Off while a mail app is linked below: that app already alerts you."
+        else "A notification for each new email (needs notification permission).",
+    ) {
+        Choice("On", account.notify && account.hidePackage == null) { viewModel.setMailNotify(account, true) }
+        Choice("Off", !account.notify || account.hidePackage != null) { viewModel.setMailNotify(account, false) }
     }
     if (mailApps.isNotEmpty()) {
         Option("Hide notifications from", "So the same email doesn't show twice in the Hub.") {

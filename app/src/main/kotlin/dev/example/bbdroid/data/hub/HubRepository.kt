@@ -16,6 +16,8 @@ import dev.example.bbdroid.data.mail.MailAccount
 import dev.example.bbdroid.data.mail.MailException
 import dev.example.bbdroid.data.mail.MailMeta
 import dev.example.bbdroid.data.mail.MailProvider
+import dev.example.bbdroid.data.mail.OutgoingMail
+import dev.example.bbdroid.data.mail.Outbox
 
 private const val TAG = "BBDroid"
 private const val ATTACHMENTS = "attachments"
@@ -84,6 +86,7 @@ class HubRepository(context: Context) {
     /** Opened in the Hub reader: read in the Hub only. The source app's mark-read would often dismiss
      *  the notification and take the reply action with it. */
     suspend fun markSeen(item: HubItem) {
+        if (isMail(item)) dev.example.bbdroid.data.mail.MailNotifier.cancel(ctx, item.key)
         if (!item.unread) return
         dao.setUnread(item.key, false)
         // Mailboxes: reading in the Hub is reading. If the server can't be reached, the next sync shows it unread again.
@@ -99,16 +102,18 @@ class HubRepository(context: Context) {
         return opened
     }
 
+    /** Result of the last mail reply: sent now, or waiting in the outbox for the network. */
+    var lastSend: Outbox.Result = Outbox.Result.SENT
+        private set
+
     suspend fun reply(item: HubItem, text: String): Boolean {
         mail(item)?.let { m ->
-            val quoted = item.body.lineSequence().take(200).joinToString("\n") { "> $it" }
-            val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.postedAt))
-            m.provider.send(
-                to = m.meta.fromAddress,
+            lastSend = Outbox.send(ctx, m.account, OutgoingMail(
+                to = m.meta.replyAddresses.joinToString(", "),
                 subject = dev.example.bbdroid.data.mail.replySubject(m.meta.subject),
-                body = "$text\n\nOn $date, ${item.title} wrote:\n$quoted",
+                body = "$text\n\n" + quote(item),
                 inReplyTo = m.meta.messageId, references = m.meta.references, threadId = m.meta.threadId,
-            )
+            ))
             markSeen(item)
             return true
         }
@@ -166,15 +171,41 @@ class HubRepository(context: Context) {
      * Sends a new mail from a connected account. [to] may hold several addresses, comma-separated.
      * [forwardOf] is the mail being forwarded: its attachments are downloaded and attached.
      */
-    suspend fun compose(account: MailAccount, to: String, subject: String, body: String, forwardOf: HubItem? = null) {
-        val addresses = runCatching { jakarta.mail.internet.InternetAddress.parse(to, true) }.getOrNull()
-        if (addresses.isNullOrEmpty()) throw MailException("Check the address in To.")
+    suspend fun compose(account: MailAccount, mail: OutgoingMail, forwardOf: HubItem? = null): Outbox.Result {
+        fun check(field: String, value: String, required: Boolean): String {
+            if (value.isBlank()) { if (required) throw MailException("Add someone to send to."); return "" }
+            val parsed = runCatching { jakarta.mail.internet.InternetAddress.parse(value, true) }.getOrNull()
+            if (parsed.isNullOrEmpty()) throw MailException("Check the address in $field.")
+            return parsed.joinToString(", ") { it.toString() }
+        }
         val files = forwardOf?.let { item ->
             val count = MailMeta.decode(item.meta)?.attachments?.size ?: 0
             (0 until count).map { attachmentFile(item, it) }
         }.orEmpty()
-        MailProvider.of(ctx, account).send(addresses.joinToString(", ") { it.toString() }, subject, body, null, null, null, files)
+        return Outbox.send(ctx, account, mail.copy(
+            to = check("To", mail.to, true), cc = check("Cc", mail.cc, false), bcc = check("Bcc", mail.bcc, false),
+            attachments = files,
+        ))
     }
+
+    /** "On <date>, <sender> wrote:" and the original, quoted, for replies. */
+    fun quote(item: HubItem): String {
+        val quoted = item.body.lineSequence().take(200).joinToString("\n") { "> $it" }
+        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.postedAt))
+        return "On $date, ${item.title} wrote:\n$quoted"
+    }
+
+    /** HTML version of a mailbox item (null if it has none). */
+    suspend fun html(item: HubItem): String? = if (isMail(item)) dao.html(item.key) else null
+
+    /** Every mail of [item]'s conversation in its account, oldest first. */
+    fun conversationOf(item: HubItem, all: List<HubItem>): List<HubItem> {
+        val conv = MailMeta.decode(item.meta)?.conversation?.takeIf { it.isNotBlank() } ?: return listOf(item)
+        return all.filter { it.packageName == item.packageName && MailMeta.decode(it.meta)?.conversation == conv }.sortedBy { it.postedAt }
+    }
+
+    val outbox: Flow<Int> = dao.outboxCount()
+    suspend fun outboxEntries() = dao.outbox()
 
     /** Marks read in the Hub, and in the source app when it offers a mark-as-read action. */
     suspend fun setRead(item: HubItem, read: Boolean) {

@@ -11,9 +11,9 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|
 | ![Active Frames](docs/screenshots/frames.png) | ![Edit mode](docs/screenshots/edit-mode.png) | ![App grid](docs/screenshots/app-grid.png) | ![Search](docs/screenshots/search.png) |
 
-| Hub | Peek (swipe up, then right) | Read in Hub | Mail in Hub | Access prompt | Widget picker |
-|---|---|---|---|---|---|
-| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Read in Hub](docs/screenshots/hub-reader.png) | ![Mail in Hub](docs/screenshots/hub-mail.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
+| Hub | Peek (swipe up, then right) | Read in Hub | Mail in Hub | Mail thread | Priority + agenda | Access prompt | Widget picker |
+|---|---|---|---|---|---|---|---|
+| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Read in Hub](docs/screenshots/hub-reader.png) | ![Mail in Hub](docs/screenshots/hub-mail.png) | ![Mail thread](docs/screenshots/hub-mail-thread.png) | ![Priority and agenda](docs/screenshots/hub-priority-agenda.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
 | Quick settings (pull down) | Search with contacts | Settings | Monochrome icons |
 |---|---|---|---|
@@ -41,15 +41,20 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   long-press for Mark read/unread and Delete. **Tap an item to read it inside the Hub** (BB10-style): the full text, or the
   conversation as chat bubbles (history builds up as messages arrive), a reply box, the app's own buttons (Archive, Delete...),
   Unread, Delete and Open app. Settings can switch tapping back to opening the app.
-- **Mail accounts in the Hub** (Settings > Mail accounts): connect a mailbox directly to get whole emails (not just the
-  notification text) and the latest 40 inbox messages ("Load older mail" fetches more), with read/unread, Archive, Delete, Reply and
-  Forward done on the server. Tap an attachment to open it in a viewer app; Forward includes the attachments. **Compose** writes a new
-  email from a connected account (or hands it to your mail app). **IMAP/SMTP** works with most providers (server settings filled in for Gmail, Yahoo, iCloud and Fastmail; those need an
-  app password). **Gmail API** (Sign in with Google) is built in, but you must first register an OAuth client: see
-  [docs/runbooks/gmail-api-setup.md](docs/runbooks/gmail-api-setup.md). Passwords are encrypted with an Android Keystore key and
-  excluded from backups. New mail arrives instantly while the launcher is on screen (IMAP IDLE; Gmail and servers without IDLE are checked every
-  2 minutes), and every 15 minutes in the background. A connected account can hide its mail app's notifications so
-  nothing shows twice. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
+- **Mail accounts in the Hub** (Settings > Mail accounts): connect a mailbox directly to get whole emails, with read/unread,
+  Archive, Delete, Reply, **Reply all** (honours Reply-To and Cc) and Forward done on the server. Emails of one
+  **conversation** are grouped (count in the list, whole thread in the reader). **Formatted (HTML) mail** shows as designed,
+  with remote images and tracking pixels blocked until you tap "Show images"; links open in the browser. Attachments open in
+  a viewer app (paperclip shown in the list). **Compose** with Cc/Bcc; the **draft is kept** if you leave. Mail sent with
+  no connection waits in an **outbox** and goes out when you're back online. **New-mail notifications** per account (off
+  when a linked mail app already notifies). "Load older mail" fetches more than the newest 40. **IMAP/SMTP** works with
+  most providers (Gmail, Yahoo, iCloud, Fastmail filled in; they need an app password); **Gmail API** and
+  **Microsoft (Outlook/Hotmail/365)** sign-in are built in but need an app registration you own:
+  [gmail-api-setup](docs/runbooks/gmail-api-setup.md), [microsoft-mail-setup](docs/runbooks/microsoft-mail-setup.md).
+  Passwords and tokens are encrypted with an Android Keystore key and excluded from backups. New mail arrives instantly
+  while the launcher is on screen (IMAP IDLE), and every 15 minutes in the background.
+- **BB10 Hub extras:** **Priority Hub** (long-press a sender > Priority; a Priority tab lists only them), **search** across
+  the Hub, **contact photos** for senders in your Contacts, and an **upcoming events** strip from your calendars.
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
 - **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days) and Clear Hub;

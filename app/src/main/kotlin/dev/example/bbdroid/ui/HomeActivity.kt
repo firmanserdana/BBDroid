@@ -46,6 +46,7 @@ class HomeActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         Log.i(TAG, "HomeActivity created")
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             BBDroidTheme {
                 HomeScreen(viewModel = viewModel, homePressed = homePressed, onAddWidget = ::addWidget)
@@ -75,6 +76,16 @@ class HomeActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             homePressed.tryEmit(Unit)
+        }
+        handleIntent(intent)
+    }
+
+    /** New-mail notification taps (open the Hub, or one mail in the reader) and the Microsoft sign-in redirect. */
+    private fun handleIntent(intent: Intent?) {
+        when (intent?.action) {
+            "dev.example.bbdroid.OPEN_HUB" -> viewModel.showHub(null)
+            "dev.example.bbdroid.OPEN_HUB_ITEM" -> viewModel.showHub(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
+            OAuthRedirectActivity.ACTION -> intent.data?.let(viewModel::finishMicrosoft)
         }
     }
 
