@@ -17,6 +17,9 @@ data class MailMsg(
     val attachments: List<String> = emptyList(),
 )
 
+/** A file to attach to an outgoing mail. */
+data class OutgoingFile(val file: java.io.File, val name: String, val mimeType: String)
+
 class MailException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** What the Hub can do with a mailbox. All calls do network I/O; call off the main thread. */
@@ -29,7 +32,20 @@ interface MailProvider {
     /** False when the server has no archive. */
     suspend fun archive(ref: String): Boolean
     suspend fun delete(ref: String)
-    suspend fun send(to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?)
+    suspend fun send(
+        to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?,
+        attachments: List<OutgoingFile> = emptyList(),
+    )
+    /**
+     * Saves attachment number [index] (in the order of [MailMsg.attachments]) of message [ref] into [dest].
+     * Returns its MIME type.
+     */
+    suspend fun downloadAttachment(ref: String, index: Int, dest: java.io.File): String
+    /**
+     * Keeps a connection open and calls [onChange] whenever the inbox changes, until cancelled or the connection drops
+     * (then it throws). Returns false at once if the server can't push.
+     */
+    suspend fun watch(onChange: () -> Unit): Boolean = false
 
     companion object {
         fun of(context: Context, account: MailAccount): MailProvider = when (account.type) {

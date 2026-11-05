@@ -12,6 +12,11 @@ import androidx.work.WorkerParameters
 import dev.example.bbdroid.data.hub.HubDatabase
 import dev.example.bbdroid.data.hub.HubItem
 import dev.example.bbdroid.domain.HubKind
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -44,7 +49,6 @@ data class MailMeta(
 
 /** Pulls each account's newest inbox mail into the Hub. Server is the source of truth for read/unread. */
 object MailSync {
-    const val INBOX_LIMIT = 40
     private val lock = Mutex()
 
     suspend fun syncAll(context: Context) = MailAccounts.get(context).accounts.value.forEach { sync(context, it) }
@@ -54,7 +58,7 @@ object MailSync {
         val dao = HubDatabase.get(context).dao()
         try {
             val existing = dao.byPackage(account.hubPackage).associateBy { MailMeta.decode(it.meta)?.ref }
-            val messages = MailProvider.of(context, account).inbox(INBOX_LIMIT, existing.keys.filterNotNull().toSet())
+            val messages = MailProvider.of(context, account).inbox(account.window, existing.keys.filterNotNull().toSet())
             for (m in messages) {
                 val previous = existing[m.ref]
                 val body = m.body ?: previous?.body.orEmpty()
@@ -77,10 +81,12 @@ object MailSync {
             }
             // Gone from the inbox (archived/deleted elsewhere) within the window we fetched: remove from the Hub too.
             val fetched = messages.map { it.ref }.toSet()
-            val oldest = if (messages.size < INBOX_LIMIT) Long.MIN_VALUE else messages.minOf { it.receivedAt }
+            val oldest = if (messages.size < account.window) Long.MIN_VALUE else messages.minOf { it.receivedAt }
             val gone = existing.filter { (ref, item) -> ref != null && ref !in fetched && item.postedAt >= oldest }.map { it.value.key }
             if (gone.isNotEmpty()) dao.deleteKeys(gone)
-            accounts.update(account.id) { it.copy(lastSync = System.currentTimeMillis(), error = null) }
+            accounts.update(account.id) {
+                it.copy(lastSync = System.currentTimeMillis(), error = null, hasOlder = messages.size >= account.window)
+            }
             Log.i(TAG, "Mail sync ${account.id}: ${messages.size} messages, ${gone.size} removed")
             true
         } catch (e: Exception) {
@@ -92,6 +98,39 @@ object MailSync {
 
     private fun preview(body: String) = body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(">") }
         .take(3).joinToString(" ").take(160)
+
+    /** Shows [MailAccount.WINDOW_STEP] more older mails for every account (up to [MailAccount.MAX_WINDOW]) and syncs. */
+    suspend fun loadOlder(context: Context) {
+        val accounts = MailAccounts.get(context)
+        accounts.accounts.value.filter { it.hasOlder }.forEach { a ->
+            accounts.update(a.id) { it.copy(window = (it.window + MailAccount.WINDOW_STEP).coerceAtMost(MailAccount.MAX_WINDOW)) }
+        }
+        syncAll(context)
+    }
+
+    /**
+     * Live updates while the caller's scope is active (the launcher is on screen): IMAP accounts hold an IDLE
+     * connection and sync when the inbox changes; servers without IDLE and Gmail are polled every 2 minutes.
+     * Background updates stay with the 15-minute worker.
+     */
+    suspend fun watch(context: Context, account: MailAccount): Unit = coroutineScope {
+        val changes = Channel<Unit>(Channel.CONFLATED)
+        launch { for (c in changes) { delay(1500); sync(context, MailAccounts.get(context).get(account.id) ?: return@launch) } }
+        var backoff = 30_000L
+        while (isActive) {
+            val started = System.currentTimeMillis()
+            val pushed = runCatching { MailProvider.of(context, account).watch { changes.trySend(Unit) } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.i(TAG, "Mail push ${account.id}: ${it.message}") }
+                .getOrDefault(true)
+            if (!pushed) { delay(POLL_MS); changes.trySend(Unit); continue }
+            // Connection ended: catch up on anything missed, then reconnect with backoff (max 5 min).
+            changes.trySend(Unit)
+            if (System.currentTimeMillis() - started > 120_000L) backoff = 30_000L // it had been working: retry soon
+            delay(backoff); backoff = (backoff * 2).coerceAtMost(300_000L)
+        }
+    }
+
+    private const val POLL_MS = 120_000L
 
     /** Every 15 minutes (WorkManager's minimum) while any account exists and there's a network. */
     fun schedule(context: Context) {

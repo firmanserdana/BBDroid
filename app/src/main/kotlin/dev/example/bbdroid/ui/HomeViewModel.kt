@@ -32,7 +32,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -146,6 +148,99 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setMailHidePackage(account: MailAccount, pkg: String?) = mailAccounts.update(account.id) { it.copy(hidePackage = pkg) }
     fun syncAccountNow(account: MailAccount) = viewModelScope.launch { MailSync.sync(getApplication(), account) }
+
+    // --- Compose, forward, attachments, older mail, live updates ---
+    val composeDraft = MutableStateFlow<ComposeDraft?>(null)
+    fun startCompose(draft: ComposeDraft) { composeDraft.value = draft }
+    fun closeCompose() { composeDraft.value = null }
+
+    fun forward(item: HubItem) {
+        val meta = dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) ?: return
+        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.postedAt))
+        startCompose(ComposeDraft(
+            accountId = meta.accountId,
+            subject = if (meta.subject.startsWith("fwd:", true)) meta.subject else "Fwd: ${meta.subject}",
+            body = "\n\n---------- Forwarded message ----------\nFrom: ${item.title} <${meta.fromAddress}>\nDate: $date\n" +
+                "Subject: ${meta.subject}\n\n${item.body}",
+            forwardKey = item.key,
+            forwardedFiles = meta.attachments,
+        ))
+    }
+
+    fun sendCompose(draft: ComposeDraft, done: (Boolean) -> Unit) = viewModelScope.launch {
+        val account = mailAccounts.get(draft.accountId)
+        val ok = try {
+            if (account == null) throw MailException("That account was removed.")
+            if (draft.to.isBlank()) throw MailException("Add someone to send to.")
+            val original = draft.forwardKey?.let { k -> hubItems.value.firstOrNull { it.key == k } }
+            if (draft.forwardKey != null && draft.forwardedFiles.isNotEmpty() && original == null)
+                throw MailException("The original mail is gone, so its attachments can't be forwarded.")
+            hub.compose(account, draft.to, draft.subject, draft.body, original); true
+        } catch (e: MailException) { hubMessage.value = e.message; false }
+        if (ok) hubMessage.value = "Sent"
+        done(ok)
+    }
+
+    /** Hands the draft to a mail app (the account's linked app if it has one), for attachments or anything the Hub can't do. */
+    fun composeInApp(draft: ComposeDraft) {
+        val app = getApplication<Application>()
+        val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+            .putExtra(android.content.Intent.EXTRA_EMAIL, draft.to.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray())
+            .putExtra(android.content.Intent.EXTRA_SUBJECT, draft.subject)
+            .putExtra(android.content.Intent.EXTRA_TEXT, draft.body)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        mailAccounts.get(draft.accountId)?.hidePackage?.let { pkg ->
+            if (intent.setPackage(pkg).resolveActivity(app.packageManager) == null) intent.setPackage(null)
+        }
+        try { app.startActivity(intent); closeCompose() }
+        catch (_: android.content.ActivityNotFoundException) { hubMessage.value = "No mail app on this phone." }
+    }
+
+    fun openAttachment(item: HubItem, index: Int) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        hubMessage.value = "Downloading…"
+        try {
+            val (uri, mime) = hub.attachment(item, index)
+            hubMessage.value = null
+            app.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: MailException) {
+            hubMessage.value = e.message
+        } catch (_: android.content.ActivityNotFoundException) {
+            hubMessage.value = "No app on this phone opens this kind of file."
+        } catch (e: Exception) {
+            android.util.Log.w("BBDroid", "Attachment failed", e)
+            hubMessage.value = "Couldn't open the attachment."
+        }
+    }
+
+    val loadingOlder = MutableStateFlow(false)
+    fun loadOlderMail() = viewModelScope.launch {
+        if (loadingOlder.value) return@launch
+        loadingOlder.value = true
+        try { MailSync.loadOlder(getApplication()) } finally { loadingOlder.value = false }
+    }
+
+    /**
+     * Live mail while the launcher is visible: one watcher per account (IMAP IDLE, else a 2-minute poll).
+     * Restarts only when accounts or their servers change, not on every sync timestamp.
+     */
+    private var mailWatch: kotlinx.coroutines.Job? = null
+    fun startMailWatch() {
+        if (mailWatch?.isActive == true) return
+        val app = getApplication<Application>()
+        mailWatch = viewModelScope.launch {
+            mailAccounts.accounts
+                .map { list -> list.map { it.copy(lastSync = 0, error = null, window = 0, hasOlder = false) } }
+                .distinctUntilChanged()
+                .collectLatest { list ->
+                    kotlinx.coroutines.coroutineScope { list.forEach { a -> launch { MailSync.watch(app, a) } } }
+                }
+        }
+    }
+    fun stopMailWatch() { mailWatch?.cancel(); mailWatch = null }
     private fun appInstalled(pkg: String) = runCatching { getApplication<Application>().packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     fun removeWidget(id: Int) = widgets.remove(id)

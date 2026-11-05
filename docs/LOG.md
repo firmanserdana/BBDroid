@@ -130,3 +130,20 @@
   are now created when the server has none (as desktop clients do) instead of failing / deleting for good / skipping the Sent copy;
   Message-IDs ended in "@localhost" (spam filters penalise that), now use the sender's domain.
 - Still not verified: TLS servers and real providers (Gmail/Yahoo app passwords), Gmail API (needs the OAuth client).
+
+## 2026-11-06: Attachments, compose/forward, older mail, live push (emulator + GreenMail)
+- User asked why not use the stock mail app: Android gives other apps no access to a mail app's mailbox or a way to open a
+  specific message, so attachments/older mail/push have to come from the Hub's own server connection. New mail can be handed off
+  (mailto:), so Compose offers "Use mail app" as well as sending from the connected account.
+- Attachments: tap downloads into the cache (reused, pruned after a day) and opens with a viewer via FileProvider. IMAP and Gmail
+  number attachments with one shared walk, so the list and the download always match.
+- Compose (new mail, several recipients) and Forward (original attachments downloaded and re-attached; the mail-app hand-off is
+  hidden for forwards with attachments since mailto: can't carry them). Sent copies go to Sent.
+- Load older mail: per-account window 40 -> +40 (max 400); the button hides once the server has no older mail.
+- Live mail while the launcher is started: IMAP IDLE (NOOP every 9 min, reconnect with backoff), else poll every 2 min (Gmail).
+  Background stays on the 15-minute worker; real background push would need a foreground service with a permanent notification.
+- Fixed: the Hub's 30-day age trim also deleted mail items, which the next sync re-added; mail now follows the account window.
+- Verified on emulator against GreenMail (checked on the server): new mail appeared 1.9 s after sending without touching the phone;
+  PNG attachment opened in Google Photos; forward delivered both attachments byte-identical; new mail to two recipients delivered to
+  both; "Load older mail" synced all 47 and then hid; hand-off opened Gmail (no account on the emulator, not completed).
+- Not verified: Gmail API paths (no OAuth client yet), TLS servers, IDLE on a real provider over mobile data.

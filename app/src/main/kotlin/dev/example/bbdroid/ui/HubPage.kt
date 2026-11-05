@@ -93,6 +93,17 @@ class HubUi(
     val isMail: (HubItem) -> Boolean = { false },
     val message: String? = null,
     val onDismissMessage: () -> Unit = {},
+    // Mail accounts connected to the Hub
+    val mailAccounts: List<dev.example.bbdroid.data.mail.MailAccount> = emptyList(),
+    val onOpenAttachment: (HubItem, Int) -> Unit = { _, _ -> },
+    val compose: ComposeDraft? = null,
+    val onCompose: (ComposeDraft) -> Unit = {},
+    val onForward: (HubItem) -> Unit = {},
+    val onSendCompose: (ComposeDraft, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    val onComposeInApp: (ComposeDraft) -> Unit = {},
+    val onCloseCompose: () -> Unit = {},
+    val onLoadOlder: () -> Unit = {},
+    val loadingOlder: Boolean = false,
 )
 
 /** Status line at the top of the Hub (mail errors, "Reply sent"). Tap to dismiss. */
@@ -113,6 +124,7 @@ internal fun HubMessage(ui: HubUi) {
  */
 @Composable
 fun HubPage(ui: HubUi) {
+    ui.compose?.let { MailCompose(it, ui); return }
     ui.reading?.let { HubReader(it, ui); return }
     Row(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         AccountRail(ui)
@@ -123,6 +135,11 @@ fun HubPage(ui: HubUi) {
                     color = BB.Text, fontSize = 22.sp, fontWeight = FontWeight.Light,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
+                if (ui.mailAccounts.isNotEmpty()) {
+                    // Write from the selected account, else the first one.
+                    val from = ui.mailAccounts.firstOrNull { it.hubPackage == ui.selectedPackage } ?: ui.mailAccounts.first()
+                    ActionItem(BBIcons.add, "Compose", onClick = { ui.onCompose(ComposeDraft(from.id)) })
+                }
                 ActionItem(BBIcons.done, "All read", tint = BB.Accent, onClick = ui.onMarkAllRead)
                 Spacer(Modifier.width(4.dp))
             }
@@ -147,6 +164,19 @@ fun HubPage(ui: HubUi) {
                         }
                     }
                     item(key = item.key) { HubRow(item, ui) }
+                }
+                // Mailboxes hold the newest N mails; offer more where mail is being shown.
+                val showsMail = ui.selectedKind == null || ui.selectedKind == HubKind.MAIL
+                val accountSelected = ui.selectedPackage == null || ui.mailAccounts.any { it.hubPackage == ui.selectedPackage }
+                if (ui.mailAccounts.any { it.hasOlder && it.window < dev.example.bbdroid.data.mail.MailAccount.MAX_WINDOW } && showsMail && accountSelected) {
+                    item(key = "load-older") {
+                        Text(
+                            if (ui.loadingOlder) "Loading older mail…" else "Load older mail",
+                            color = if (ui.loadingOlder) BB.Muted else BB.Accent, fontSize = 14.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !ui.loadingOlder, onClick = ui.onLoadOlder).padding(18.dp),
+                        )
+                    }
                 }
             }
         }

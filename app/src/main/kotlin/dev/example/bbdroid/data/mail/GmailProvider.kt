@@ -133,21 +133,16 @@ class GmailProvider(private val context: Context, private val account: MailAccou
         val payload = m.optJSONObject("payload") ?: JSONObject()
         val headers = payload.optJSONArray("headers").objects().associate { it.getString("name").lowercase() to it.getString("value") }
         val from = runCatching { InternetAddress(headers["from"].orEmpty()) }.getOrNull()
-        val files = mutableListOf<String>()
         var plain: String? = null
         var html: String? = null
-        fun walk(p: JSONObject) {
-            val mime = p.optString("mimeType")
-            val name = p.optString("filename")
+        val files = if (!withBody) emptyList() else attachmentParts(payload) { p ->
             val data = p.optJSONObject("body")?.optString("data").orEmpty()
             when {
-                name.isNotBlank() -> files += name
-                mime == "text/plain" && plain == null && data.isNotEmpty() -> plain = decode(data)
-                mime == "text/html" && html == null && data.isNotEmpty() -> html = decode(data)
+                data.isEmpty() -> Unit
+                p.optString("mimeType") == "text/plain" && plain == null -> plain = decode(data)
+                p.optString("mimeType") == "text/html" && html == null -> html = decode(data)
             }
-            p.optJSONArray("parts").objects().forEach(::walk)
-        }
-        if (withBody) walk(payload)
+        }.map { it.optString("filename") }
         val labels = m.optJSONArray("labelIds").strings()
         return MailMsg(
             ref = m.getString("id"),
@@ -164,6 +159,32 @@ class GmailProvider(private val context: Context, private val account: MailAccou
         )
     }
 
+    /** Attachments in document order (how the Hub numbers them); [onText] sees every other part. */
+    private fun attachmentParts(root: JSONObject, onText: (JSONObject) -> Unit = {}): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        fun walk(p: JSONObject) {
+            if (p.optString("filename").isNotBlank()) out += p else onText(p)
+            p.optJSONArray("parts").objects().forEach(::walk)
+        }
+        walk(root)
+        return out
+    }
+
+    override suspend fun downloadAttachment(ref: String, index: Int, dest: java.io.File): String {
+        val part = attachmentParts(call("GET", "messages/$ref?format=full").optJSONObject("payload") ?: JSONObject()).getOrNull(index)
+            ?: throw MailException("Attachment not found.")
+        val body = part.optJSONObject("body") ?: JSONObject()
+        // Small attachments come inline; bigger ones by id.
+        val data = body.optString("data").ifEmpty {
+            call("GET", "messages/$ref/attachments/${body.getString("attachmentId")}").getString("data")
+        }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            dest.parentFile?.mkdirs()
+            dest.writeBytes(Base64.decode(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
+        }
+        return part.optString("mimeType").ifBlank { "application/octet-stream" }
+    }
+
     private fun decode(data: String) = String(Base64.decode(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
 
     private suspend fun modify(ref: String, add: List<String> = emptyList(), remove: List<String> = emptyList()) {
@@ -177,8 +198,11 @@ class GmailProvider(private val context: Context, private val account: MailAccou
 
     override suspend fun delete(ref: String) { call("POST", "messages/$ref/trash") }
 
-    override suspend fun send(to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?) {
-        val message = buildMessage(Session.getInstance(Properties()), account, to, subject, body, inReplyTo, references)
+    override suspend fun send(
+        to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?,
+        attachments: List<OutgoingFile>,
+    ) {
+        val message = buildMessage(Session.getInstance(Properties()), account, to, subject, body, inReplyTo, references, attachments)
         val raw = ByteArrayOutputStream().also { message.writeTo(it) }.toByteArray()
         val json = JSONObject().put("raw", Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_WRAP))
         if (threadId != null) json.put("threadId", threadId)

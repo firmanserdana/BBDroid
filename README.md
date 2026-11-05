@@ -42,11 +42,13 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   conversation as chat bubbles (history builds up as messages arrive), a reply box, the app's own buttons (Archive, Delete...),
   Unread, Delete and Open app. Settings can switch tapping back to opening the app.
 - **Mail accounts in the Hub** (Settings > Mail accounts): connect a mailbox directly to get whole emails (not just the
-  notification text), attachment names and the latest 40 inbox messages, with read/unread, Archive, Delete and Reply done on the
-  server. **IMAP/SMTP** works with most providers (server settings filled in for Gmail, Yahoo, iCloud and Fastmail; those need an
+  notification text) and the latest 40 inbox messages ("Load older mail" fetches more), with read/unread, Archive, Delete, Reply and
+  Forward done on the server. Tap an attachment to open it in a viewer app; Forward includes the attachments. **Compose** writes a new
+  email from a connected account (or hands it to your mail app). **IMAP/SMTP** works with most providers (server settings filled in for Gmail, Yahoo, iCloud and Fastmail; those need an
   app password). **Gmail API** (Sign in with Google) is built in, but you must first register an OAuth client: see
   [docs/runbooks/gmail-api-setup.md](docs/runbooks/gmail-api-setup.md). Passwords are encrypted with an Android Keystore key and
-  excluded from backups. Mail syncs every 15 minutes and when the Hub opens. A connected account can hide its mail app's notifications so
+  excluded from backups. New mail arrives instantly while the launcher is on screen (IMAP IDLE; Gmail and servers without IDLE are checked every
+  2 minutes), and every 15 minutes in the background. A connected account can hide its mail app's notifications so
   nothing shows twice. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.

@@ -14,12 +14,20 @@ import jakarta.mail.UIDFolder
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eclipse.angus.mail.imap.IMAPFolder
 import org.eclipse.angus.mail.imap.IMAPMessage
 import java.util.Properties
 
-/** IMAP (read, flags, move) + SMTP (send) through Angus Mail. One short connection per operation; no IDLE (battery). */
+/**
+ * IMAP (read, flags, move) + SMTP (send) through Angus Mail. One short connection per operation, plus one long-lived
+ * IDLE connection from [watch] while the launcher is on screen.
+ */
 class ImapProvider(private val account: MailAccount, private val password: () -> String) : MailProvider {
 
     private val imapProtocol = if (account.imapSecurity == Security.SSL) "imaps" else "imap"
@@ -150,9 +158,11 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
         } finally { runCatching { inbox.close(true) } }
     }
 
-    override suspend fun send(to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?) =
-        withContext(Dispatchers.IO) {
-            val message = buildMessage(session, account, to, subject, body, inReplyTo, references)
+    override suspend fun send(
+        to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?,
+        attachments: List<OutgoingFile>,
+    ) = withContext(Dispatchers.IO) {
+            val message = buildMessage(session, account, to, subject, body, inReplyTo, references, attachments)
             val transport = session.getTransport(smtpProtocol)
             try {
                 transport.connect(account.smtpHost, account.smtpPort, account.username, password())
@@ -173,29 +183,85 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
             Unit
         }
 
+    override suspend fun downloadAttachment(ref: String, index: Int, dest: java.io.File): String = withContext(Dispatchers.IO) {
+        withInbox(Folder.READ_ONLY) { inbox ->
+            val m = inbox.getMessageByUID(ref.toLong()) as? IMAPMessage ?: throw MailException("This mail is no longer in the inbox.")
+            m.peek = true
+            val part = attachmentParts(m).getOrNull(index) ?: throw MailException("Attachment not found.")
+            dest.parentFile?.mkdirs()
+            part.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
+            part.contentType.substringBefore(';').trim().lowercase()
+        }
+    }
+
+    override suspend fun watch(onChange: () -> Unit): Boolean = coroutineScope {
+        val store = session.getStore(imapProtocol)
+        // idle() blocks in socket I/O and ignores interrupts; closing the store from here is what ends it.
+        val closeOnCancel = coroutineContext[Job]!!.invokeOnCompletion { runCatching { store.close() } }
+        try {
+            withContext(Dispatchers.IO) {
+                try {
+                    store.connect(account.imapHost, account.imapPort, account.username, password())
+                } catch (e: MessagingException) {
+                    throw MailException("Push: can't connect (${e.message?.take(80)})", e)
+                }
+                if (!(store as org.eclipse.angus.mail.imap.IMAPStore).hasCapability("IDLE")) return@withContext false
+                val inbox = store.getFolder("INBOX") as IMAPFolder
+                inbox.open(Folder.READ_ONLY)
+                inbox.addMessageCountListener(object : jakarta.mail.event.MessageCountAdapter() {
+                    override fun messagesAdded(e: jakarta.mail.event.MessageCountEvent) = onChange()
+                    override fun messagesRemoved(e: jakarta.mail.event.MessageCountEvent) = onChange()
+                })
+                inbox.addMessageChangedListener { onChange() }
+                // Servers drop IDLE after ~30 min and NAT boxes sooner; any other command on the folder ends the current
+                // IDLE (Angus sends DONE), so a NOOP every 9 minutes keeps the connection fresh.
+                val keepAlive = launch {
+                    while (isActive) { delay(9 * 60_000L); runCatching { inbox.doCommand { it.simpleCommand("NOOP", null); null } } }
+                }
+                try {
+                    while (isActive && inbox.isOpen) inbox.idle()
+                } catch (e: MessagingException) {
+                    if (isActive) throw MailException("Push connection dropped (${e.message?.take(80)})", e)
+                } finally { keepAlive.cancel() }
+                true
+            }
+        } finally {
+            closeOnCancel.dispose()
+            runCatching { store.close() }
+        }
+    }
+
     /** Best plain-text body and attachment names. */
     private fun extract(part: Part): Pair<String, List<String>> {
-        val files = mutableListOf<String>()
         var plain: String? = null
         var html: String? = null
+        val files = runCatching { attachmentParts(part) { p ->
+            if (p.isMimeType("text/plain") && plain == null) plain = p.content as? String
+            else if (p.isMimeType("text/html") && html == null) html = p.content as? String
+        } }.getOrDefault(emptyList()).map { it.fileName }
+        return (plain?.trim() ?: html?.let(::htmlToText) ?: "") to files
+    }
+
+    /** Attachments in document order (the order the Hub numbers them); [onText] sees every other leaf part. */
+    private fun attachmentParts(root: Part, onText: (Part) -> Unit = {}): List<Part> {
+        val out = mutableListOf<Part>()
         fun walk(p: Part) {
             val disposition = p.disposition
             when {
-                p.fileName != null && (disposition == null || disposition.equals(Part.ATTACHMENT, true) || !p.isMimeType("text/*")) ->
-                    files += p.fileName
-                p.isMimeType("text/plain") && plain == null -> plain = p.content as? String
-                p.isMimeType("text/html") && html == null -> html = p.content as? String
+                p.fileName != null && (disposition == null || disposition.equals(Part.ATTACHMENT, true) || !p.isMimeType("text/*")) -> out += p
                 p.isMimeType("multipart/*") -> (p.content as? Multipart)?.let { mp -> for (i in 0 until mp.count) walk(mp.getBodyPart(i)) }
                 p.isMimeType("message/rfc822") -> (p.content as? Part)?.let(::walk)
+                else -> onText(p)
             }
         }
-        runCatching { walk(part) }
-        return (plain?.trim() ?: html?.let(::htmlToText) ?: "") to files
+        walk(root)
+        return out
     }
 }
 
 internal fun buildMessage(
     session: Session, account: MailAccount, to: String, subject: String, body: String, inReplyTo: String?, references: String?,
+    attachments: List<OutgoingFile> = emptyList(),
 ): MimeMessage = object : MimeMessage(session) {
     // Default ids end in "@localhost" on Android, which spam filters dislike; use the sender's domain.
     override fun updateMessageID() {
@@ -206,7 +272,16 @@ internal fun buildMessage(
     setFrom(InternetAddress(account.email, account.name.ifBlank { null }))
     setRecipients(Message.RecipientType.TO, InternetAddress.parse(to))
     setSubject(subject, "UTF-8")
-    setText(body, "UTF-8")
+    if (attachments.isEmpty()) setText(body, "UTF-8")
+    else setContent(jakarta.mail.internet.MimeMultipart().apply {
+        addBodyPart(jakarta.mail.internet.MimeBodyPart().apply { setText(body, "UTF-8") })
+        attachments.forEach { f ->
+            addBodyPart(jakarta.mail.internet.MimeBodyPart().apply {
+                attachFile(f.file, f.mimeType, null)
+                fileName = jakarta.mail.internet.MimeUtility.encodeText(f.name, "UTF-8", null)
+            })
+        }
+    })
     if (inReplyTo != null) {
         setHeader("In-Reply-To", inReplyTo)
         setHeader("References", listOfNotNull(references, inReplyTo).joinToString(" "))

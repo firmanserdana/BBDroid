@@ -25,5 +25,6 @@ interface HubDao {
     @Query("DELETE FROM hub_items WHERE packageName = :pkg") suspend fun deleteByPackage(pkg: String)
     @Query("DELETE FROM hub_items WHERE `key` IN (:keys)") suspend fun deleteKeys(keys: List<String>)
     /** Keep the table bounded. */
-    @Query("DELETE FROM hub_items WHERE postedAt < :before") suspend fun deleteOlderThan(before: Long)
+    // Mailbox items follow their account's window, not the Hub's age limit.
+    @Query("DELETE FROM hub_items WHERE postedAt < :before AND packageName NOT LIKE 'mail:%'") suspend fun deleteOlderThan(before: Long)
 }

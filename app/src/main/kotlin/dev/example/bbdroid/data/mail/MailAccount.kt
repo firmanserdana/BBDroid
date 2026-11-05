@@ -28,6 +28,10 @@ data class MailAccount(
     val hidePackage: String? = null,
     val lastSync: Long = 0,
     val error: String? = null,
+    /** How many of the newest inbox mails the Hub keeps; "Load older mail" raises it. */
+    val window: Int = DEFAULT_WINDOW,
+    /** The inbox holds more mail than [window] (set by each sync); "Load older mail" is offered only then. */
+    val hasOlder: Boolean = true,
 ) {
     /** Hub "package" for this account's items, so the account rail groups them like an app. */
     val hubPackage get() = PREFIX + id
@@ -38,9 +42,13 @@ data class MailAccount(
         .put("imapHost", imapHost).put("imapPort", imapPort).put("imapSecurity", imapSecurity.name)
         .put("smtpHost", smtpHost).put("smtpPort", smtpPort).put("smtpSecurity", smtpSecurity.name)
         .put("username", username).put("hidePackage", hidePackage ?: "").put("lastSync", lastSync).put("error", error ?: "")
+        .put("window", window).put("hasOlder", hasOlder)
 
     companion object {
         const val PREFIX = "mail:"
+        const val DEFAULT_WINDOW = 40
+        const val WINDOW_STEP = 40
+        const val MAX_WINDOW = 400
         fun isMailPackage(pkg: String) = pkg.startsWith(PREFIX)
 
         fun fromJson(o: JSONObject) = MailAccount(
@@ -52,6 +60,7 @@ data class MailAccount(
             smtpSecurity = Security.valueOf(o.optString("smtpSecurity", "SSL")),
             username = o.optString("username"), hidePackage = o.optString("hidePackage").ifBlank { null },
             lastSync = o.optLong("lastSync"), error = o.optString("error").ifBlank { null },
+            window = o.optInt("window", DEFAULT_WINDOW), hasOlder = o.optBoolean("hasOlder", true),
         )
 
         /**

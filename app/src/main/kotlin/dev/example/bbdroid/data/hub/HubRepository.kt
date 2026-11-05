@@ -18,6 +18,7 @@ import dev.example.bbdroid.data.mail.MailMeta
 import dev.example.bbdroid.data.mail.MailProvider
 
 private const val TAG = "BBDroid"
+private const val ATTACHMENTS = "attachments"
 private val REMOVING_WORDS = listOf("archive", "delete", "trash", "dismiss")
 
 /** One of the source app's notification buttons, as the Hub reader shows it. */
@@ -128,6 +129,51 @@ class HubRepository(context: Context) {
                 }
                 dao.upsert(current.copy(unread = false, thread = HubThread.encode(HubThread.merge(history, listOf(own)))))
             }
+    }
+
+    /**
+     * Downloads attachment [index] of a mailbox item into the app cache (once; reused for a day) and returns a content
+     * Uri other apps can open, with its MIME type.
+     */
+    suspend fun attachment(item: HubItem, index: Int): Pair<android.net.Uri, String> {
+        val f = attachmentFile(item, index)
+        return androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f.file) to f.mimeType
+    }
+
+    private suspend fun attachmentFile(item: HubItem, index: Int): dev.example.bbdroid.data.mail.OutgoingFile {
+        val m = mail(item) ?: throw MailException("This mail is no longer linked to an account.")
+        val name = m.meta.attachments.getOrNull(index) ?: throw MailException("Attachment not found.")
+        val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(80).ifBlank { "attachment" }
+        val root = java.io.File(ctx.cacheDir, ATTACHMENTS)
+        val file = java.io.File(root, "${m.account.id}/${m.meta.ref.replace(Regex("[^A-Za-z0-9]"), "_")}/$index-$safe")
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { pruneCache(root) }
+        val mime = if (file.length() > 0) mimeOf(name) else try {
+            m.provider.downloadAttachment(m.meta.ref, index, file).takeUnless { it.isBlank() || it == "application/octet-stream" } ?: mimeOf(name)
+        } catch (e: Exception) { file.delete(); throw e }
+        return dev.example.bbdroid.data.mail.OutgoingFile(file, name, mime)
+    }
+
+    private fun mimeOf(name: String) = android.webkit.MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+
+    /** Attachments are temporary: anything older than a day is removed. */
+    private fun pruneCache(root: java.io.File) {
+        val cutoff = System.currentTimeMillis() - 24 * 3600_000L
+        root.walkBottomUp().forEach { f -> if (f != root && (f.isFile && f.lastModified() < cutoff || f.isDirectory && f.list()?.isEmpty() == true)) f.delete() }
+    }
+
+    /**
+     * Sends a new mail from a connected account. [to] may hold several addresses, comma-separated.
+     * [forwardOf] is the mail being forwarded: its attachments are downloaded and attached.
+     */
+    suspend fun compose(account: MailAccount, to: String, subject: String, body: String, forwardOf: HubItem? = null) {
+        val addresses = runCatching { jakarta.mail.internet.InternetAddress.parse(to, true) }.getOrNull()
+        if (addresses.isNullOrEmpty()) throw MailException("Check the address in To.")
+        val files = forwardOf?.let { item ->
+            val count = MailMeta.decode(item.meta)?.attachments?.size ?: 0
+            (0 until count).map { attachmentFile(item, it) }
+        }.orEmpty()
+        MailProvider.of(ctx, account).send(addresses.joinToString(", ") { it.toString() }, subject, body, null, null, null, files)
     }
 
     /** Marks read in the Hub, and in the source app when it offers a mark-as-read action. */

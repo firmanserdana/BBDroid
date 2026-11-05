@@ -104,6 +104,14 @@ fun HomeScreen(
     val hubKind by viewModel.hubKind.collectAsStateWithLifecycle()
     val hubReading by viewModel.hubReading.collectAsStateWithLifecycle()
     val hubMessage by viewModel.hubMessage.collectAsStateWithLifecycle()
+    val composeDraft by viewModel.composeDraft.collectAsStateWithLifecycle()
+    val mailAccountList by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
+    val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
+    // Live mail (IMAP IDLE) only while the launcher is on screen; the 15-minute worker covers the rest.
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+        viewModel.startMailWatch()
+        onStopOrDispose { viewModel.stopMailWatch() }
+    }
     LaunchedEffect(hubMessage) { if (hubMessage != null) { kotlinx.coroutines.delay(6000); viewModel.hubMessage.value = null } }
     val contactResults by viewModel.contactResults.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
@@ -147,6 +155,16 @@ fun HomeScreen(
         onMarkAllRead = { viewModel.markAllHubRead() },
         onReply = viewModel::replyHub,
         onGrantAccess = { context.startSafely(viewModel.hub.accessSettingsIntent()) },
+        mailAccounts = mailAccountList,
+        onOpenAttachment = viewModel::openAttachment,
+        compose = composeDraft,
+        onCompose = viewModel::startCompose,
+        onForward = viewModel::forward,
+        onSendCompose = { d, done -> viewModel.sendCompose(d, done) },
+        onComposeInApp = viewModel::composeInApp,
+        onCloseCompose = viewModel::closeCompose,
+        onLoadOlder = { viewModel.loadOlderMail() },
+        loadingOlder = loadingOlder,
     )
     // Newest Hub item and unread count per app, shown on that app's Active Frame.
     val frameHub = remember(hubItems) {
@@ -179,6 +197,7 @@ fun HomeScreen(
         viewModel.setEditMode(false) // also closes the widget picker
         viewModel.setSettingsOpen(false)
         viewModel.closeHubReader()
+        viewModel.closeCompose()
         scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
     }
     fun launch(app: AppEntry) {
@@ -198,6 +217,7 @@ fun HomeScreen(
             qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
             editMode -> viewModel.setEditMode(false)
+            composeDraft != null && pager.currentPage == HomePages.HUB -> viewModel.closeCompose()
             hubReading != null && pager.currentPage == HomePages.HUB -> viewModel.closeHubReader()
             else -> goHome()
         }

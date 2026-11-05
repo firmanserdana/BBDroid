@@ -2,6 +2,7 @@ package dev.example.bbdroid.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,7 +89,7 @@ fun HubReader(item: HubItem, ui: HubUi) {
         HubMessage(ui)
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (messages.isNotEmpty() && !mail) Conversation(messages) else Body(item, mail)
+            if (messages.isNotEmpty() && !mail) Conversation(messages) else Body(item, mail) { ui.onOpenAttachment(item, it) }
         }
 
         if (!item.active && !mail) {
@@ -111,6 +112,7 @@ fun HubReader(item: HubItem, ui: HubUi) {
             val mod = Modifier.weight(1f)
             if (canReply && !composing) ActionItem(BBIcons.reply, "Reply", mod, tint = BB.Accent) { composing = true }
             actions.take(2).forEach { a -> ActionItem(actionIcon(a), a.label, mod) { ui.onRunAction(item, a) } }
+            if (mail) ActionItem(BBIcons.right, "Forward", mod) { ui.onForward(item) }
             ActionItem(BBIcons.mail, "Unread", mod) { ui.onSetRead(item, false); ui.onCloseReader() }
             ActionItem(BBIcons.delete, "Delete", mod) { ui.onCloseReader(); ui.onDelete(item) }
             if (ui.canOpenApp(item)) ActionItem(BBIcons.right, "Open app", mod) { ui.onOpenInApp(item) }
@@ -119,7 +121,7 @@ fun HubReader(item: HubItem, ui: HubUi) {
 }
 
 @Composable
-private fun Body(item: HubItem, mail: Boolean) {
+private fun Body(item: HubItem, mail: Boolean, onAttachment: (Int) -> Unit) {
     val meta = remember(item.meta) { dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (meta != null) {
@@ -132,7 +134,23 @@ private fun Body(item: HubItem, mail: Boolean) {
         if (!meta?.attachments.isNullOrEmpty()) {
             Spacer(Modifier.padding(top = 14.dp))
             Text("ATTACHMENTS", color = BB.Accent, fontSize = 11.sp, letterSpacing = 1.sp)
-            meta!!.attachments.forEach { Text("• $it", color = BB.TextIcon, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
+            meta!!.attachments.forEachIndexed { i, name ->
+                if (mail) {
+                    // Tap downloads it and opens it with an app that handles the type.
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp)
+                            .background(BB.Header, LocalBBShapes.current.control)
+                            .clickable { onAttachment(i) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dev.example.bbdroid.ui.components.BBIcon(BBIcons.mail, null, tint = BB.Accent, size = 16.dp)
+                        Text(name, color = BB.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 10.dp))
+                        Text("Open", color = BB.Accent, fontSize = 13.sp)
+                    }
+                } else Text("• $name", color = BB.TextIcon, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
         if (item.kind == HubKind.MAIL.name && !mail) {
             Spacer(Modifier.padding(top = 18.dp))
