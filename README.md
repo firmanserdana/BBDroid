@@ -11,9 +11,9 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|
 | ![Active Frames](docs/screenshots/frames.png) | ![Edit mode](docs/screenshots/edit-mode.png) | ![App grid](docs/screenshots/app-grid.png) | ![Search](docs/screenshots/search.png) |
 
-| Hub | Peek (swipe up, then right) | Inline reply | Access prompt | Widget picker |
+| Hub | Peek (swipe up, then right) | Read in Hub | Access prompt | Widget picker |
 |---|---|---|---|---|
-| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Reply](docs/screenshots/hub-reply.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
+| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Read in Hub](docs/screenshots/hub-reader.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
 | Quick settings (pull down) | Search with contacts | Settings | Monochrome icons |
 |---|---|---|---|
@@ -37,8 +37,10 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 - **Quick settings:** pull down from just below the status bar. Flashlight, Do not disturb, auto-rotate and brightness switch directly;
   Wi-Fi, Bluetooth and airplane mode open the system panel (Android doesn't let normal apps toggle them).
 - **Hub:** one list of your notifications, newest first, grouped by day. Account rail on the left (per app, unread counts),
-  filters (All / Messages / Mail / Other). Tap opens the source; inline **Reply** where the app supports it;
-  long-press for Mark read/unread and Delete. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
+  filters (All / Messages / Mail / Other). Inline **Reply** where the app supports it;
+  long-press for Mark read/unread and Delete. **Tap an item to read it inside the Hub** (BB10-style): the full text, or the
+  conversation as chat bubbles (history builds up as messages arrive), a reply box, the app's own buttons (Archive, Delete...),
+  Unread, Delete and Open app. Settings can switch tapping back to opening the app. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
 - **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days) and Clear Hub;

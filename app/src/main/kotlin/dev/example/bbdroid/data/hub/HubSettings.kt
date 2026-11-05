@@ -15,5 +15,12 @@ object HubSettings {
     fun setRetentionDays(context: Context, days: Int) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_RETENTION_DAYS, days).apply()
 
+    private const val KEY_READ_IN_HUB = "read_in_hub"
+    /** Tapping a Hub item opens it inside the Hub (BB10-style) instead of in its app. */
+    fun readInHub(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_READ_IN_HUB, true)
+    fun setReadInHub(context: Context, value: Boolean) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_READ_IN_HUB, value).apply()
+
     fun retentionMs(context: Context): Long = retentionDays(context) * 24L * 60 * 60 * 1000
 }

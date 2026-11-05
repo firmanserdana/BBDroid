@@ -87,3 +87,19 @@
 - Settings > Look > Corners: presets (Square/Soft/Round), slider 2-32 dp with live preview, soft shadows on/off. One radius drives frames,
   icon tiles, QS tiles/sheet, controls and fields (`BBShapes` via `LocalBBShapes`). Saved in prefs and in layout backups.
 - Verified on emulator: Square, Round and a slider value (14 dp) apply immediately across Home and Settings; shadows off removes depth.
+
+## 2026-11-05: Read and reply inside the Hub (emulator)
+- User asked for BB10-style opening of messages/mail without leaving the Hub. Tapping a Hub item now opens an in-Hub reader:
+  header (sender, app, account, time), full body (big text / inbox lines), or a chat thread for messaging apps, a reply box
+  (RemoteInput), up to two of the app's own notification actions (Archive, Delete, ...), Unread, Delete, Open app.
+  Settings > Hub > "Tapping a Hub item": Read in Hub (default) / Open the app.
+- The Hub keeps conversation history: each MessagingStyle update (incl. historic messages) is merged into a stored thread (max 100,
+  dedupes the app's copy of our own reply). Room v2 with a real migration (existing items kept).
+- Limits (Android): content is what the app puts in its notification. Long mails, images and attachments need Open app; reply and app
+  actions only work while the notification is still in the shade. Opening in the Hub marks read in the Hub only (the app's own
+  mark-read often dismisses the notification and would take the reply action with it).
+- Fixed: Bundle.getParcelable(key, Class) needs API 33 (minSdk 31) -> BundleCompat; keyboard covered reply fields (edge-to-edge) -> pad by
+  the keyboard overlap.
+- Verified on emulator with Google Messages (emulated SMS): thread shown, reply sent (in SMS sent box), shown once as own bubble,
+  a new SMS arriving while reading joins the thread and is not counted unread, Back returns to the list, migration kept old items.
+  Not verified: mail apps with Archive/Delete actions (no signed-in mail app on the emulator; shell can't post test notifications on Android 16).

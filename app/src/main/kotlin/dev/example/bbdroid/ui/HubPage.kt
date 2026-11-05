@@ -81,6 +81,13 @@ class HubUi(
     val onMarkAllRead: () -> Unit,
     val onReply: (HubItem, String, (Boolean) -> Unit) -> Unit,
     val onGrantAccess: () -> Unit,
+    // In-Hub reader (BB10: open a message without leaving the Hub)
+    val reading: HubItem? = null,
+    val appActions: (HubItem) -> List<dev.example.bbdroid.data.hub.HubAction> = { emptyList() },
+    val onRunAction: (HubItem, dev.example.bbdroid.data.hub.HubAction) -> Unit = { _, _ -> },
+    val onOpenInApp: (HubItem) -> Unit = {},
+    val onCloseReader: () -> Unit = {},
+    val onSeen: (HubItem) -> Unit = {},
 )
 
 /**
@@ -90,7 +97,8 @@ class HubUi(
  */
 @Composable
 fun HubPage(ui: HubUi) {
-    Row(Modifier.fillMaxSize().background(BB.AppBackground)) {
+    ui.reading?.let { HubReader(it, ui); return }
+    Row(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         AccountRail(ui)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().background(BB.Header).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,18 +279,19 @@ private fun RowAction(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ReplyField(onSend: (String) -> Unit, onCancel: () -> Unit) {
+internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, startPadding: androidx.compose.ui.unit.Dp = 56.dp) {
     var text by rememberSaveable { mutableStateOf("") }
-    Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val send = { if (text.isNotBlank()) { onSend(text.trim()); text = "" } }
+    Row(Modifier.fillMaxWidth().padding(start = startPadding, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BBTextField(
             value = text, onValueChange = { text = it },
             placeholder = "Reply",
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend(text) }),
+            keyboardActions = KeyboardActions(onSend = { send() }),
             modifier = Modifier.weight(1f),
         )
-        IconAction(BBIcons.send, "Send", tint = BB.Accent) { if (text.isNotBlank()) onSend(text) }
-        IconAction(BBIcons.close, "Cancel reply", tint = BB.Muted, size = 14.dp, onClick = onCancel)
+        IconAction(BBIcons.send, "Send", tint = BB.Accent) { send() }
+        if (onCancel != null) IconAction(BBIcons.close, "Cancel reply", tint = BB.Muted, size = 14.dp, onClick = onCancel)
     }
 }
 
@@ -300,7 +309,7 @@ fun PackageIcon(pkg: String, sizeDp: Int) {
 
 private fun Drawable.toBitmapSafe(px: Int): ImageBitmap = toBitmap(px, px).asImageBitmap()
 
-private fun appLabel(context: Context, pkg: String): String = runCatching {
+internal fun appLabel(context: Context, pkg: String): String = runCatching {
     context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
 

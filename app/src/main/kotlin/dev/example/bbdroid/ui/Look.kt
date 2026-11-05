@@ -20,6 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.composed
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,4 +87,18 @@ internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
             .semantics { role = Role.RadioButton; this.selected = selected }
             .padding(horizontal = 16.dp, vertical = 10.dp),
     )
+}
+
+/**
+ * Bottom padding equal to how much the on-screen keyboard overlaps this element (edge-to-edge window).
+ * Unlike imePadding, it accounts for whatever sits below the element (bottom bar, nav bar), so no gap opens up.
+ */
+fun Modifier.keyboardOverlapPadding(): Modifier = composed {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+    var belowPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    this
+        .onGloballyPositioned { belowPx = (view.rootView.height - it.boundsInWindow().bottom).toInt().coerceAtLeast(0) }
+        .padding(bottom = with(density) { (ime - belowPx).coerceAtLeast(0).toDp() })
 }

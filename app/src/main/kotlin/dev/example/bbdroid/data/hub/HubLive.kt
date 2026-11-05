@@ -16,6 +16,7 @@ object HubLive {
         val contentIntent: PendingIntent?,
         val reply: Notification.Action?,
         val markRead: Notification.Action?,
+        val others: List<Notification.Action> = emptyList(),
     )
 
     val handles = ConcurrentHashMap<String, Handles>()

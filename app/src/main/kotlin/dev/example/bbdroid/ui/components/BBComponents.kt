@@ -110,7 +110,10 @@ fun ActionItem(
         verticalArrangement = Arrangement.Center,
     ) {
         BBIcon(id, null, tint = tint, size = 20.dp)
-        Text(label, color = tint, fontSize = 10.sp, letterSpacing = 0.5.sp, modifier = Modifier.padding(top = 3.dp))
+        Text(
+            label, color = tint, fontSize = 10.sp, letterSpacing = 0.5.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
+        )
     }
 }
 

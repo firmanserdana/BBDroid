@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.core.os.BundleCompat
 import dev.example.bbdroid.domain.HubKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,27 +66,47 @@ class HubListenerService : NotificationListenerService() {
         val n = sbn.notification
         if (!isHubWorthy(sbn)) return
         val extras = n.extras
-        val isMessaging = n.extras.getString(Notification.EXTRA_TEMPLATE) == Notification.MessagingStyle::class.java.name
-        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Parcelable::class.java)
-        val lastMessage = messages?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it).lastOrNull() }
+        val isMessaging = extras.getString(Notification.EXTRA_TEMPLATE) == Notification.MessagingStyle::class.java.name
+        val selfName = BundleCompat.getParcelable(extras, Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)?.name?.toString()
+        val messages = (messagesOf(extras, Notification.EXTRA_HISTORIC_MESSAGES) + messagesOf(extras, Notification.EXTRA_MESSAGES))
+            .mapNotNull { m ->
+                val body = m.text?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                // A message without a sender is from the phone's owner (MessagingStyle convention).
+                val self = m.senderPerson == null
+                HubMessage(sender = if (self) selfName ?: "Me" else m.senderPerson?.name?.toString().orEmpty(), text = body, time = m.timestamp, self = self)
+            }
+        val lastMessage = messages.lastOrNull()
 
         val title = (extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)
-            ?: lastMessage?.senderPerson?.name)?.toString().orEmpty()
+            ?: lastMessage?.sender)?.toString().orEmpty()
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n")
         val text = (lastMessage?.text
-            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT))?.toString().orEmpty()
+        // Full text for the reader: big text (mail apps put the message start here), else inbox lines.
+        val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: lines ?: text)
+        val account = (extras.getCharSequence(Notification.EXTRA_SUB_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
 
         val actions = n.actions.orEmpty()
+        val reply = actions.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        val markRead = actions.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ }
         HubLive.handles[sbn.key] = HubLive.Handles(
             contentIntent = n.contentIntent,
-            reply = actions.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true },
-            markRead = actions.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ },
+            reply = reply,
+            markRead = markRead,
+            // The app's own buttons (Archive, Delete, Like, Call back...) to show in the Hub reader.
+            others = actions.filter { it !== reply && it !== markRead && it.remoteInputs.isNullOrEmpty() && !it.title.isNullOrBlank() },
         )
 
         val previous = dao.get(sbn.key)
+        val thread = if (messages.isEmpty()) previous?.thread.orEmpty()
+            else HubThread.encode(HubThread.merge(HubThread.decode(previous?.thread.orEmpty()), messages))
         val changed = previous == null || previous.text != text || previous.title != title
+        // The app re-posting our own reply is not something new to read.
+        val newForUser = changed && lastMessage?.self != true
         dao.upsert(
             HubItem(
                 key = sbn.key,
@@ -94,12 +115,19 @@ class HubListenerService : NotificationListenerService() {
                 text = text,
                 postedAt = sbn.postTime,
                 kind = HubKind.classify(n.category, isMessaging).name,
-                unread = if (changed) true else previous!!.unread,
+                unread = if (newForUser) true else previous?.unread ?: false,
                 active = true,
+                body = body,
+                account = account,
+                thread = thread,
             ),
         )
         Log.d(TAG, "Hub ingest ${sbn.packageName} latency=${System.currentTimeMillis() - sbn.postTime}ms")
     }
+
+    private fun messagesOf(extras: android.os.Bundle, key: String): List<Notification.MessagingStyle.Message> =
+        BundleCompat.getParcelableArray(extras, key, android.os.Parcelable::class.java)
+            ?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }.orEmpty()
 
     /** Skip ongoing/system noise: our own, ongoing, foreground-service, group summaries, media. */
     private fun isHubWorthy(sbn: StatusBarNotification): Boolean {

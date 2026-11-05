@@ -102,6 +102,7 @@ fun HomeScreen(
     val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
     val hubPackage by viewModel.hubPackage.collectAsStateWithLifecycle()
     val hubKind by viewModel.hubKind.collectAsStateWithLifecycle()
+    val hubReading by viewModel.hubReading.collectAsStateWithLifecycle()
     val contactResults by viewModel.contactResults.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
     val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
@@ -128,7 +129,13 @@ fun HomeScreen(
         canReply = viewModel.hub::canReply,
         onSelectPackage = { viewModel.hubPackage.value = it },
         onSelectKind = { viewModel.hubKind.value = it },
-        onOpen = { viewModel.openHubItem(it, context) },
+        onOpen = { viewModel.tapHubItem(it, context) },
+        reading = hubReading,
+        appActions = viewModel.hub::appActions,
+        onRunAction = viewModel::runHubAction,
+        onOpenInApp = { viewModel.openHubItem(it, context) },
+        onCloseReader = viewModel::closeHubReader,
+        onSeen = viewModel::markHubSeen,
         onSetRead = viewModel::setHubRead,
         onDelete = viewModel::deleteHubItem,
         onMarkAllRead = { viewModel.markAllHubRead() },
@@ -165,6 +172,7 @@ fun HomeScreen(
         viewModel.setQuery("")
         viewModel.setEditMode(false) // also closes the widget picker
         viewModel.setSettingsOpen(false)
+        viewModel.closeHubReader()
         scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
     }
     fun launch(app: AppEntry) {
@@ -184,6 +192,7 @@ fun HomeScreen(
             qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
             editMode -> viewModel.setEditMode(false)
+            hubReading != null && pager.currentPage == HomePages.HUB -> viewModel.closeHubReader()
             else -> goHome()
         }
     }

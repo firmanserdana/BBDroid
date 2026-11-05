@@ -70,6 +70,24 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openHubItem(item: HubItem, activityContext: android.content.Context) =
         viewModelScope.launch { hub.open(item, activityContext) }
+
+    /** Item open in the Hub reader (by key, so it follows updates and closes if the item goes away). */
+    val hubReadingKey = MutableStateFlow<String?>(null)
+    val hubReading: StateFlow<HubItem?> = combine(hubItems, hubReadingKey) { items, key -> key?.let { k -> items.firstOrNull { it.key == k } } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    fun readHubItem(item: HubItem) { hubReadingKey.value = item.key; viewModelScope.launch { hub.markSeen(item) } }
+    fun markHubSeen(item: HubItem) = viewModelScope.launch { hub.markSeen(item) }
+    fun closeHubReader() { hubReadingKey.value = null }
+    /** Row tap: read inside the Hub (default) or jump to the app, per Settings. */
+    fun tapHubItem(item: HubItem, activityContext: android.content.Context) {
+        if (readInHub.value) readHubItem(item) else openHubItem(item, activityContext)
+    }
+    fun runHubAction(item: HubItem, action: dev.example.bbdroid.data.hub.HubAction) = viewModelScope.launch {
+        if (hub.runAction(item, action) && action.removes) closeHubReader()
+    }
+    private val _readInHub = MutableStateFlow(HubSettings.readInHub(app))
+    val readInHub: StateFlow<Boolean> = _readInHub.asStateFlow()
+    fun setReadInHub(value: Boolean) { _readInHub.value = value; HubSettings.setReadInHub(getApplication(), value) }
     fun setHubRead(item: HubItem, read: Boolean) = viewModelScope.launch { hub.setRead(item, read) }
     fun deleteHubItem(item: HubItem) = viewModelScope.launch { hub.delete(item) }
     fun markAllHubRead() = viewModelScope.launch { hub.markAllRead() }

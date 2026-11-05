@@ -14,6 +14,10 @@ import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.Flow
 
 private const val TAG = "BBDroid"
+private val REMOVING_WORDS = listOf("archive", "delete", "trash", "dismiss")
+
+/** One of the source app's notification buttons, as the Hub reader shows it. */
+data class HubAction(val index: Int, val label: String, val removes: Boolean)
 
 /** Hub reads/writes plus the actions a Hub item allows. */
 class HubRepository(context: Context) {
@@ -34,6 +38,28 @@ class HubRepository(context: Context) {
 
     fun canReply(item: HubItem) = item.active && HubLive.handles[item.key]?.reply != null
 
+    /** The source app's own notification buttons (Archive, Delete, ...), while the notification is live. */
+    fun appActions(item: HubItem): List<HubAction> =
+        if (!item.active) emptyList()
+        else HubLive.handles[item.key]?.others.orEmpty().mapIndexed { i, a ->
+            HubAction(i, a.title.toString(), removes = a.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_DELETE ||
+                a.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_ARCHIVE ||
+                REMOVING_WORDS.any { a.title.toString().contains(it, ignoreCase = true) })
+        }
+
+    /** Runs an app action from the reader. Archive/Delete-type actions also take the item out of the Hub. */
+    suspend fun runAction(item: HubItem, action: HubAction): Boolean {
+        val native = HubLive.handles[item.key]?.others?.getOrNull(action.index) ?: return false
+        val ok = runCatching { native.actionIntent.send(); true }
+            .onFailure { Log.w(TAG, "Action ${action.label} failed for ${item.key}", it) }.getOrDefault(false)
+        if (ok) { if (action.removes) dao.delete(item.key) else dao.setUnread(item.key, false) }
+        return ok
+    }
+
+    /** Opened in the Hub reader: read in the Hub only. The source app's mark-read would often dismiss
+     *  the notification and take the reply action with it. */
+    suspend fun markSeen(item: HubItem) { if (item.unread) dao.setUnread(item.key, false) }
+
     /** Opens the source: the notification's own intent while it's live, else the app. */
     suspend fun open(item: HubItem, activityContext: Context): Boolean {
         val pi = HubLive.handles[item.key]?.contentIntent
@@ -50,7 +76,16 @@ class HubRepository(context: Context) {
         return runCatching { action.actionIntent.send(ctx, 0, fill); true }
             .onFailure { Log.w(TAG, "Reply failed for ${item.key}", it) }
             .getOrDefault(false)
-            .also { if (it) dao.setUnread(item.key, false) }
+            .also { sent ->
+                if (!sent) return@also
+                // Show the reply in the conversation right away; the app's own copy is merged later without duplicating.
+                val current = dao.get(item.key) ?: return@also
+                val own = HubMessage("Me", text, System.currentTimeMillis(), self = true)
+                val history = HubThread.decode(current.thread).ifEmpty {
+                    listOf(HubMessage(current.title, current.text, current.postedAt, self = false))
+                }
+                dao.upsert(current.copy(unread = false, thread = HubThread.encode(HubThread.merge(history, listOf(own)))))
+            }
     }
 
     /** Marks read in the Hub, and in the source app when it offers a mark-as-read action. */

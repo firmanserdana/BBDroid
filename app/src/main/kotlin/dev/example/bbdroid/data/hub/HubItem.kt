@@ -18,4 +18,7 @@ data class HubItem(
     val kind: String,          // HubKind name
     val unread: Boolean = true,
     val active: Boolean = true, // still shown in the system shade (live actions available)
+    val body: String = "",      // full text (big text / inbox lines) for reading in the Hub
+    val account: String = "",   // sub-text, e.g. the mail account
+    val thread: String = "",    // conversation history, JSON (see HubThread)
 )

@@ -59,6 +59,7 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
+    val readInHub by viewModel.readInHub.collectAsStateWithLifecycle()
     val retention by viewModel.retentionDays.collectAsStateWithLifecycle()
     val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
@@ -142,6 +143,10 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
 
             Section("Hub")
             if (hubAccess) Status("Notification Access is on") else Link("Turn on Notification Access") { context.startSafely(viewModel.hub.accessSettingsIntent()) }
+            Option("Tapping a Hub item", "Read in the Hub keeps you in the Hub, like BB10: full text, conversation, reply and the app's own actions.") {
+                Choice("Read in Hub", readInHub) { viewModel.setReadInHub(true) }
+                Choice("Open the app", !readInHub) { viewModel.setReadInHub(false) }
+            }
             Option("Keep history for", "Older Hub items are removed. Everything stays on this phone.") {
                 HubSettings.RETENTION_CHOICES.forEach { days -> Choice("$days days", retention == days) { viewModel.setRetentionDays(days) } }
             }
