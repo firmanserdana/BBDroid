@@ -11,9 +11,9 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|
 | ![Active Frames](docs/screenshots/frames.png) | ![Edit mode](docs/screenshots/edit-mode.png) | ![App grid](docs/screenshots/app-grid.png) | ![Search](docs/screenshots/search.png) |
 
-| Hub | Peek (swipe up, then right) | Read in Hub | Access prompt | Widget picker |
-|---|---|---|---|---|
-| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Read in Hub](docs/screenshots/hub-reader.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
+| Hub | Peek (swipe up, then right) | Read in Hub | Mail in Hub | Access prompt | Widget picker |
+|---|---|---|---|---|---|
+| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Read in Hub](docs/screenshots/hub-reader.png) | ![Mail in Hub](docs/screenshots/hub-mail.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
 | Quick settings (pull down) | Search with contacts | Settings | Monochrome icons |
 |---|---|---|---|

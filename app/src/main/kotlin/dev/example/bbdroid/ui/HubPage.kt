@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -298,6 +299,9 @@ private fun RowAction(icon: Int, label: String, onClick: () -> Unit) {
 internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, startPadding: androidx.compose.ui.unit.Dp = 56.dp, multiline: Boolean = false) {
     var text by rememberSaveable { mutableStateOf("") }
     val send = { if (text.isNotBlank()) { onSend(text.trim()); text = "" } }
+    // Opened by an explicit Reply tap (cancellable): focus it so the keyboard comes up straight away.
+    val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    if (onCancel != null) androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(Modifier.fillMaxWidth().padding(start = startPadding, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BBTextField(
             value = text, onValueChange = { text = it },
@@ -307,7 +311,7 @@ internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, start
             singleLine = !multiline,
             minLines = if (multiline) 4 else 1,
             keyboardActions = KeyboardActions(onSend = { send() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focus),
         )
         IconAction(BBIcons.send, "Send", tint = BB.Accent) { send() }
         if (onCancel != null) IconAction(BBIcons.close, "Cancel reply", tint = BB.Muted, size = 14.dp, onClick = onCancel)

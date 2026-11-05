@@ -112,12 +112,12 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
     }
 
     override suspend fun archive(ref: String): Boolean = withContext(Dispatchers.IO) {
-        moveTo(ref, listOf("\\Archive", "\\All"), fallbackNames = listOf("Archive", "Archives"))
+        moveTo(ref, listOf("\\Archive", "\\All"), fallbackNames = listOf("Archive", "Archives"), create = "Archive")
     }
 
     override suspend fun delete(ref: String) = withContext(Dispatchers.IO) {
-        if (!moveTo(ref, listOf("\\Trash"), fallbackNames = listOf("Trash", "Deleted Items", "Deleted Messages"))) {
-            // No trash folder: delete for good.
+        if (!moveTo(ref, listOf("\\Trash"), fallbackNames = listOf("Trash", "Deleted Items", "Deleted Messages"), create = "Trash")) {
+            // No trash folder and the server refused to create one: delete for good.
             withInbox(Folder.READ_WRITE) { inbox ->
                 inbox.getMessageByUID(ref.toLong())?.setFlag(Flags.Flag.DELETED, true)
                 inbox.expunge()
@@ -125,11 +125,17 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
         }
     }
 
-    /** Moves an inbox message to the first folder with one of the special-use flags (RFC 6154), or a well-known name. */
-    private fun moveTo(ref: String, specialUse: List<String>, fallbackNames: List<String>): Boolean = withStore { store ->
+    /**
+     * Moves an inbox message to the first folder with one of the special-use flags (RFC 6154), or a well-known name.
+     * If there is none, creates [create] at the top level (as desktop clients do); false if that fails too.
+     */
+    private fun moveTo(ref: String, specialUse: List<String>, fallbackNames: List<String>, create: String): Boolean = withStore { store ->
         val folders = store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
         val target = folders.firstOrNull { f -> f.attributes.any { it in specialUse } }
             ?: folders.firstOrNull { f -> fallbackNames.any { it.equals(f.fullName, ignoreCase = true) } }
+            ?: (store.defaultFolder.getFolder(create) as IMAPFolder).takeIf { f ->
+                runCatching { f.exists() || f.create(Folder.HOLDS_MESSAGES) }.getOrDefault(false)
+            }
             ?: return@withStore false
         val inbox = store.getFolder("INBOX") as IMAPFolder
         inbox.open(Folder.READ_WRITE)
@@ -157,9 +163,11 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
             // Gmail files sent mail itself; other servers need a copy in Sent.
             if (!account.imapHost.endsWith("gmail.com")) runCatching {
                 withStore { store ->
-                    store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
-                        .firstOrNull { f -> "\\Sent" in f.attributes }
-                        ?.appendMessages(arrayOf(message.apply { setFlag(Flags.Flag.SEEN, true) }))
+                    val folders = store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
+                    val sent = folders.firstOrNull { f -> "\\Sent" in f.attributes }
+                        ?: folders.firstOrNull { f -> listOf("Sent", "Sent Items", "Sent Messages").any { it.equals(f.fullName, true) } }
+                        ?: (store.defaultFolder.getFolder("Sent") as IMAPFolder).takeIf { it.exists() || it.create(Folder.HOLDS_MESSAGES) }
+                    sent?.appendMessages(arrayOf(message.apply { setFlag(Flags.Flag.SEEN, true) }))
                 }
             }
             Unit
@@ -188,7 +196,13 @@ class ImapProvider(private val account: MailAccount, private val password: () ->
 
 internal fun buildMessage(
     session: Session, account: MailAccount, to: String, subject: String, body: String, inReplyTo: String?, references: String?,
-): MimeMessage = MimeMessage(session).apply {
+): MimeMessage = object : MimeMessage(session) {
+    // Default ids end in "@localhost" on Android, which spam filters dislike; use the sender's domain.
+    override fun updateMessageID() {
+        val domain = account.email.substringAfter('@', "localhost")
+        setHeader("Message-ID", "<${java.util.UUID.randomUUID()}@$domain>")
+    }
+}.apply {
     setFrom(InternetAddress(account.email, account.name.ifBlank { null }))
     setRecipients(Message.RecipientType.TO, InternetAddress.parse(to))
     setSubject(subject, "UTF-8")

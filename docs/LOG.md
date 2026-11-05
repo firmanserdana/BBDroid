@@ -118,3 +118,15 @@
   which also shows Angus Mail runs on Android); Google sign-in hands off to Google's UI (no Google account on the emulator, not completed).
 - NOT verified yet: a real IMAP session (sync/read/reply/archive/delete). Running a local test mail server (GreenMail) was blocked by the
   sandbox and needs the user's OK, or a real mailbox. Gmail API needs the OAuth client from docs/runbooks/gmail-api-setup.md.
+
+## 2026-11-06: IMAP verified end to end (emulator + local GreenMail test server)
+- With the user's OK, ran GreenMail 2.1.15 on 127.0.0.1 (emulator reaches it as 10.0.2.2; IMAP 3143 / SMTP 3025, no TLS, test user).
+- Verified on emulator, checked on the server with Python imaplib: account added through the setup form; 3 seeded mails synced into
+  the Hub (plain, attachment, HTML+plain); reader shows subject, sender address, body and attachment name; opening sets \Seen on
+  the server; Reply from the reader and quick Reply from the Hub list are delivered with "Re:" subject, quote, In-Reply-To/References,
+  and a copy in Sent; Archive moves to Archive; Delete moves to Trash; Unread clears \Seen; a mail marked unread on the server shows
+  unread in the Hub after the next sync.
+- Fixed while testing: the reply box didn't take focus, so the keyboard didn't open (typing went to the home screen); Archive/Trash/Sent
+  are now created when the server has none (as desktop clients do) instead of failing / deleting for good / skipping the Sent copy;
+  Message-IDs ended in "@localhost" (spam filters penalise that), now use the sender's domain.
+- Still not verified: TLS servers and real providers (Gmail/Yahoo app passwords), Gmail API (needs the OAuth client).
