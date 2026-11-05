@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mail passwords are encrypted with a Keystore key that never leaves the phone, so the ciphertext is useless elsewhere: don't back it up. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="mail_secrets.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="mail_secrets.xml" />
+    </device-transfer>
+</data-extraction-rules>

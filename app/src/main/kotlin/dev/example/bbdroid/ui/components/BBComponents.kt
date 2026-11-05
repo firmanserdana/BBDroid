@@ -164,12 +164,18 @@ fun BBTextField(
     @DrawableRes leadingIcon: Int? = null,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
 ) {
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.foundation.text.BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        singleLine = true,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = if (singleLine) 1 else 8,
+        visualTransformation = visualTransformation,
         textStyle = androidx.compose.ui.text.TextStyle(color = BB.Text, fontSize = 16.sp),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(BB.Accent),
         keyboardOptions = keyboardOptions,
@@ -181,7 +187,7 @@ fun BBTextField(
                     .background(BB.Background, LocalBBShapes.current.control)
                     .border(1.dp, if (focused) BB.Accent else BB.PanelBorder, LocalBBShapes.current.control)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
             ) {
                 if (leadingIcon != null) {
                     BBIcon(leadingIcon, null, tint = if (focused) BB.Accent else BB.Muted, size = 18.dp)

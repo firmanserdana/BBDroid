@@ -20,6 +20,10 @@ interface HubDao {
     @Query("UPDATE hub_items SET active = 0") suspend fun setAllInactive()
     @Query("DELETE FROM hub_items WHERE `key` = :key") suspend fun delete(key: String)
     @Query("DELETE FROM hub_items") suspend fun clear()
+    @Query("SELECT * FROM hub_items WHERE unread = 1 AND packageName LIKE 'mail:%'") suspend fun unreadMail(): List<HubItem>
+    @Query("SELECT * FROM hub_items WHERE packageName = :pkg") suspend fun byPackage(pkg: String): List<HubItem>
+    @Query("DELETE FROM hub_items WHERE packageName = :pkg") suspend fun deleteByPackage(pkg: String)
+    @Query("DELETE FROM hub_items WHERE `key` IN (:keys)") suspend fun deleteKeys(keys: List<String>)
     /** Keep the table bounded. */
     @Query("DELETE FROM hub_items WHERE postedAt < :before") suspend fun deleteOlderThan(before: Long)
 }

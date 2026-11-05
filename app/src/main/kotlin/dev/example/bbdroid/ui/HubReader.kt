@@ -58,7 +58,8 @@ fun HubReader(item: HubItem, ui: HubUi) {
     val messages = remember(item.thread) { HubThread.decode(item.thread) }
     val canReply = ui.canReply(item)
     val actions = remember(item) { ui.appActions(item) }
-    val chat = messages.isNotEmpty() || item.kind == HubKind.MESSAGES.name
+    val mail = ui.isMail(item)
+    val chat = !mail && (messages.isNotEmpty() || item.kind == HubKind.MESSAGES.name)
     // Chats keep the reply box open, like BB10 Text Messages; mail shows it after tapping Reply.
     // Messages arriving while the conversation is open are read already.
     LaunchedEffect(item.unread) { if (item.unread) ui.onSeen(item) }
@@ -84,12 +85,13 @@ fun HubReader(item: HubItem, ui: HubUi) {
             )
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
+        HubMessage(ui)
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (messages.isNotEmpty()) Conversation(messages) else Body(item)
+            if (messages.isNotEmpty() && !mail) Conversation(messages) else Body(item, mail)
         }
 
-        if (!item.active) {
+        if (!item.active && !mail) {
             Text(
                 "This notification was dismissed, so replying and the app's actions are no longer available here. Use Open app.",
                 color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp,
@@ -101,6 +103,7 @@ fun HubReader(item: HubItem, ui: HubUi) {
                 onSend = { text -> ui.onReply(item, text) { ok -> if (ok && !chat) composing = false } },
                 onCancel = if (chat) null else ({ composing = false }),
                 startPadding = 8.dp,
+                multiline = mail,
             )
         }
         HorizontalDivider(color = BB.Divider)
@@ -110,18 +113,28 @@ fun HubReader(item: HubItem, ui: HubUi) {
             actions.take(2).forEach { a -> ActionItem(actionIcon(a), a.label, mod) { ui.onRunAction(item, a) } }
             ActionItem(BBIcons.mail, "Unread", mod) { ui.onSetRead(item, false); ui.onCloseReader() }
             ActionItem(BBIcons.delete, "Delete", mod) { ui.onCloseReader(); ui.onDelete(item) }
-            ActionItem(BBIcons.right, "Open app", mod) { ui.onOpenInApp(item) }
+            if (ui.canOpenApp(item)) ActionItem(BBIcons.right, "Open app", mod) { ui.onOpenInApp(item) }
         }
     }
 }
 
 @Composable
-private fun Body(item: HubItem) {
+private fun Body(item: HubItem, mail: Boolean) {
+    val meta = remember(item.meta) { dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        if (meta != null) {
+            if (meta.subject.isNotBlank()) Text(meta.subject, color = BB.Text, fontSize = 18.sp, fontWeight = FontWeight.Light, lineHeight = 24.sp)
+            Text(meta.fromAddress, color = BB.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        }
         SelectionContainer {
             Text(item.body.ifBlank { item.text }, color = BB.Text, fontSize = 15.sp, lineHeight = 22.sp)
         }
-        if (item.kind == HubKind.MAIL.name) {
+        if (!meta?.attachments.isNullOrEmpty()) {
+            Spacer(Modifier.padding(top = 14.dp))
+            Text("ATTACHMENTS", color = BB.Accent, fontSize = 11.sp, letterSpacing = 1.sp)
+            meta!!.attachments.forEach { Text("• $it", color = BB.TextIcon, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
+        }
+        if (item.kind == HubKind.MAIL.name && !mail) {
             Spacer(Modifier.padding(top = 18.dp))
             Text(
                 "Showing what the app included in its notification. Long messages, pictures and attachments open in the app.",

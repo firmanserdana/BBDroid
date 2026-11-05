@@ -103,6 +103,8 @@ fun HomeScreen(
     val hubPackage by viewModel.hubPackage.collectAsStateWithLifecycle()
     val hubKind by viewModel.hubKind.collectAsStateWithLifecycle()
     val hubReading by viewModel.hubReading.collectAsStateWithLifecycle()
+    val hubMessage by viewModel.hubMessage.collectAsStateWithLifecycle()
+    LaunchedEffect(hubMessage) { if (hubMessage != null) { kotlinx.coroutines.delay(6000); viewModel.hubMessage.value = null } }
     val contactResults by viewModel.contactResults.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
     val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
@@ -136,6 +138,10 @@ fun HomeScreen(
         onOpenInApp = { viewModel.openHubItem(it, context) },
         onCloseReader = viewModel::closeHubReader,
         onSeen = viewModel::markHubSeen,
+        canOpenApp = viewModel.hub::canOpenApp,
+        isMail = viewModel.hub::isMail,
+        message = hubMessage,
+        onDismissMessage = { viewModel.hubMessage.value = null },
         onSetRead = viewModel::setHubRead,
         onDelete = viewModel::deleteHubItem,
         onMarkAllRead = { viewModel.markAllHubRead() },
@@ -208,7 +214,14 @@ fun HomeScreen(
             peek.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         }
     }
+    // Fresh mail when the Hub comes into view (pager or Peek); throttled in the ViewModel.
+    LaunchedEffect(pager.currentPage) {
+        if (pager.currentPage == HomePages.HUB) viewModel.syncMail()
+        // Edit mode belongs to Frames and locks paging; never leave it on elsewhere (it looked like a frozen Hub).
+        if (pager.currentPage != HomePages.FRAMES && editMode) viewModel.setEditMode(false)
+    }
     fun setPeek(fraction: Float) {
+        if (fraction > 0f) viewModel.syncMail()
         val f = fraction.coerceIn(0f, 1f)
         val t = GestureConfig.PEEK_OPEN_FRACTION
         if ((peek.value < t) != (f < t)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)

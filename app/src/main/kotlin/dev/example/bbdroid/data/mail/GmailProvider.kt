@@ -1,0 +1,190 @@
+package dev.example.bbdroid.data.mail
+
+import android.accounts.Account
+import android.content.Context
+import android.util.Base64
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
+import jakarta.mail.Session
+import jakarta.mail.internet.InternetAddress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Properties
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Google sign-in for the Gmail API (Google Identity Services AuthorizationClient). Works only once an Android OAuth
+ * client for this app's package name + signing certificate exists in a Google Cloud project: see docs/runbooks/gmail-api-setup.md.
+ */
+object GmailAuth {
+    /** Read, label (read/unread, archive), trash and send. Not permanent delete. */
+    const val SCOPE = "https://www.googleapis.com/auth/gmail.modify"
+
+    fun request(email: String? = null): AuthorizationRequest = AuthorizationRequest.builder()
+        .setRequestedScopes(listOf(Scope(SCOPE)))
+        .apply { if (email != null) setAccount(Account(email, "com.google")) }
+        .build()
+
+    fun authorize(context: Context, email: String? = null): Task<AuthorizationResult> =
+        Identity.getAuthorizationClient(context).authorize(request(email))
+
+    fun resultFromIntent(context: Context, data: android.content.Intent?): AuthorizationResult =
+        Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+
+    /** The signed-in mailbox's address, using a token from the sign-in result. */
+    suspend fun profileEmail(accessToken: String): String = withContext(Dispatchers.IO) {
+        val conn = URL("https://gmail.googleapis.com/gmail/v1/users/me/profile").openConnection() as HttpURLConnection
+        try {
+            conn.setRequestProperty("Authorization", "Bearer $accessToken")
+            conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+            if (conn.responseCode != 200) throw MailException("Gmail refused access (HTTP ${conn.responseCode}). Is the Gmail API enabled in the Cloud project?")
+            JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getString("emailAddress")
+        } catch (e: java.io.IOException) {
+            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e)
+        } finally { conn.disconnect() }
+    }
+
+    /** Fresh access token without UI; throws if the user must sign in again. */
+    suspend fun token(context: Context, email: String): String {
+        val result = authorize(context, email).await()
+        if (result.hasResolution()) throw MailException("Google needs you to sign in again: Settings > Mail accounts.")
+        return result.accessToken ?: throw MailException("Google sign-in returned no access.")
+    }
+}
+
+internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+    addOnSuccessListener { cont.resume(it) }
+    addOnFailureListener { cont.resumeWithException(MailException(gmailError(it), it)) }
+    addOnCanceledListener { cont.cancel() }
+}
+
+internal fun gmailError(e: Exception): String {
+    val text = e.message.orEmpty()
+    return when {
+        // Status 10 = DEVELOPER_ERROR: no OAuth client matches this package + certificate.
+        text.startsWith("10:") || "DEVELOPER_ERROR" in text ->
+            "Gmail sign-in isn't set up for this build yet (no matching OAuth client). See docs/runbooks/gmail-api-setup.md."
+        else -> "Google sign-in failed: ${text.take(120)}"
+    }
+}
+
+/** Gmail REST API over plain HTTPS (no Google API client library, to keep the app small). */
+class GmailProvider(private val context: Context, private val account: MailAccount) : MailProvider {
+
+    private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject =
+        try { callOnce(method, path, body) } catch (e: TokenRejected) {
+            // A cached token can go bad before it expires: clear it and ask again (Google's documented recovery).
+            runCatching { Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(e.token).build()).await() }
+            callOnce(method, path, body)
+        }
+
+    private class TokenRejected(val token: String) : Exception()
+
+    private suspend fun callOnce(method: String, path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
+        val token = GmailAuth.token(context, account.email)
+        val conn = URL("https://gmail.googleapis.com/gmail/v1/users/me/$path").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            val code = conn.responseCode
+            if (code == 401) throw TokenRejected(token)
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrDefault("HTTP $code")
+                throw MailException("Gmail: $message")
+            }
+            if (text.isBlank()) JSONObject() else JSONObject(text)
+        } catch (e: java.io.IOException) {
+            throw MailException("Can't reach Gmail (${e.message?.take(80)})", e)
+        } finally { conn.disconnect() }
+    }
+
+    suspend fun profileEmail(): String = call("GET", "profile").getString("emailAddress")
+
+    override suspend fun test() { profileEmail() }
+
+    override suspend fun inbox(limit: Int, known: Set<String>): List<MailMsg> {
+        val ids = call("GET", "messages?labelIds=INBOX&maxResults=$limit").optJSONArray("messages").objects().map { it.getString("id") }
+        return ids.map { id ->
+            val format = if (id in known) "metadata&metadataHeaders=From&metadataHeaders=Subject" else "full"
+            parse(call("GET", "messages/$id?format=$format"), withBody = id !in known)
+        }
+    }
+
+    private fun parse(m: JSONObject, withBody: Boolean): MailMsg {
+        val payload = m.optJSONObject("payload") ?: JSONObject()
+        val headers = payload.optJSONArray("headers").objects().associate { it.getString("name").lowercase() to it.getString("value") }
+        val from = runCatching { InternetAddress(headers["from"].orEmpty()) }.getOrNull()
+        val files = mutableListOf<String>()
+        var plain: String? = null
+        var html: String? = null
+        fun walk(p: JSONObject) {
+            val mime = p.optString("mimeType")
+            val name = p.optString("filename")
+            val data = p.optJSONObject("body")?.optString("data").orEmpty()
+            when {
+                name.isNotBlank() -> files += name
+                mime == "text/plain" && plain == null && data.isNotEmpty() -> plain = decode(data)
+                mime == "text/html" && html == null && data.isNotEmpty() -> html = decode(data)
+            }
+            p.optJSONArray("parts").objects().forEach(::walk)
+        }
+        if (withBody) walk(payload)
+        val labels = m.optJSONArray("labelIds").strings()
+        return MailMsg(
+            ref = m.getString("id"),
+            fromName = from?.personal ?: from?.address ?: headers["from"].orEmpty(),
+            fromAddress = from?.address.orEmpty(),
+            subject = headers["subject"].orEmpty(),
+            body = if (withBody) plain?.trim() ?: html?.let(::htmlToText) ?: m.optString("snippet") else null,
+            receivedAt = m.optString("internalDate").toLongOrNull() ?: 0L,
+            seen = "UNREAD" !in labels,
+            messageId = headers["message-id"],
+            references = headers["references"],
+            threadId = m.optString("threadId").ifBlank { null },
+            attachments = files,
+        )
+    }
+
+    private fun decode(data: String) = String(Base64.decode(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
+
+    private suspend fun modify(ref: String, add: List<String> = emptyList(), remove: List<String> = emptyList()) {
+        call("POST", "messages/$ref/modify", JSONObject().put("addLabelIds", JSONArray(add)).put("removeLabelIds", JSONArray(remove)))
+    }
+
+    override suspend fun setSeen(ref: String, seen: Boolean) =
+        if (seen) modify(ref, remove = listOf("UNREAD")) else modify(ref, add = listOf("UNREAD"))
+
+    override suspend fun archive(ref: String): Boolean { modify(ref, remove = listOf("INBOX")); return true }
+
+    override suspend fun delete(ref: String) { call("POST", "messages/$ref/trash") }
+
+    override suspend fun send(to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?) {
+        val message = buildMessage(Session.getInstance(Properties()), account, to, subject, body, inReplyTo, references)
+        val raw = ByteArrayOutputStream().also { message.writeTo(it) }.toByteArray()
+        val json = JSONObject().put("raw", Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_WRAP))
+        if (threadId != null) json.put("threadId", threadId)
+        call("POST", "messages/send", json)
+    }
+}
+
+private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
+private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { getString(it) }

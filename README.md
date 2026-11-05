@@ -40,7 +40,14 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   filters (All / Messages / Mail / Other). Inline **Reply** where the app supports it;
   long-press for Mark read/unread and Delete. **Tap an item to read it inside the Hub** (BB10-style): the full text, or the
   conversation as chat bubbles (history builds up as messages arrive), a reply box, the app's own buttons (Archive, Delete...),
-  Unread, Delete and Open app. Settings can switch tapping back to opening the app. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
+  Unread, Delete and Open app. Settings can switch tapping back to opening the app.
+- **Mail accounts in the Hub** (Settings > Mail accounts): connect a mailbox directly to get whole emails (not just the
+  notification text), attachment names and the latest 40 inbox messages, with read/unread, Archive, Delete and Reply done on the
+  server. **IMAP/SMTP** works with most providers (server settings filled in for Gmail, Yahoo, iCloud and Fastmail; those need an
+  app password). **Gmail API** (Sign in with Google) is built in, but you must first register an OAuth client: see
+  [docs/runbooks/gmail-api-setup.md](docs/runbooks/gmail-api-setup.md). Passwords are encrypted with an Android Keystore key and
+  excluded from backups. Mail syncs every 15 minutes and when the Hub opens. A connected account can hide its mail app's notifications so
+  nothing shows twice. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
 - **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days) and Clear Hub;
@@ -97,6 +104,9 @@ rom/, scripts/rom/   LineageOS build container (parked until Phase 4)
 Stack: Kotlin, Jetpack Compose, Gradle Kotlin DSL with a version catalog. minSdk 31, target/compile SDK 37.
 
 ## Credits
+
+- **Libraries:** [Angus Mail](https://github.com/eclipse-ee4j/angus-mail) (Eclipse Foundation; EPL-2.0 / GPL-2.0 with Classpath
+  Exception / BSD-3-Clause) for IMAP/SMTP; Google Play services auth, AndroidX (Compose, Room, WorkManager) under their licences.
 - **Icons:** most UI icons are from the **Subway** icon set by **Mariusz Ostrowski** ([github.com/pixle/subway](https://github.com/pixle/subway)),
   licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to Android vector drawables and tinted; shapes unchanged.
   Details, file mapping and licence: [`third_party/subway-icons/`](third_party/subway-icons/). The overflow (⋯) icon and the app icon are original BBDroid artwork.

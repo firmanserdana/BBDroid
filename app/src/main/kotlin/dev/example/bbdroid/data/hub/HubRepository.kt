@@ -12,6 +12,10 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.Flow
+import dev.example.bbdroid.data.mail.MailAccount
+import dev.example.bbdroid.data.mail.MailException
+import dev.example.bbdroid.data.mail.MailMeta
+import dev.example.bbdroid.data.mail.MailProvider
 
 private const val TAG = "BBDroid"
 private val REMOVING_WORDS = listOf("archive", "delete", "trash", "dismiss")
@@ -36,11 +40,26 @@ class HubRepository(context: Context) {
                 ComponentName(ctx, HubListenerService::class.java).flattenToString(),
             )
 
-    fun canReply(item: HubItem) = item.active && HubLive.handles[item.key]?.reply != null
+    private val accounts = dev.example.bbdroid.data.mail.MailAccounts.get(ctx)
+
+    /** Mailbox item (IMAP/Gmail account) rather than a notification: its account, provider and server details. */
+    private class Mail(val account: MailAccount, val provider: MailProvider, val meta: MailMeta)
+    private fun mail(item: HubItem): Mail? {
+        val meta = MailMeta.decode(item.meta) ?: return null
+        val account = accounts.get(meta.accountId) ?: return null
+        return Mail(account, MailProvider.of(ctx, account), meta)
+    }
+    fun isMail(item: HubItem) = MailAccount.isMailPackage(item.packageName)
+
+    fun canReply(item: HubItem) = if (isMail(item)) mail(item) != null else item.active && HubLive.handles[item.key]?.reply != null
+
+    /** Mail items open in the account's mail app only when one is linked (hidden notifications app). */
+    fun canOpenApp(item: HubItem) = !isMail(item) || mail(item)?.account?.hidePackage != null
 
     /** The source app's own notification buttons (Archive, Delete, ...), while the notification is live. */
     fun appActions(item: HubItem): List<HubAction> =
-        if (!item.active) emptyList()
+        if (isMail(item)) listOf(HubAction(0, "Archive", removes = true))
+        else if (!item.active) emptyList()
         else HubLive.handles[item.key]?.others.orEmpty().mapIndexed { i, a ->
             HubAction(i, a.title.toString(), removes = a.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_DELETE ||
                 a.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_ARCHIVE ||
@@ -49,6 +68,11 @@ class HubRepository(context: Context) {
 
     /** Runs an app action from the reader. Archive/Delete-type actions also take the item out of the Hub. */
     suspend fun runAction(item: HubItem, action: HubAction): Boolean {
+        mail(item)?.let { m ->
+            if (!m.provider.archive(m.meta.ref)) throw MailException("This mail server has no Archive folder.")
+            dao.delete(item.key)
+            return true
+        }
         val native = HubLive.handles[item.key]?.others?.getOrNull(action.index) ?: return false
         val ok = runCatching { native.actionIntent.send(); true }
             .onFailure { Log.w(TAG, "Action ${action.label} failed for ${item.key}", it) }.getOrDefault(false)
@@ -58,10 +82,16 @@ class HubRepository(context: Context) {
 
     /** Opened in the Hub reader: read in the Hub only. The source app's mark-read would often dismiss
      *  the notification and take the reply action with it. */
-    suspend fun markSeen(item: HubItem) { if (item.unread) dao.setUnread(item.key, false) }
+    suspend fun markSeen(item: HubItem) {
+        if (!item.unread) return
+        dao.setUnread(item.key, false)
+        // Mailboxes: reading in the Hub is reading. If the server can't be reached, the next sync shows it unread again.
+        mail(item)?.let { m -> runCatching { m.provider.setSeen(m.meta.ref, true) } }
+    }
 
     /** Opens the source: the notification's own intent while it's live, else the app. */
     suspend fun open(item: HubItem, activityContext: Context): Boolean {
+        mail(item)?.let { m -> return m.account.hidePackage?.let { launchApp(it, activityContext) } ?: false }
         val pi = HubLive.handles[item.key]?.contentIntent
         val opened = (pi != null && send(pi, activityContext)) || launchApp(item.packageName, activityContext)
         if (opened) dao.setUnread(item.key, false)
@@ -69,6 +99,18 @@ class HubRepository(context: Context) {
     }
 
     suspend fun reply(item: HubItem, text: String): Boolean {
+        mail(item)?.let { m ->
+            val quoted = item.body.lineSequence().take(200).joinToString("\n") { "> $it" }
+            val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.postedAt))
+            m.provider.send(
+                to = m.meta.fromAddress,
+                subject = dev.example.bbdroid.data.mail.replySubject(m.meta.subject),
+                body = "$text\n\nOn $date, ${item.title} wrote:\n$quoted",
+                inReplyTo = m.meta.messageId, references = m.meta.references, threadId = m.meta.threadId,
+            )
+            markSeen(item)
+            return true
+        }
         val action = HubLive.handles[item.key]?.reply ?: return false
         val input = action.remoteInputs?.firstOrNull { it.allowFreeFormInput } ?: return false
         val fill = Intent()
@@ -90,17 +132,25 @@ class HubRepository(context: Context) {
 
     /** Marks read in the Hub, and in the source app when it offers a mark-as-read action. */
     suspend fun setRead(item: HubItem, read: Boolean) {
+        mail(item)?.let { m -> m.provider.setSeen(m.meta.ref, read); dao.setUnread(item.key, !read); return }
         if (read) HubLive.handles[item.key]?.markRead?.let { runCatching { it.actionIntent.send() } }
         dao.setUnread(item.key, !read)
     }
 
     /** Removes from the Hub and dismisses the notification from the shade. */
     suspend fun delete(item: HubItem) {
+        mail(item)?.let { m -> m.provider.delete(m.meta.ref); dao.delete(item.key); return }
         HubLive.cancel?.invoke(item.key)
         dao.delete(item.key)
     }
 
-    suspend fun markAllRead() = dao.markAllRead()
+    suspend fun markAllRead() {
+        val mailItems = dao.unreadMail()
+        dao.markAllRead()
+        mailItems.forEach { item -> mail(item)?.let { m -> runCatching { m.provider.setSeen(m.meta.ref, true) } } }
+    }
+    /** Removes an account's mail from the Hub (account removed). */
+    suspend fun removeAccountItems(account: MailAccount) = dao.deleteByPackage(account.hubPackage)
     suspend fun clear() = dao.clear()
     suspend fun trimOlderThan(ageMs: Long) = dao.deleteOlderThan(System.currentTimeMillis() - ageMs)
 

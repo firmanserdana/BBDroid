@@ -103,3 +103,18 @@
 - Verified on emulator with Google Messages (emulated SMS): thread shown, reply sent (in SMS sent box), shown once as own bubble,
   a new SMS arriving while reading joins the thread and is not counted unread, Back returns to the list, migration kept old items.
   Not verified: mail apps with Archive/Delete actions (no signed-in mail app on the emulator; shell can't post test notifications on Android 16).
+
+## 2026-11-05: Mail accounts in the Hub (IMAP + Gmail API)
+- User chose "IMAP and Gmail API if possible". Settings > Mail accounts: add an IMAP/SMTP account (servers guessed for Gmail/Yahoo/
+  iCloud/Fastmail, editable, SSL/STARTTLS/None) or Sign in with Google (Gmail API, scope gmail.modify, AuthorizationClient).
+- Sync: newest 40 inbox messages into hub_items (Room v3 + migration; `meta` holds account, server ref, reply headers, attachment names),
+  bodies fetched once, read state from the server, items gone from the inbox are removed. WorkManager every 15 min (network) + on Hub open (max once a minute).
+- Hub: mail account in the rail (envelope icon, account name); reader shows subject, sender address, whole body, attachment names; Reply
+  (multi-line, quoted, In-Reply-To/References; SMTP or Gmail send), Archive (special-use \Archive/\All or Archive folder; Gmail: remove INBOX),
+  Delete (to Trash, else expunge), Unread, mark read when opened. Mark all read also marks mail read on the server. Errors show as a banner.
+- Security: passwords encrypted with an AES-GCM Android Keystore key, excluded from cloud backup and device transfer; never logged.
+- Also: edit mode is turned off when the pager leaves Frames (could lock paging); Gmail retries once after clearing a rejected token.
+- Verified on emulator: DB migration v2->v3 kept items; Settings section; setup form (guessing, server settings, error for an unreachable server,
+  which also shows Angus Mail runs on Android); Google sign-in hands off to Google's UI (no Google account on the emulator, not completed).
+- NOT verified yet: a real IMAP session (sync/read/reply/archive/delete). Running a local test mail server (GreenMail) was blocked by the
+  sandbox and needs the user's OK, or a real mailbox. Gmail API needs the OAuth client from docs/runbooks/gmail-api-setup.md.

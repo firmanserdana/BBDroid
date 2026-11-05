@@ -88,7 +88,22 @@ class HubUi(
     val onOpenInApp: (HubItem) -> Unit = {},
     val onCloseReader: () -> Unit = {},
     val onSeen: (HubItem) -> Unit = {},
+    val canOpenApp: (HubItem) -> Boolean = { true },
+    val isMail: (HubItem) -> Boolean = { false },
+    val message: String? = null,
+    val onDismissMessage: () -> Unit = {},
 )
+
+/** Status line at the top of the Hub (mail errors, "Reply sent"). Tap to dismiss. */
+@Composable
+internal fun HubMessage(ui: HubUi) {
+    val text = ui.message ?: return
+    Text(
+        text, color = BB.Text, fontSize = 13.sp, lineHeight = 18.sp,
+        modifier = Modifier.fillMaxWidth().background(BB.Accent.copy(alpha = 0.25f)).clickable(onClick = ui.onDismissMessage)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    )
+}
 
 /**
  * BB10-style Hub: accounts (apps) rail on the left with unread counts, one chronological list,
@@ -111,6 +126,7 @@ fun HubPage(ui: HubUi) {
                 Spacer(Modifier.width(4.dp))
             }
             HorizontalDivider(color = BB.Accent, thickness = 2.dp)
+            HubMessage(ui)
             KindFilter(ui.selectedKind, ui.onSelectKind)
             if (!ui.access) AccessPrompt(ui.onGrantAccess)
             if (ui.items.isEmpty()) {
@@ -150,7 +166,7 @@ private fun AccountRail(ui: HubUi) {
             }
         }
         items(packages, key = { it.first }) { (pkg, unread, _) ->
-            RailEntry(selected = ui.selectedPackage == pkg, unread = unread, onClick = { ui.onSelectPackage(pkg) }, label = pkg) {
+            RailEntry(selected = ui.selectedPackage == pkg, unread = unread, onClick = { ui.onSelectPackage(pkg) }, label = appLabel(LocalContext.current, pkg)) {
                 PackageIcon(pkg, 30)
             }
         }
@@ -279,14 +295,17 @@ private fun RowAction(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, startPadding: androidx.compose.ui.unit.Dp = 56.dp) {
+internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, startPadding: androidx.compose.ui.unit.Dp = 56.dp, multiline: Boolean = false) {
     var text by rememberSaveable { mutableStateOf("") }
     val send = { if (text.isNotBlank()) { onSend(text.trim()); text = "" } }
     Row(Modifier.fillMaxWidth().padding(start = startPadding, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BBTextField(
             value = text, onValueChange = { text = it },
             placeholder = "Reply",
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardOptions = if (multiline) KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences)
+                else KeyboardOptions(imeAction = ImeAction.Send),
+            singleLine = !multiline,
+            minLines = if (multiline) 4 else 1,
             keyboardActions = KeyboardActions(onSend = { send() }),
             modifier = Modifier.weight(1f),
         )
@@ -297,6 +316,13 @@ internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, start
 
 @Composable
 fun PackageIcon(pkg: String, sizeDp: Int) {
+    if (dev.example.bbdroid.data.mail.MailAccount.isMailPackage(pkg)) {
+        // Mail accounts connected directly: BB-style envelope tile instead of an app icon.
+        Box(Modifier.size(sizeDp.dp).background(BB.Accent, CircleShape), contentAlignment = Alignment.Center) {
+            BBIcon(BBIcons.mail, null, tint = BB.Background, size = (sizeDp * 0.55f).dp)
+        }
+        return
+    }
     val context = LocalContext.current
     val px = (sizeDp * context.resources.displayMetrics.density).toInt()
     val bitmap by produceState<ImageBitmap?>(null, pkg) {
@@ -309,7 +335,8 @@ fun PackageIcon(pkg: String, sizeDp: Int) {
 
 private fun Drawable.toBitmapSafe(px: Int): ImageBitmap = toBitmap(px, px).asImageBitmap()
 
-internal fun appLabel(context: Context, pkg: String): String = runCatching {
+internal fun appLabel(context: Context, pkg: String): String =
+    dev.example.bbdroid.data.mail.MailAccounts.get(context).forHubPackage(pkg)?.label ?: runCatching {
     context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
 

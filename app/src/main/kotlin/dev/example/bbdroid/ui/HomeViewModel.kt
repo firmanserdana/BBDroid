@@ -15,6 +15,13 @@ import dev.example.bbdroid.data.WidgetRepository
 import dev.example.bbdroid.data.hub.HubItem
 import dev.example.bbdroid.data.hub.HubLive
 import dev.example.bbdroid.data.hub.HubRepository
+import dev.example.bbdroid.data.mail.MailAccount
+import dev.example.bbdroid.data.mail.MailAccounts
+import dev.example.bbdroid.data.mail.MailException
+import dev.example.bbdroid.data.mail.MailProvider
+import dev.example.bbdroid.data.mail.MailSync
+import dev.example.bbdroid.data.mail.MailType
+import dev.example.bbdroid.data.mail.SecretStore
 import dev.example.bbdroid.domain.HubKind
 import kotlinx.coroutines.launch
 import dev.example.bbdroid.domain.AppEntry
@@ -53,7 +60,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Hub ---
     val hub = HubRepository(app)
-    val hubItems: StateFlow<List<HubItem>> = hub.items.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val mailAccounts = MailAccounts.get(app)
+    /** Hub items, minus notifications from mail apps whose account is connected directly (no duplicates). */
+    val hubItems: StateFlow<List<HubItem>> = combine(hub.items, mailAccounts.accounts) { items, accounts ->
+        val hidden = accounts.mapNotNull { it.hidePackage }.toSet()
+        if (hidden.isEmpty()) items else items.filterNot { it.packageName in hidden }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Short-lived message shown in the Hub (mail errors, "Reply sent"). */
+    val hubMessage = MutableStateFlow<String?>(null)
+    private fun hubTry(block: suspend () -> Unit) = viewModelScope.launch {
+        try { block() } catch (e: MailException) { hubMessage.value = e.message }
+    }
     private val _hubAccess = MutableStateFlow(hub.hasAccess())
     val hubAccess: StateFlow<Boolean> = _hubAccess.asStateFlow()
     val hubConnected: StateFlow<Boolean> = HubLive.connected
@@ -82,17 +99,54 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun tapHubItem(item: HubItem, activityContext: android.content.Context) {
         if (readInHub.value) readHubItem(item) else openHubItem(item, activityContext)
     }
-    fun runHubAction(item: HubItem, action: dev.example.bbdroid.data.hub.HubAction) = viewModelScope.launch {
+    fun runHubAction(item: HubItem, action: dev.example.bbdroid.data.hub.HubAction) = hubTry {
         if (hub.runAction(item, action) && action.removes) closeHubReader()
     }
     private val _readInHub = MutableStateFlow(HubSettings.readInHub(app))
     val readInHub: StateFlow<Boolean> = _readInHub.asStateFlow()
     fun setReadInHub(value: Boolean) { _readInHub.value = value; HubSettings.setReadInHub(getApplication(), value) }
-    fun setHubRead(item: HubItem, read: Boolean) = viewModelScope.launch { hub.setRead(item, read) }
-    fun deleteHubItem(item: HubItem) = viewModelScope.launch { hub.delete(item) }
+    fun setHubRead(item: HubItem, read: Boolean) = hubTry { hub.setRead(item, read) }
+    fun deleteHubItem(item: HubItem) = hubTry { hub.delete(item); if (hubReadingKey.value == item.key) closeHubReader() }
     fun markAllHubRead() = viewModelScope.launch { hub.markAllRead() }
-    fun replyHub(item: HubItem, text: String, done: (Boolean) -> Unit) =
-        viewModelScope.launch { done(hub.reply(item, text)) }
+    fun replyHub(item: HubItem, text: String, done: (Boolean) -> Unit) = viewModelScope.launch {
+        val ok = try { hub.reply(item, text) } catch (e: MailException) { hubMessage.value = e.message; false }
+        if (ok && hub.isMail(item)) hubMessage.value = "Reply sent"
+        done(ok)
+    }
+
+    // --- Mail accounts (IMAP / Gmail API) ---
+    private var lastMailSync = 0L
+    /** Called when the Hub is shown; at most once a minute unless [force]. */
+    fun syncMail(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (mailAccounts.accounts.value.isEmpty() || (!force && now - lastMailSync < 60_000)) return
+        lastMailSync = now
+        viewModelScope.launch { MailSync.syncAll(getApplication()) }
+    }
+    val mailBusy = MutableStateFlow(false)
+    fun addImapAccount(account: MailAccount, password: String, done: (String?) -> Unit) = viewModelScope.launch {
+        mailBusy.value = true
+        val app = getApplication<Application>()
+        SecretStore.put(app, account.id, password)
+        val error = try { MailProvider.of(app, account).test(); null } catch (e: MailException) { e.message ?: "Sign-in failed" }
+        if (error == null) {
+            mailAccounts.save(account); MailSync.sync(app, account); MailSync.schedule(app)
+        } else SecretStore.delete(app, account.id)
+        mailBusy.value = false
+        done(error)
+    }
+    fun addGmailAccount(email: String, done: (String?) -> Unit) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        val account = MailAccount(type = MailType.GMAIL, email = email, hidePackage = GMAIL_APP.takeIf { appInstalled(it) })
+        mailAccounts.save(account); MailSync.sync(app, account); MailSync.schedule(app)
+        done(mailAccounts.get(account.id)?.error)
+    }
+    fun removeMailAccount(account: MailAccount) = viewModelScope.launch {
+        mailAccounts.remove(account.id); hub.removeAccountItems(account); MailSync.schedule(getApplication())
+    }
+    fun setMailHidePackage(account: MailAccount, pkg: String?) = mailAccounts.update(account.id) { it.copy(hidePackage = pkg) }
+    fun syncAccountNow(account: MailAccount) = viewModelScope.launch { MailSync.sync(getApplication(), account) }
+    private fun appInstalled(pkg: String) = runCatching { getApplication<Application>().packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     fun removeWidget(id: Int) = widgets.remove(id)
     fun moveWidget(id: Int, delta: Int) = widgets.move(id, delta)
@@ -218,11 +272,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() = quickSettings.close()
 
-    private companion object {
-        const val KEY_FRAMES = "frames"
-        const val KEY_MONO_ICONS = "mono_icons"
-        const val KEY_WALLPAPER = "wallpaper"
-        const val KEY_CORNER_RADIUS = "corner_radius"
-        const val KEY_SHADOWS = "shadows"
+    companion object {
+        const val GMAIL_APP = "com.google.android.gm"
+        private const val KEY_FRAMES = "frames"
+        private const val KEY_MONO_ICONS = "mono_icons"
+        private const val KEY_WALLPAPER = "wallpaper"
+        private const val KEY_CORNER_RADIUS = "corner_radius"
+        private const val KEY_SHADOWS = "shadows"
     }
 }

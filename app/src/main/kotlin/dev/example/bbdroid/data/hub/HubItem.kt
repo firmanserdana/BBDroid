@@ -21,4 +21,5 @@ data class HubItem(
     val body: String = "",      // full text (big text / inbox lines) for reading in the Hub
     val account: String = "",   // sub-text, e.g. the mail account
     val thread: String = "",    // conversation history, JSON (see HubThread)
+    val meta: String = "",      // mailbox items: account, server ref, reply headers, attachments (JSON, see MailMeta)
 )

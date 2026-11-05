@@ -42,7 +42,7 @@ used a horizontal strip. We now follow BB10:
 
 ## Screens
 1. **Home:** horizontal pager (see above). Frames page: 2-column grid of up to 8 frames. App pages: 4 columns. Bottom bar on both. Bottom edge reserved for gestures.
-2. **Hub:** chronological list with day headers, account rail with unread counts, filters (All/Messages/Mail/Other); tap opens the item in the in-Hub reader (full text or conversation thread, reply, the app's notification actions, Open app via `PendingIntent`; Settings can make tap open the app directly); long-press for mark read/unread and delete (swipes are reserved for page navigation; a swipe-to-delete row conflicted with the pager); inline reply via RemoteInput.
+2. **Hub:** chronological list with day headers, account rail with unread counts, filters (All/Messages/Mail/Other); tap opens the item in the in-Hub reader (full text or conversation thread, reply, the app's notification actions, Open app via `PendingIntent`; Settings can make tap open the app directly); long-press for mark read/unread and delete (swipes are reserved for page navigation; a swipe-to-delete row conflicted with the pager); inline reply via RemoteInput. Mail accounts (IMAP/SMTP via Angus Mail, Gmail API via AuthorizationClient) sync the newest 40 inbox messages into the Hub as items of their own account; read state, archive, delete and reply go to the server.
 3. **Peek:** drag from left edge reveals the Hub over Home with a spring animation; release past threshold to open fully.
 4. **Search:** installed apps first, then contacts (permission), then web search intent.
 5. **Quick settings:** pull down from just below the status bar. Clock/date/battery header; tiles: Wi-Fi, Bluetooth, Airplane (open system panels/screens),

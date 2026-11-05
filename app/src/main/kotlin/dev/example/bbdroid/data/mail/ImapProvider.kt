@@ -1,0 +1,202 @@
+package dev.example.bbdroid.data.mail
+
+import jakarta.mail.AuthenticationFailedException
+import jakarta.mail.FetchProfile
+import jakarta.mail.Flags
+import jakarta.mail.Folder
+import jakarta.mail.Message
+import jakarta.mail.MessagingException
+import jakarta.mail.Multipart
+import jakarta.mail.Part
+import jakarta.mail.Session
+import jakarta.mail.Store
+import jakarta.mail.UIDFolder
+import jakarta.mail.internet.InternetAddress
+import jakarta.mail.internet.MimeMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.eclipse.angus.mail.imap.IMAPFolder
+import org.eclipse.angus.mail.imap.IMAPMessage
+import java.util.Properties
+
+/** IMAP (read, flags, move) + SMTP (send) through Angus Mail. One short connection per operation; no IDLE (battery). */
+class ImapProvider(private val account: MailAccount, private val password: () -> String) : MailProvider {
+
+    private val imapProtocol = if (account.imapSecurity == Security.SSL) "imaps" else "imap"
+    private val smtpProtocol = if (account.smtpSecurity == Security.SSL) "smtps" else "smtp"
+
+    private val session: Session by lazy {
+        val p = Properties()
+        fun proto(name: String, security: Security) {
+            p["mail.$name.connectiontimeout"] = "15000"
+            p["mail.$name.timeout"] = "30000"
+            p["mail.$name.writetimeout"] = "30000"
+            p["mail.$name.ssl.checkserveridentity"] = "true"
+            if (security == Security.STARTTLS) {
+                p["mail.$name.starttls.enable"] = "true"
+                p["mail.$name.starttls.required"] = "true"
+            }
+        }
+        proto(imapProtocol, account.imapSecurity)
+        proto(smtpProtocol, account.smtpSecurity)
+        p["mail.$smtpProtocol.auth"] = "true"
+        p["mail.$imapProtocol.partialfetch"] = "false"
+        Session.getInstance(p)
+    }
+
+    private fun <T> withStore(block: (Store) -> T): T {
+        val store = session.getStore(imapProtocol)
+        try {
+            store.connect(account.imapHost, account.imapPort, account.username, password())
+            return block(store)
+        } catch (e: AuthenticationFailedException) {
+            throw MailException("Sign-in failed: wrong email or password. Gmail, Yahoo and iCloud need an app password.", e)
+        } catch (e: MessagingException) {
+            throw MailException("Can't reach ${account.imapHost}:${account.imapPort} (${e.message?.take(120)})", e)
+        } finally {
+            runCatching { store.close() }
+        }
+    }
+
+    private fun <T> withInbox(mode: Int, block: (IMAPFolder) -> T): T = withStore { store ->
+        val inbox = store.getFolder("INBOX") as IMAPFolder
+        inbox.open(mode)
+        try { block(inbox) } finally { runCatching { inbox.close(mode == Folder.READ_WRITE) } }
+    }
+
+    override suspend fun test() = withContext(Dispatchers.IO) {
+        withInbox(Folder.READ_ONLY) { it.messageCount }
+        val transport = session.getTransport(smtpProtocol)
+        try {
+            transport.connect(account.smtpHost, account.smtpPort, account.username, password())
+        } catch (e: AuthenticationFailedException) {
+            throw MailException("Reading works, but sending was refused by ${account.smtpHost}. Check the SMTP settings.", e)
+        } catch (e: MessagingException) {
+            throw MailException("Reading works, but can't reach ${account.smtpHost}:${account.smtpPort} for sending.", e)
+        } finally { runCatching { transport.close() } }
+    }
+
+    override suspend fun inbox(limit: Int, known: Set<String>): List<MailMsg> = withContext(Dispatchers.IO) {
+        withInbox(Folder.READ_ONLY) { inbox ->
+            val count = inbox.messageCount
+            if (count == 0) return@withInbox emptyList()
+            val messages = inbox.getMessages(maxOf(1, count - limit + 1), count)
+            inbox.fetch(messages, FetchProfile().apply {
+                add(FetchProfile.Item.ENVELOPE); add(FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID)
+                add("References")
+            })
+            messages.reversed().map { m ->
+                (m as IMAPMessage).peek = true // never set \Seen just by syncing
+                val ref = inbox.getUID(m).toString()
+                val from = m.from?.firstOrNull() as? InternetAddress
+                val (body, files) = if (ref in known) null to emptyList() else extract(m)
+                MailMsg(
+                    ref = ref,
+                    fromName = from?.personal ?: from?.address.orEmpty(),
+                    fromAddress = from?.address.orEmpty(),
+                    subject = m.subject.orEmpty(),
+                    body = body,
+                    receivedAt = (m.receivedDate ?: m.sentDate)?.time ?: 0L,
+                    seen = m.isSet(Flags.Flag.SEEN),
+                    messageId = m.messageID,
+                    references = m.getHeader("References")?.firstOrNull(),
+                    attachments = files,
+                )
+            }
+        }
+    }
+
+    override suspend fun setSeen(ref: String, seen: Boolean) = withContext(Dispatchers.IO) {
+        withInbox(Folder.READ_WRITE) { it.getMessageByUID(ref.toLong())?.setFlag(Flags.Flag.SEEN, seen) }
+        Unit
+    }
+
+    override suspend fun archive(ref: String): Boolean = withContext(Dispatchers.IO) {
+        moveTo(ref, listOf("\\Archive", "\\All"), fallbackNames = listOf("Archive", "Archives"))
+    }
+
+    override suspend fun delete(ref: String) = withContext(Dispatchers.IO) {
+        if (!moveTo(ref, listOf("\\Trash"), fallbackNames = listOf("Trash", "Deleted Items", "Deleted Messages"))) {
+            // No trash folder: delete for good.
+            withInbox(Folder.READ_WRITE) { inbox ->
+                inbox.getMessageByUID(ref.toLong())?.setFlag(Flags.Flag.DELETED, true)
+                inbox.expunge()
+            }
+        }
+    }
+
+    /** Moves an inbox message to the first folder with one of the special-use flags (RFC 6154), or a well-known name. */
+    private fun moveTo(ref: String, specialUse: List<String>, fallbackNames: List<String>): Boolean = withStore { store ->
+        val folders = store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
+        val target = folders.firstOrNull { f -> f.attributes.any { it in specialUse } }
+            ?: folders.firstOrNull { f -> fallbackNames.any { it.equals(f.fullName, ignoreCase = true) } }
+            ?: return@withStore false
+        val inbox = store.getFolder("INBOX") as IMAPFolder
+        inbox.open(Folder.READ_WRITE)
+        try {
+            val m = inbox.getMessageByUID(ref.toLong()) ?: return@withStore true // already gone
+            runCatching { inbox.moveMessages(arrayOf(m), target) }.getOrElse {
+                // Server without MOVE: copy, then delete from the inbox.
+                inbox.copyMessages(arrayOf(m), target)
+                m.setFlag(Flags.Flag.DELETED, true)
+            }
+            true
+        } finally { runCatching { inbox.close(true) } }
+    }
+
+    override suspend fun send(to: String, subject: String, body: String, inReplyTo: String?, references: String?, threadId: String?) =
+        withContext(Dispatchers.IO) {
+            val message = buildMessage(session, account, to, subject, body, inReplyTo, references)
+            val transport = session.getTransport(smtpProtocol)
+            try {
+                transport.connect(account.smtpHost, account.smtpPort, account.username, password())
+                transport.sendMessage(message, message.allRecipients)
+            } catch (e: MessagingException) {
+                throw MailException("Sending failed: ${e.message?.take(120)}", e)
+            } finally { runCatching { transport.close() } }
+            // Gmail files sent mail itself; other servers need a copy in Sent.
+            if (!account.imapHost.endsWith("gmail.com")) runCatching {
+                withStore { store ->
+                    store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
+                        .firstOrNull { f -> "\\Sent" in f.attributes }
+                        ?.appendMessages(arrayOf(message.apply { setFlag(Flags.Flag.SEEN, true) }))
+                }
+            }
+            Unit
+        }
+
+    /** Best plain-text body and attachment names. */
+    private fun extract(part: Part): Pair<String, List<String>> {
+        val files = mutableListOf<String>()
+        var plain: String? = null
+        var html: String? = null
+        fun walk(p: Part) {
+            val disposition = p.disposition
+            when {
+                p.fileName != null && (disposition == null || disposition.equals(Part.ATTACHMENT, true) || !p.isMimeType("text/*")) ->
+                    files += p.fileName
+                p.isMimeType("text/plain") && plain == null -> plain = p.content as? String
+                p.isMimeType("text/html") && html == null -> html = p.content as? String
+                p.isMimeType("multipart/*") -> (p.content as? Multipart)?.let { mp -> for (i in 0 until mp.count) walk(mp.getBodyPart(i)) }
+                p.isMimeType("message/rfc822") -> (p.content as? Part)?.let(::walk)
+            }
+        }
+        runCatching { walk(part) }
+        return (plain?.trim() ?: html?.let(::htmlToText) ?: "") to files
+    }
+}
+
+internal fun buildMessage(
+    session: Session, account: MailAccount, to: String, subject: String, body: String, inReplyTo: String?, references: String?,
+): MimeMessage = MimeMessage(session).apply {
+    setFrom(InternetAddress(account.email, account.name.ifBlank { null }))
+    setRecipients(Message.RecipientType.TO, InternetAddress.parse(to))
+    setSubject(subject, "UTF-8")
+    setText(body, "UTF-8")
+    if (inReplyTo != null) {
+        setHeader("In-Reply-To", inReplyTo)
+        setHeader("References", listOfNotNull(references, inReplyTo).joinToString(" "))
+    }
+    sentDate = java.util.Date()
+    saveChanges()
+}

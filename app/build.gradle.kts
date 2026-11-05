@@ -13,7 +13,7 @@ android {
         minSdk = 31
         targetSdk = 37
         versionCode = 1
-        versionName = "0.7.0"
+        versionName = "0.8.0"
     }
 
     buildTypes {
@@ -27,6 +27,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+}
+
+android {
+    packaging {
+        // Jakarta Mail jars each ship these; not needed at runtime on Android.
+        resources.excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/*.SF", "META-INF/versions/**")
+    }
 }
 
 dependencies {
@@ -43,5 +50,8 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    implementation(libs.angus.mail)        // IMAP/SMTP mail accounts in the Hub
+    implementation(libs.play.services.auth) // Google sign-in for the Gmail API
+    implementation(libs.work.runtime)       // periodic mail sync
     testImplementation(libs.junit)
 }
