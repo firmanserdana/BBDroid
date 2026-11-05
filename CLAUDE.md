@@ -1,0 +1,53 @@
+# CLAUDE.md: BBDroid (BB10-style experience for Galaxy Note 10)
+
+Read this first, then `docs/PLAN.md`.
+
+## Goal
+App/project name: **BBDroid**. Make a Samsung Galaxy Note 10 (Exynos model; exact model number still to be recorded in `docs/DEVICE.md`: SM-N970F / SM-N975F / SM-N976B) feel like BlackBerry 10:
+gesture-first navigation, active frames home screen, a unified Hub that you "Peek" into, card-style multitasking.
+Real BB10 (QNX) cannot be ported. This is Android with a BB10-style layer on top.
+
+Tiers (build in order, each must be useful alone):
+1. **Launcher app** in Kotlin: works on stock or custom Android. (`docs/LAUNCHER-SPEC.md`)
+2. **LineageOS integration**: default launcher, recents provider, overlays, gestures. (`docs/ROM-PLAN.md`)
+3. **SystemUI fork** (stretch): system-wide Peek, Hub, cards. (`docs/ROM-PLAN.md`)
+
+## Host
+Arch Linux PC. Setup steps are in `docs/ARCH-SETUP.md`. AOSP/LineageOS builds run in a container, not on the bare host.
+
+## Hard rules
+- **Never run flashing or unlocking commands yourself.** That means anything with `fastboot flash`, `fastboot erase`,
+  `heimdall flash`, `odin`, `dd` to a device, or `adb reboot download`/`bootloader`. Write the exact commands in
+  `docs/runbooks/` and let the user run them. The user may confirm a command is safe to run.
+- **Never invent device facts.** Repository names, branch names, partition names and flash steps must be
+  verified against the official LineageOS wiki page for the user's exact codename (`d1`, `d2s`, `d2x`) or the
+  upstream repo, and cited in the runbook. If you cannot verify, say so.
+- **Back up before anything destructive**, including the EFS/IMEI partitions (see `docs/PLAN.md` Phase 0).
+- Never commit firmware images, keys, IMEI/serial numbers, or `local.properties`.
+- Do not use BlackBerry logos, wordmarks, fonts or sound assets. "BB10-style" visual language
+  (flat dark tiles, cyan accent, edge gestures) is fine. Ship original assets only.
+- Stop and ask the user before: choosing the device model, anything irreversible, anything that needs > 50 GB of disk.
+
+## Conventions
+- Kotlin, Jetpack Compose, Gradle Kotlin DSL, version catalog (`gradle/libs.versions.toml`).
+- minSdk 31 (Note 10 stock is Android 12), target/compile = current stable SDK at start of work (verify).
+- Package: `dev.example.bbdroid` (placeholder; ask user for the real id before publishing). App label: "BBDroid". Log tag: `BBDroid`.
+- Small PRs/commits; each phase ends with a short entry in `docs/LOG.md` (date, what changed, what was verified on device).
+- Tests: unit tests for data/logic; instrumented tests where the device is attached via `adb`.
+
+## Commands (once the project exists)
+```
+./gradlew assembleDebug
+./gradlew test
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb logcat -s BBDroid
+```
+
+## Decisions already made by the user
+- The phone is a **test device** (not a daily driver), so flashing risk is accepted, but still follow the safety rules.
+- Model confirmed by user: **Galaxy Note10, codename `d1`** (SM-N970F, Exynos). Official LineageOS for `d1` was **22.2 (Android 15)** per the wiki when checked (2026-11-05); re-verify. Do not assume the Note10+ (`d2s`, 23.2 / Android 16) status applies.
+- Google apps (GApps) must be fully supported: install a GApps package on the custom ROM and make the launcher work with Google services.
+
+## Reference
+`docs/reference/retro-shell.html` is a working web prototype of the visual design (BB10 skin and a Windows Phone skin).
+Use its colours, layout and Hub concept as the design reference for the Android app.

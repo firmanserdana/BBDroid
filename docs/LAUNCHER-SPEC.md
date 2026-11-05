@@ -1,0 +1,51 @@
+# Tier 1 spec: BBDroid launcher (Kotlin)
+
+## What BB10 felt like (design intent)
+- **Active Frames:** the home screen shows live tiles for running or recent apps, not static icons.
+- **Hub:** one inbox for messages, email, notifications, reachable from anywhere by a **Peek** (drag in from the bottom-left/edge without leaving what you're doing).
+- **Gestures over buttons:** swipe up from the bottom edge to go home; no on-screen nav buttons.
+- Look: near-black background, flat panels, one cyan accent, thin separators, heavy use of whitespace.
+
+## What a normal app can and cannot do on Android
+Be honest in the UI and in code comments.
+| Feature | Tier 1 (normal app) | Needs Tier 2/3 |
+|---|---|---|
+| Be the home app | Yes (HOME intent filter) | |
+| List/launch apps | Yes (`LauncherApps`) | |
+| Live widgets as frames | Yes (`AppWidgetHost`) | |
+| Live thumbnails of other apps' windows | **No** | System permissions / Quickstep |
+| Read notifications for the Hub | Yes, user grants Notification Access | |
+| Peek over other apps | Only inside the launcher | System-wide needs SystemUI |
+| Card multitasking from real recents | **No** (recents are restricted) | Recents provider (priv-app) |
+| Toggle Wi-Fi/Bluetooth directly | **No**, open system panels or intents | Priv-app |
+
+## Architecture
+- Single Activity, Jetpack Compose UI, `HomeActivity` with `CATEGORY_HOME` + `CATEGORY_DEFAULT`.
+- Layers: `data/` (PackageManager, `LauncherApps`, Room), `domain/` (use cases), `ui/` (Compose screens).
+- `HubListenerService : NotificationListenerService` writes normalized items to Room: app, sender/title, text, time, `PendingIntent`, key. Respect user dismissal; never upload anything off device.
+- Frames: `AppWidgetHost` hosts chosen widgets; fall back to a tile with last notification text and unread count.
+- Gesture handling: Compose `pointerInput` with edge zones; thresholds in a single `GestureConfig`.
+- Settings via DataStore.
+
+## Screens
+1. **Home:** top: 2x2 or 2x3 grid of Frames; below: app grid (4 columns); bottom edge reserved for gestures.
+2. **Hub:** list grouped by account/app, unread first; filters (All/Messages/Mail/Other); tap opens the source via `PendingIntent`; swipe to dismiss/mark read where permitted.
+3. **Peek:** drag from left edge reveals the Hub over Home with a spring animation; release past threshold to open fully.
+4. **Search:** installed apps first, then contacts (permission), then web search intent.
+5. **Quick settings:** tiles that open system settings panels (`Settings.Panel`), brightness via system settings if permission granted, flashlight via `CameraManager.setTorchMode`.
+6. **Edit mode:** long-press to reorder/resize frames, hide apps.
+
+## Visual tokens (from `docs/reference/retro-shell.html`)
+- Background `#0c0d0f`, panel `#15171b`..`#23262c`, text `#eaeaea`, muted `#9aa`, accent `#00a8df`, divider `#23262b`.
+- Corner radius 2dp for panels, 12dp for icon tiles. Typeface: Open Sans or Roboto (do not use BlackBerry's fonts).
+- Motion: 250 ms ease-out for panel slides; spring for Peek.
+
+## Milestone acceptance (device tests on the Note 10)
+- M1: set as default home; app grid launches apps; cold start under 1 s on the device; rotation safe.
+- M2: add/remove widget frames survive reboot.
+- M3: Hub shows incoming notification within 1 s; tapping opens the right app; permission-revoked state handled with a clear prompt.
+- M4: all gestures work without conflicting with Samsung's own gestures (document what the user must disable).
+- M5: 24 h soak test, battery usage < 3% in `adb shell dumpsys batterystats` for the launcher.
+
+## Privacy
+Hub data stays in the app's private storage. No analytics. Provide "clear Hub data". Note that notification text can include sensitive content; add an option to hide content on the lock screen.

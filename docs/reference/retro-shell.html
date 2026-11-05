@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retro Shell: BB10 and Windows Phone launcher prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:"Segoe UI","Open Sans",system-ui,sans-serif;background:#1b1d21;color:#eee;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.bar button{background:#2c2f36;color:#eee;border:1px solid #444;border-radius:20px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer}
+.bar button.on{background:#e8e8e8;color:#111}
+.note{max-width:420px;font-size:12.5px;color:#9aa;text-align:center;line-height:1.5}
+.phone{width:360px;height:640px;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 0 0 8px #0b0b0c,0 20px 60px #000a;flex:none}
+@media(max-width:400px){.phone{width:100%;height:calc(100vh - 140px);border-radius:0}}
+.status{position:absolute;top:0;left:0;right:0;height:22px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;font-size:11px;z-index:30;pointer-events:none}
+.screen{position:absolute;inset:0;overflow:hidden}
+.app{position:absolute;inset:0;z-index:20;display:none;flex-direction:column;padding-top:22px}
+.app.open{display:flex}
+.app header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.app header h2{font-weight:300;font-size:22px;flex:1}
+.app .body{flex:1;overflow:auto;padding:8px 14px 14px}
+.back{background:none;border:0;color:inherit;font-size:22px;cursor:pointer}
+input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #888;background:transparent;color:inherit;border-radius:0;outline:none}
+textarea{min-height:220px;resize:none}
+.row{display:flex;gap:8px;margin-bottom:8px}
+.row button,.btn{font:inherit;padding:9px 14px;border:0;cursor:pointer;color:#fff}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #8883}
+.item.done span{text-decoration:line-through;opacity:.5}
+.calc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.calc button{font:inherit;font-size:20px;padding:16px 0;border:0;color:inherit;cursor:pointer}
+.disp{font-size:38px;font-weight:300;text-align:right;padding:18px 6px;min-height:80px;overflow:hidden}
+
+/* ===== BB10 ===== */
+.bb{background:#0c0d0f;color:#eaeaea;font-family:"Open Sans",system-ui,sans-serif}
+.bb .status{color:#bbb}
+.bb .home{position:absolute;inset:0;padding-top:22px;display:flex;flex-direction:column}
+.bb .frames{height:210px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px}
+.bb .frame{background:linear-gradient(160deg,#23262c,#15171b);border:1px solid #2f333a;padding:10px;font-size:12px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
+.bb .frame b{font-weight:600;font-size:13px}
+.bb .frame .big{font-size:30px;font-weight:300}
+.bb .grid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);align-content:start;gap:14px 4px;padding:14px 8px;background:#0a0b0d;border-top:1px solid #222}
+.bb .ic{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:#cfd2d8;cursor:pointer;background:none;border:0;font-family:inherit}
+.bb .ic i{width:54px;height:54px;border-radius:12px;background:linear-gradient(145deg,#3a3f48,#1c1f24);border:1px solid #444a54;display:grid;place-items:center;font-style:normal;font-size:24px;box-shadow:inset 0 1px 0 #fff2}
+.bb .hubbtn{position:absolute;left:0;top:50%;width:14px;height:90px;background:#00a8df;border-radius:0 8px 8px 0;border:0;z-index:15;cursor:pointer}
+.bb .hub{position:absolute;inset:0;z-index:25;background:#101215;transform:translateX(-100%);transition:transform .25s;padding:34px 0 0}
+.bb .hub.open{transform:none}
+.bb .hub h3{font-weight:300;padding:0 16px 8px;font-size:22px}
+.bb .msg{padding:12px 16px;border-bottom:1px solid #23262b;font-size:13px}
+.bb .msg small{color:#00a8df;display:block;margin-bottom:2px}
+.bb .app{background:#101215}
+.bb .app header{background:#1a1d22;border-bottom:2px solid #00a8df}
+.bb .btn,.bb .row button{background:#00a8df;border-radius:2px}
+.bb .calc button{background:#23262c}
+.bb .calc button.op{background:#00a8df}
+.bb .keys{position:absolute;bottom:0;left:0;right:0;height:26px;background:#000;border-top:1px solid #222;display:flex;align-items:center;justify-content:center;font-size:10px;color:#556;letter-spacing:2px}
+
+/* ===== Windows Phone ===== */
+.wp{background:#000;color:#fff;font-family:"Segoe UI","Open Sans",system-ui,sans-serif;--accent:#0050ef}
+.wp .status{color:#fff;font-size:10px}
+.wp .pages{position:absolute;inset:0;padding-top:22px;display:flex;width:200%;transition:transform .3s}
+.wp .pages.list{transform:translateX(-50%)}
+.wp .pg{width:50%;height:100%;overflow:auto;padding:6px 10px 20px}
+.wp h1{font-weight:300;font-size:44px;text-transform:lowercase;margin:4px 0 10px 4px;letter-spacing:-1px}
+.wp .tiles{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:78px;gap:6px}
+.wp .tile{background:var(--accent);position:relative;overflow:hidden;cursor:pointer;border:0;color:#fff;font:inherit;text-align:left;padding:6px 8px;display:flex;flex-direction:column;justify-content:flex-end;font-size:12px}
+.wp .tile.w{grid-column:span 2}.wp .tile.s{grid-column:span 1}
+.wp .tile.t{grid-row:span 2;grid-column:span 2}
+.wp .tile .g{position:absolute;top:8px;left:8px;font-size:28px}
+.wp .tile .live{position:absolute;inset:0;padding:8px;background:#000a;display:flex;flex-direction:column;justify-content:center;transform:translateY(100%);transition:transform .5s;font-size:13px}
+.wp .tile.flip .live{transform:none}
+.wp .tile:active{transform:scale(.96)}
+.wp .alist .it{display:flex;align-items:center;gap:14px;padding:8px 4px;font-size:22px;font-weight:300;cursor:pointer;background:none;border:0;color:#fff;font-family:inherit;width:100%;text-align:left}
+.wp .alist .it i{width:42px;height:42px;background:var(--accent);display:grid;place-items:center;font-style:normal;font-size:20px;flex:none}
+.wp .arrow{position:absolute;right:8px;bottom:14px;width:40px;height:40px;border:2px solid #fff;border-radius:50%;background:none;color:#fff;font-size:20px;z-index:15;cursor:pointer}
+.wp .app{background:#000}
+.wp .app header h2{font-size:34px;text-transform:lowercase;letter-spacing:-1px}
+.wp .btn,.wp .row button{background:var(--accent)}
+.wp .calc button{background:#2b2b2b}
+.wp .calc button.op{background:var(--accent)}
+.wp input,.wp textarea{background:#fff;color:#000;border:2px solid #aaa}
+.accents{display:flex;gap:6px}
+.accents b{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid #fff3}
+</style>
+</head>
+<body>
+<div class="bar" id="themeBar">
+  <button data-t="bb" class="on">BB10 style</button>
+  <button data-t="wp">Windows Phone style</button>
+</div>
+<div class="accents" id="acc" hidden></div>
+<div id="phoneWrap"></div>
+<p class="note">Prototype of a shared app layer under two skins. Notes, tasks, calculator and clock work the same in both. Data is saved in this browser only.</p>
+
+<script>
+"use strict";
+const APPS=[
+ {id:"notes",n:"Notes",g:"✎"},
+ {id:"tasks",n:"Tasks",g:"☑"},
+ {id:"calc",n:"Calculator",g:"∑"},
+ {id:"clock",n:"Clock",g:"◷"},
+ {id:"hub",n:"Hub",g:"✉"},
+];
+const store={
+ get(k,d){try{const v=localStorage.getItem("rs_"+k);return v?JSON.parse(v):d}catch(e){return d}},
+ set(k,v){try{localStorage.setItem("rs_"+k,JSON.stringify(v))}catch(e){}}
+};
+let theme=store.get("theme","bb"), accent=store.get("accent","#0050ef");
+const ACCENTS=["#0050ef","#e51400","#60a917","#fa6800","#aa00ff","#00aba9"];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function appBody(id){
+ if(id==="notes"){
+  return `<textarea id="nt" placeholder="Write something…">${esc(store.get("note",""))}</textarea>`;
+ }
+ if(id==="tasks"){
+  const t=store.get("tasks",[]);
+  return `<div class="row"><input id="ti" placeholder="New task"><button id="ta">Add</button></div>`+
+   t.map((x,i)=>`<div class="item ${x.d?"done":""}"><input type="checkbox" data-i="${i}" ${x.d?"checked":""} style="width:auto"><span style="flex:1">${esc(x.t)}</span><button data-x="${i}" style="background:none;border:0;color:inherit;cursor:pointer">✕</button></div>`).join("");
+ }
+ if(id==="calc"){
+  const k=["C","±","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",".","⌫","="];
+  return `<div class="disp" id="cd">0</div><div class="calc">`+k.map(x=>`<button class="${"÷×−+=".includes(x)?"op":""}" data-k="${x}">${x}</button>`).join("")+`</div>`;
+ }
+ if(id==="clock"){
+  return `<div class="disp" id="ck" style="font-size:56px;text-align:center"></div><div id="cd2" style="text-align:center;opacity:.7"></div>`;
+ }
+ if(id==="hub"){
+  return ["Welcome|This shell keeps the same apps under both skins.","Tip|Tap the tile or icon to open an app.","Reminder|Add tasks and they show on the home screen."].map(m=>{const[a,b]=m.split("|");return `<div class="msg" style="padding:10px 0;border-bottom:1px solid #8883"><b>${a}</b><br>${b}</div>`}).join("");
+ }
+ return "";
+}
+let calc={v:"0",a:null,op:null,fresh:true};
+function calcKey(k){
+ const f=n=>String(Math.round(n*1e10)/1e10);
+ if(/\d/.test(k)){calc.v=(calc.fresh||calc.v==="0")?k:calc.v+k;calc.fresh=false}
+ else if(k==="."){if(!calc.v.includes("."))calc.v+=".";calc.fresh=false}
+ else if(k==="C"){calc={v:"0",a:null,op:null,fresh:true}}
+ else if(k==="⌫"){calc.v=calc.v.length>1?calc.v.slice(0,-1):"0"}
+ else if(k==="±"){calc.v=f(-parseFloat(calc.v))}
+ else if(k==="%"){calc.v=f(parseFloat(calc.v)/100)}
+ else{
+  const b=parseFloat(calc.v);
+  if(calc.op&&!calc.fresh){
+   const a=calc.a;let r=b;
+   if(calc.op==="+")r=a+b;if(calc.op==="−")r=a-b;if(calc.op==="×")r=a*b;if(calc.op==="÷")r=b===0?NaN:a/b;
+   calc.v=isFinite(r)?f(r):"Error";calc.a=isFinite(r)?r:null;
+  } else calc.a=b;
+  calc.op=k==="="?null:k;calc.fresh=true;
+ }
+ const d=document.getElementById("cd");if(d)d.textContent=calc.v;
+}
+let timer=null;
+function tick(){
+ const n=new Date();
+ const c=document.getElementById("ck");
+ if(c){c.textContent=n.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});document.getElementById("cd2").textContent=n.toLocaleDateString([], {weekday:"long",day:"numeric",month:"long"})}
+ const s=document.getElementById("sclock");if(s)s.textContent=n.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+ document.querySelectorAll("[data-live=clock]").forEach(e=>e.innerHTML=`<span style="font-size:28px;font-weight:300">${n.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>`);
+}
+function summary(id){
+ if(id==="notes"){const n=store.get("note","");return n?esc(n.slice(0,60)):"No notes yet"}
+ if(id==="tasks"){const t=store.get("tasks",[]).filter(x=>!x.d);return t.length?`${t.length} open<br>${esc(t[0].t)}`:"All done"}
+ if(id==="calc")return "Quick maths";
+ if(id==="clock")return `<span data-live="clock"></span>`;
+ return "3 messages";
+}
+function render(){
+ const w=document.getElementById("phoneWrap");
+ const apps=`<div id="appHost"></div>`;
+ let h="";
+ if(theme==="bb"){
+  h=`<div class="phone bb"><div class="status"><span>BB10</span><span id="sclock"></span></div><div class="screen">
+   <div class="home">
+    <div class="frames">${["notes","tasks","clock","hub"].map(id=>{const a=APPS.find(x=>x.id===id);return `<div class="frame" data-open="${id}"><b>${a.n}</b><div class="${id==="clock"?"big":""}" style="font-size:12px;opacity:.85">${summary(id)}</div></div>`}).join("")}</div>
+    <div class="grid">${APPS.map(a=>`<button class="ic" data-open="${a.id}"><i>${a.g}</i>${a.n}</button>`).join("")}</div>
+    <div class="keys">Q W E R T Y U I O P</div>
+   </div>
+   <button class="hubbtn" id="hubbtn" aria-label="Hub"></button>
+   <div class="hub" id="hubp"><h3>Hub</h3>
+    <div class="msg"><small>Tasks</small>${summary("tasks").replace("<br>"," · ")}</div>
+    <div class="msg"><small>Notes</small>${summary("notes")}</div>
+    <div class="msg"><small>System</small>Swipe or tap the blue edge to close.</div></div>
+   ${apps}
+  </div></div>`;
+ } else {
+  const sizes={notes:"w",tasks:"t",calc:"s",clock:"w",hub:"s"};
+  h=`<div class="phone wp" style="--accent:${accent}"><div class="status"><span>●●●○ Wi‑Fi</span><span id="sclock"></span></div><div class="screen">
+   <div class="pages" id="pgs">
+    <div class="pg"><h1>start</h1><div class="tiles">${APPS.map(a=>`<button class="tile ${sizes[a.id]}" data-open="${a.id}"><span class="g">${a.g}</span><span>${a.n}</span><div class="live">${summary(a.id)}</div></button>`).join("")}</div></div>
+    <div class="pg alist"><h1>apps</h1>${APPS.map(a=>`<button class="it" data-open="${a.id}"><i>${a.g}</i>${a.n.toLowerCase()}</button>`).join("")}</div>
+   </div>
+   <button class="arrow" id="arrow">→</button>
+   ${apps}
+  </div></div>`;
+ }
+ w.innerHTML=h;
+ document.getElementById("acc").hidden=theme!=="wp";
+ wire();tick();
+}
+function openApp(id){
+ const a=APPS.find(x=>x.id===id);
+ const host=document.getElementById("appHost");
+ host.innerHTML=`<div class="app open"><header><button class="back" id="bk">←</button><h2>${a.n}</h2></header><div class="body">${appBody(id)}</div></div>`;
+ document.getElementById("bk").onclick=()=>{host.innerHTML="";render2()};
+ if(id==="notes"){const t=document.getElementById("nt");t.oninput=()=>store.set("note",t.value)}
+ if(id==="tasks")wireTasks();
+ if(id==="calc"){calc={v:"0",a:null,op:null,fresh:true};host.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>calcKey(b.dataset.k))}
+ tick();
+}
+function wireTasks(){
+ const host=document.getElementById("appHost");
+ const redo=()=>{host.querySelector(".body").innerHTML=appBody("tasks");wireTasks()};
+ document.getElementById("ta").onclick=()=>{const i=document.getElementById("ti");if(!i.value.trim())return;const t=store.get("tasks",[]);t.push({t:i.value.trim(),d:false});store.set("tasks",t);redo()};
+ document.getElementById("ti").onkeydown=e=>{if(e.key==="Enter")document.getElementById("ta").click()};
+ host.querySelectorAll("[data-i]").forEach(c=>c.onchange=()=>{const t=store.get("tasks",[]);t[c.dataset.i].d=c.checked;store.set("tasks",t);redo()});
+ host.querySelectorAll("[data-x]").forEach(c=>c.onclick=()=>{const t=store.get("tasks",[]);t.splice(c.dataset.x,1);store.set("tasks",t);redo()});
+}
+function render2(){const keep=document.getElementById("pgs")?.classList.contains("list");render();if(keep&&document.getElementById("pgs"))document.getElementById("pgs").classList.add("list")}
+function wire(){
+ document.querySelectorAll("[data-open]").forEach(e=>e.onclick=()=>openApp(e.dataset.open));
+ const hb=document.getElementById("hubbtn");if(hb)hb.onclick=()=>document.getElementById("hubp").classList.toggle("open");
+ const ar=document.getElementById("arrow");
+ if(ar)ar.onclick=()=>{const p=document.getElementById("pgs");p.classList.toggle("list");ar.textContent=p.classList.contains("list")?"←":"→"};
+}
+setInterval(tick,1000);
+setInterval(()=>{if(theme==="wp"){const t=[...document.querySelectorAll(".tile")];if(t.length)t[Math.floor(Math.random()*t.length)].classList.toggle("flip")}},2500);
+document.querySelectorAll("#themeBar button").forEach(b=>b.onclick=()=>{
+ theme=b.dataset.t;store.set("theme",theme);
+ document.querySelectorAll("#themeBar button").forEach(x=>x.classList.toggle("on",x===b));render();
+});
+const acc=document.getElementById("acc");
+acc.innerHTML=ACCENTS.map(c=>`<b style="background:${c}" data-c="${c}"></b>`).join("");
+acc.querySelectorAll("b").forEach(b=>b.onclick=()=>{accent=b.dataset.c;store.set("accent",accent);const p=document.querySelector(".phone");if(p)p.style.setProperty("--accent",accent)});
+document.querySelectorAll("#themeBar button").forEach(x=>x.classList.toggle("on",x.dataset.t===theme));
+render();
+</script>
+</body>
+</html>
