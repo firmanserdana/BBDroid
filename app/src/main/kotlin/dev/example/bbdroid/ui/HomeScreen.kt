@@ -1,6 +1,7 @@
 package dev.example.bbdroid.ui
 
 import android.app.SearchManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -53,16 +54,25 @@ private const val GRID_COLUMNS = 4
 private const val GRID_ROWS = 5
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel, homePressed: Flow<Unit>) {
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    homePressed: Flow<Unit>,
+    onAddWidget: (AppWidgetProviderInfo) -> Unit,
+) {
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val frames by viewModel.frames.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
+    val widgetIds by viewModel.widgetIds.collectAsStateWithLifecycle()
+    val editMode by viewModel.editMode.collectAsStateWithLifecycle()
+    val pickerOpen by viewModel.pickerOpen.collectAsStateWithLifecycle()
+    // Before apps finish loading, `frames` is empty; fall back to the saved state.
+    val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val appPages = remember(apps) { paginate(apps.orEmpty(), GRID_COLUMNS * GRID_ROWS) }
-    val pager = rememberPagerState(initialPage = HomePages.landing(frames.size)) {
+    val pager = rememberPagerState(initialPage = HomePages.landing(if (hasFrames) 1 else 0)) {
         HomePages.count(appPages.size)
     }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -70,14 +80,21 @@ fun HomeScreen(viewModel: HomeViewModel, homePressed: Flow<Unit>) {
     fun goHome() {
         searchOpen = false
         viewModel.setQuery("")
-        scope.launch { pager.animateScrollToPage(HomePages.landing(frames.size)) }
+        viewModel.setEditMode(false)
+        scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
     }
     fun launch(app: AppEntry) {
         if (viewModel.launch(app)) { searchOpen = false; viewModel.setQuery("") }
     }
 
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
-    BackHandler { goHome() }
+    BackHandler {
+        when {
+            pickerOpen -> viewModel.setPickerOpen(false)
+            editMode -> viewModel.setEditMode(false)
+            else -> goHome()
+        }
+    }
 
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { GestureConfig.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
@@ -88,14 +105,22 @@ fun HomeScreen(viewModel: HomeViewModel, homePressed: Flow<Unit>) {
                 state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 beyondViewportPageCount = 1,
+                userScrollEnabled = !editMode,
             ) { page ->
                 when (page) {
                     HomePages.HUB -> HubPage()
                     HomePages.FRAMES -> FramesPage(
+                        widgetIds = widgetIds,
                         frames = frames,
-                        repository = viewModel.repository,
+                        editMode = editMode,
+                        apps = viewModel.repository,
+                        widgets = viewModel.widgets,
                         onOpen = ::launch,
                         onClose = viewModel::closeFrame,
+                        onEdit = viewModel::setEditMode,
+                        onRemoveWidget = viewModel::removeWidget,
+                        onMoveWidget = viewModel::moveWidget,
+                        onOpenPicker = { viewModel.setPickerOpen(true) },
                     )
                     else -> AppGridPage(
                         apps = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },
@@ -148,6 +173,14 @@ fun HomeScreen(viewModel: HomeViewModel, homePressed: Flow<Unit>) {
                     context.startSafely(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q))
                 },
                 onClose = ::goHome,
+            )
+        }
+
+        if (pickerOpen) {
+            WidgetPicker(
+                widgets = viewModel.widgets,
+                onPick = onAddWidget,
+                onClose = { viewModel.setPickerOpen(false) },
             )
         }
     }

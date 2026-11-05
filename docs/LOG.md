@@ -19,3 +19,11 @@
 - BB10-style home strip: Hub placeholder | Active Frames (launcher-tracked, max 8, persisted) | paged 4x5 app grid; Phone/Search/Camera bar; app search with web fallback; swipe up on bar returns to Frames; Home press returns to landing page.
 - Verified on emulator `bbdroid_note10` (Android 16): set as HOME role, apps listed (20) and launch, frame appears after launch, search finds apps, swipe-up works, rotation without crash. Unit tests pass (`./gradlew testDebugUnitTest`).
 - Not yet: Note10 device test, cold-start timing, rotation layout polish, original bar icons.
+
+## 2026-11-05: M2 widget frames + edit mode (emulator)
+- AppWidgetHost (`BBWidgetHost`, host id 0xBB10) with long-press-aware host views; ordered widget ids in SharedPreferences; orphan cleanup on start.
+- Own widget picker; bind-permission dialog and widget configure activities handled; edit mode (long-press): add, reorder, remove; pager locked while editing.
+- Fixed M1 bug: Home opened on apps instead of Frames before the app list loaded.
+- Verified on emulator: added Digital clock (with its config screen) and Calendar widgets, live updates, both survive an emulator reboot.
+- Emulator quirk: after a reboot the status bar is reported as 63 px with clipped text; app follows the reported insets. Re-check on the Note10.
+- Added README with screenshots (`docs/screenshots/`).

@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.example.bbdroid.data.AppRepository
+import dev.example.bbdroid.data.WidgetRepository
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppSearch
 import dev.example.bbdroid.domain.FrameStack
@@ -19,7 +20,25 @@ import kotlinx.coroutines.flow.update
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     val repository = AppRepository(app)
+    val widgets = WidgetRepository.get(app)
     private val prefs = app.getSharedPreferences("home", Context.MODE_PRIVATE)
+
+    /** Pinned widget frames (AppWidget ids, in order). Shown before app frames. */
+    val widgetIds: StateFlow<List<Int>> = widgets.ids
+
+    private val _editMode = MutableStateFlow(false)
+    val editMode: StateFlow<Boolean> = _editMode.asStateFlow()
+    fun setEditMode(on: Boolean) { _editMode.value = on; if (!on) _pickerOpen.value = false }
+
+    private val _pickerOpen = MutableStateFlow(false)
+    val pickerOpen: StateFlow<Boolean> = _pickerOpen.asStateFlow()
+    fun setPickerOpen(open: Boolean) { _pickerOpen.value = open }
+
+    /** Widget id waiting for bind permission / configuration. Lives here so it survives recreation. */
+    var pendingWidgetId: Int? = null
+
+    fun removeWidget(id: Int) = widgets.remove(id)
+    fun moveWidget(id: Int, delta: Int) = widgets.move(id, delta)
 
     val apps: StateFlow<List<AppEntry>?> =
         repository.apps().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -40,6 +59,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val results: StateFlow<List<AppEntry>> = combine(apps, _query) { list, q ->
         AppSearch.filter(list.orEmpty(), q)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Known synchronously at start (from saved state) so Home can open on the right page. */
+    val startsWithFrames: Boolean = frameStack.value.keys.isNotEmpty() || widgets.ids.value.isNotEmpty()
 
     fun setQuery(q: String) { _query.value = q }
 

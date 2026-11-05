@@ -59,7 +59,7 @@ import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val PanelShape = RoundedCornerShape(2.dp)
+internal val PanelShape = RoundedCornerShape(2.dp)
 private val IconShape = RoundedCornerShape(12.dp)
 
 @Composable
@@ -123,77 +123,6 @@ fun AppGridPage(
                     }
                 }
             }
-        }
-    }
-}
-
-/** Active Frames: 2-column grid of cards, most recent first, each with name + close (x). */
-@Composable
-fun FramesPage(
-    frames: List<AppEntry>,
-    repository: AppRepository,
-    onOpen: (AppEntry) -> Unit,
-    onClose: (AppEntry) -> Unit,
-) {
-    if (frames.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-            Text(
-                "No Active Frames\n\nApps you open appear here.\nSwipe left for apps, right for the Hub.",
-                color = BB.Muted,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-        return
-    }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize().padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(frames, key = { it.key }) { app -> FrameCard(app, repository, onOpen, onClose) }
-    }
-}
-
-@Composable
-private fun FrameCard(
-    app: AppEntry,
-    repository: AppRepository,
-    onOpen: (AppEntry) -> Unit,
-    onClose: (AppEntry) -> Unit,
-) {
-    Column(
-        Modifier
-            .aspectRatio(0.62f) // tall cards, roughly the screen's shape like BB10 frames
-            .background(BB.panelBrush, PanelShape)
-            .border(1.dp, BB.PanelBorder, PanelShape)
-            .clickable { onOpen(app) },
-    ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AppIconImage(app, repository, 56.dp)
-        }
-        Row(
-            Modifier.fillMaxWidth().background(BB.Background.copy(alpha = 0.6f)).padding(start = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                app.label,
-                color = BB.Text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clickable { onClose(app) }
-                    .semantics { contentDescription = "Close ${app.label}" },
-                contentAlignment = Alignment.Center,
-            ) { Text("✕", color = BB.Muted, fontSize = 14.sp) }
         }
     }
 }

@@ -1,17 +1,23 @@
 package dev.example.bbdroid.ui
 
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
-import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import dev.example.bbdroid.ui.theme.BBDroidTheme
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+
+private const val TAG = "BBDroid"
+private const val REQ_CONFIGURE_WIDGET = 0xB10
 
 /**
  * The home app. Single activity; everything else is Compose.
@@ -26,6 +32,12 @@ class HomeActivity : ComponentActivity() {
         extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
+    /** System dialog asking the user to allow BBDroid to host a widget. */
+    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = viewModel.pendingWidgetId ?: return@registerForActivityResult
+        if (result.resultCode == RESULT_OK) configureOrAdd(id) else cancelPending(id)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Always light icons: BBDroid is dark regardless of the system theme.
         enableEdgeToEdge(
@@ -33,12 +45,22 @@ class HomeActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        Log.i("BBDroid", "HomeActivity created")
+        Log.i(TAG, "HomeActivity created")
         setContent {
             BBDroidTheme {
-                HomeScreen(viewModel = viewModel, homePressed = homePressed)
+                HomeScreen(viewModel = viewModel, homePressed = homePressed, onAddWidget = ::addWidget)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.widgets.host.startListening()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.widgets.host.stopListening()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -46,5 +68,56 @@ class HomeActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             homePressed.tryEmit(Unit)
         }
+    }
+
+    // --- Adding a widget frame: allocate id -> bind (may ask user) -> configure (if needed) -> add ---
+
+    private fun addWidget(info: AppWidgetProviderInfo) {
+        val widgets = viewModel.widgets
+        val id = widgets.allocate()
+        viewModel.pendingWidgetId = id
+        if (widgets.bindIfAllowed(id, info)) {
+            configureOrAdd(id)
+        } else {
+            bindWidget.launch(
+                Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile),
+            )
+        }
+    }
+
+    private fun configureOrAdd(id: Int) {
+        val widgets = viewModel.widgets
+        val info = widgets.info(id) ?: return cancelPending(id)
+        val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        if (info.configure != null && !optional) {
+            try {
+                widgets.host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIGURE_WIDGET, null)
+                return
+            } catch (e: Exception) { // ActivityNotFoundException / SecurityException from odd providers
+                Log.w(TAG, "Configure activity failed for $id; adding unconfigured", e)
+            }
+        }
+        finishAdd(id)
+    }
+
+    @Deprecated("AppWidgetHost configure API only reports through onActivityResult")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_CONFIGURE_WIDGET) return super.onActivityResult(requestCode, resultCode, data)
+        val id = viewModel.pendingWidgetId ?: return
+        if (resultCode == RESULT_OK) finishAdd(id) else cancelPending(id)
+    }
+
+    private fun finishAdd(id: Int) {
+        viewModel.widgets.add(id)
+        viewModel.pendingWidgetId = null
+        viewModel.setPickerOpen(false)
+    }
+
+    private fun cancelPending(id: Int) {
+        viewModel.widgets.discard(id)
+        viewModel.pendingWidgetId = null
     }
 }
