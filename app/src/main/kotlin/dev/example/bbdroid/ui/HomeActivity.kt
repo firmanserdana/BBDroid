@@ -58,6 +58,11 @@ class HomeActivity : ComponentActivity() {
         viewModel.widgets.host.startListening()
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshHubAccess() // user may have just granted/revoked Notification Access
+    }
+
     override fun onStop() {
         super.onStop()
         viewModel.widgets.host.stopListening()

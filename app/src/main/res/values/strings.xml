@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">BBDroid</string>
+    <string name="hub_listener_label">BBDroid Hub</string>
 </resources>

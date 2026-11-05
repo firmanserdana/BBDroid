@@ -127,30 +127,6 @@ fun AppGridPage(
     }
 }
 
-/** Hub placeholder until M3 (notification listener + Room). */
-@Composable
-fun HubPage() {
-    Column(Modifier.fillMaxSize().background(BB.AppBackground)) {
-        Text(
-            "Hub",
-            color = BB.Text,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Light,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
-        )
-        HorizontalDivider(color = BB.Accent, thickness = 2.dp)
-        Text(
-            "Your messages and notifications will collect here.\n\n" +
-                "Coming in milestone M3: needs Notification Access, which you grant in Android settings. " +
-                "Nothing leaves the phone.",
-            color = BB.Muted,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(16.dp),
-        )
-    }
-}
-
 @Composable
 fun PageIndicator(pageCount: Int, current: Int, onSelect: (Int) -> Unit) {
     Row(

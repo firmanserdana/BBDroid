@@ -42,7 +42,7 @@ used a horizontal strip. We now follow BB10:
 
 ## Screens
 1. **Home:** horizontal pager (see above). Frames page: 2-column grid of up to 8 frames. App pages: 4 columns. Bottom bar on both. Bottom edge reserved for gestures.
-2. **Hub:** list grouped by account/app, unread first; filters (All/Messages/Mail/Other); tap opens the source via `PendingIntent`; swipe to dismiss/mark read where permitted.
+2. **Hub:** chronological list with day headers, account rail with unread counts, filters (All/Messages/Mail/Other); tap opens the source via `PendingIntent`; long-press for mark read/unread and delete (swipes are reserved for page navigation; a swipe-to-delete row conflicted with the pager); inline reply via RemoteInput.
 3. **Peek:** drag from left edge reveals the Hub over Home with a spring animation; release past threshold to open fully.
 4. **Search:** installed apps first, then contacts (permission), then web search intent.
 5. **Quick settings:** tiles that open system settings panels (`Settings.Panel`), brightness via system settings if permission granted, flashlight via `CameraManager.setTorchMode`.

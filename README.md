@@ -11,9 +11,9 @@ built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android 
 |---|---|---|---|
 | ![Active Frames](docs/screenshots/frames.png) | ![Edit mode](docs/screenshots/edit-mode.png) | ![App grid](docs/screenshots/app-grid.png) | ![Search](docs/screenshots/search.png) |
 
-| Hub (placeholder) | Widget picker |
-|---|---|
-| ![Hub](docs/screenshots/hub.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
+| Hub | Peek (swipe up, then right) | Inline reply | Access prompt | Widget picker |
+|---|---|---|---|---|
+| ![Hub](docs/screenshots/hub.png) | ![Peek](docs/screenshots/peek.png) | ![Reply](docs/screenshots/hub-reply.png) | ![Access](docs/screenshots/hub-access.png) | ![Widget picker](docs/screenshots/widget-picker.png) |
 
 *Screenshots: Android 16 emulator at the Note10's 1080×2280 resolution.*
 
@@ -24,8 +24,12 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   Long-press to edit: add widgets, reorder (◀ ▶), remove (✕).
 - **App grid:** 4 columns, paged, BB10-style tiles.
 - **Bottom bar:** Phone, Search, Camera. Search finds apps and falls back to a web search.
+- **Hub:** one list of your notifications, newest first, grouped by day. Account rail on the left (per app, unread counts),
+  filters (All / Messages / Mail / Other). Tap opens the source; inline **Reply** where the app supports it;
+  long-press for Mark read/unread and Delete. Needs Notification Access (the Hub shows a prompt). Stored only on the device (30 days).
+- **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
+  Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none).
-- **Hub:** placeholder. Notifications in one list arrive in milestone M3.
 
 ### Honest limits of a normal Android app (Tier 1)
 - Frames can't show live thumbnails of other apps' windows, or the system's recent apps. That needs the ROM tier.
@@ -37,8 +41,8 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 |---|---|
 | M1: skeleton, home app, app grid, search, theme | Done on emulator; Note10 test pending |
 | M2: widget frames, long-press edit mode | Done on emulator (survive reboot); Note10 test pending |
-| M3: Hub (notification listener, unified list, Peek) | Next |
-| M4: quick settings, contacts search, gestures | Planned |
+| M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 test pending |
+| M4: quick settings, contacts search, gestures | Next |
 | M5: settings, backup, accessibility, battery | Planned |
 
 Later tiers: LineageOS 23.2 integration (priv-app, recents, overlays), then an optional SystemUI fork. See `docs/PLAN.md`.
@@ -61,9 +65,9 @@ adb logcat -s BBDroid
 ## Project layout
 ```
 app/src/main/kotlin/dev/example/bbdroid/
-  data/     LauncherApps app list, widget host storage
+  data/     LauncherApps app list, widget host storage, hub/ (listener service, Room)
   domain/   pure logic: search ranking, paging, frames, gesture thresholds
-  ui/       Compose screens: home strip, frames, widget picker, search
+  ui/       Compose screens: home strip, frames, widget picker, hub + peek, search
 docs/       plan, launcher spec, device facts, host setup, runbooks, log
 rom/, scripts/rom/   LineageOS build container (parked until Phase 4)
 ```

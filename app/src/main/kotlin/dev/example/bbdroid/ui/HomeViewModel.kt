@@ -6,6 +6,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.example.bbdroid.data.AppRepository
 import dev.example.bbdroid.data.WidgetRepository
+import dev.example.bbdroid.data.hub.HubItem
+import dev.example.bbdroid.data.hub.HubLive
+import dev.example.bbdroid.data.hub.HubRepository
+import dev.example.bbdroid.domain.HubKind
+import kotlinx.coroutines.launch
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppSearch
 import dev.example.bbdroid.domain.FrameStack
@@ -14,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
@@ -36,6 +42,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Widget id waiting for bind permission / configuration. Lives here so it survives recreation. */
     var pendingWidgetId: Int? = null
+
+    // --- Hub ---
+    val hub = HubRepository(app)
+    val hubItems: StateFlow<List<HubItem>> = hub.items.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _hubAccess = MutableStateFlow(hub.hasAccess())
+    val hubAccess: StateFlow<Boolean> = _hubAccess.asStateFlow()
+    val hubConnected: StateFlow<Boolean> = HubLive.connected
+    fun refreshHubAccess() { _hubAccess.value = hub.hasAccess() }
+
+    /** Hub filters: by app (null = all accounts) and by kind (null = all). */
+    val hubPackage = MutableStateFlow<String?>(null)
+    val hubKind = MutableStateFlow<HubKind?>(null)
+    val hubVisible: StateFlow<List<HubItem>> = combine(hubItems, hubPackage, hubKind) { items, pkg, kind ->
+        items.filter { (pkg == null || it.packageName == pkg) && (kind == null || it.kind == kind.name) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val hubUnread: StateFlow<Int> = hubItems.map { items -> items.count { it.unread } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun openHubItem(item: HubItem, activityContext: android.content.Context) =
+        viewModelScope.launch { hub.open(item, activityContext) }
+    fun setHubRead(item: HubItem, read: Boolean) = viewModelScope.launch { hub.setRead(item, read) }
+    fun deleteHubItem(item: HubItem) = viewModelScope.launch { hub.delete(item) }
+    fun markAllHubRead() = viewModelScope.launch { hub.markAllRead() }
+    fun replyHub(item: HubItem, text: String, done: (Boolean) -> Unit) =
+        viewModelScope.launch { done(hub.reply(item, text)) }
 
     fun removeWidget(id: Int) = widgets.remove(id)
     fun moveWidget(id: Int, delta: Int) = widgets.move(id, delta)

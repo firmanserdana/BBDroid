@@ -27,3 +27,11 @@
 - Verified on emulator: added Digital clock (with its config screen) and Calendar widgets, live updates, both survive an emulator reboot.
 - Emulator quirk: after a reboot the status bar is reported as 63 px with clipped text; app follows the reported insets. Re-check on the Note10.
 - Added README with screenshots (`docs/screenshots/`).
+
+## 2026-11-05: M3 Hub + Peek (emulator)
+- `HubListenerService` (NotificationListenerService) -> Room (`hub.db`, 30-day retention). Live PendingIntents/actions kept in memory only (`HubLive`).
+- Hub UI: account rail with unread badges, kind filters, day headers, unread accent bar; tap opens source (PendingIntent, falls back to app); inline reply (RemoteInput); long-press actions (mark read/unread, delete + dismiss from shade); mark-as-read semantic action forwarded to source app.
+- Peek: bottom bar swipe-up-then-right and left-edge drag (200 dp back-gesture exclusion) reveal the Hub from the left with a spring; >= 40% opens it.
+- Room 2.8.5 + KSP 2.3.13 (works with AGP 9 built-in Kotlin).
+- Verified on emulator: notification reaches Hub in ~210 ms (target < 1 s); SMS via `adb emu sms send` shows in Hub, inline reply sent (in SMS provider as sent); tap opened Messages; revoke access -> prompt; "Open settings" opens BBDroid's Notification Access page; delete works.
+- Bug found and fixed: swipe-to-delete rows also scrolled the home pager; replaced with long-press actions.
