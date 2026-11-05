@@ -17,7 +17,8 @@ Goal: know exactly what device you have, and be able to restore it.
 See `docs/ARCH-SETUP.md`.
 - [ ] adb/fastboot/udev working; `adb devices` lists the phone.
 - [ ] Android SDK + Gradle build a hello-world app that installs on the phone.
-- [ ] Container for AOSP builds prepared (can wait until Phase 4).
+- [x] Container for AOSP builds prepared, then parked (launcher first) (`rom/container/`, `scripts/rom/`; see `docs/runbooks/build-lineage.md`).
+- [x] Emulator (AVD `bbdroid_note10`, Android 16 / API 36 + Play Store, Note10 screen) for development before the device is attached.
 
 ## Phase 2: Tier 1, launcher app (C)
 Spec: `docs/LAUNCHER-SPEC.md`. Works on stock Android, no flashing needed.
@@ -36,7 +37,7 @@ Acceptance: a day of normal use with it as the default home app, no crashes, Hub
 - [ ] C reads the LineageOS wiki's Google apps page for the right package and architecture/Android version (the wiki points to MindTheGapps at the time of writing; verify) and writes the exact steps into the runbook. GApps must be flashed before the first boot of the new ROM, otherwise a clean reinstall is needed.
 - [ ] Verify: boots, Wi-Fi, cellular, camera, fingerprint, S Pen basic, calls, Play Store sign-in, Google services/notifications (needed for the Hub). Record in `docs/LOG.md`.
 - Note: with an unlocked bootloader and custom ROM, Play Integrity may fail, so some banking/wallet apps can refuse to run. Acceptable on a test device; record which apps break.
-- Current official LineageOS for `d1` (Note10) was 22.2 (Android 15) when checked on 2026-11-05; the Note10+ (`d2s`) was ahead at 23.2. Re-verify. Unofficial Android 16 ROMs for `d1` may exist, but only consider them after the official path works.
+- Current official LineageOS for `d1` (Note10) is **23.2 (Android 16)**, per lineage_wiki `d1.yml` (read 2026-11-05; promoted 2026-02-07). Wiki install method is now samloader-rs, not Heimdall. Re-verify before flashing.
 
 ## Phase 4: Tier 2, ROM integration (C writes, U builds/flashes)
 See `docs/ROM-PLAN.md`.

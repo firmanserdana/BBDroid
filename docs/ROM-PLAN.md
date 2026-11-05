@@ -4,14 +4,14 @@ Everything here must be verified against official sources for the user's codenam
 
 ## 0. Facts to verify first (cite each in `docs/DEVICE.md`)
 - Codename: **`d1` (Note10)**, confirmed by the user. Exynos only.
-- Official LineageOS wiki device page: current version and Android base. For `d1` it read 22.2 (Android 15) on 2026-11-05. Build the branch the wiki lists, not the one for other Note 10 models.
-- The `d1` install page: required stock Android version (Android 12 stock was required for `d2s`; confirm for `d1`), recovery flashing method (Heimdall), and sideload steps.
+- Official LineageOS wiki device page: current version and Android base. For `d1` it is 23.2 (Android 16) per lineage_wiki `d1.yml` (read 2026-11-05). Build the branch the wiki lists, not the one for other Note 10 models.
+- The `d1` install page: required stock Android version (Android 12 stock was required for `d2s`; confirm for `d1`), recovery flashing method (wiki now says samloader-rs, since 2026-07-03; read the install page before writing the runbook), and sideload steps.
 - The build guide for the matching Lineage branch: supported host distro, disk, RAM.
 - Device/kernel/vendor repo names and maintainers from the Lineage manifests (`lineage_wiki` device YAML, `android_device_samsung_*`). Record URLs and commit hashes.
 
 ## 1. Baseline build (required before any change)
 1. User prepares the container (`docs/ARCH-SETUP.md` section 4) and storage.
-2. Claude Code writes `scripts/rom/sync.sh` and `scripts/rom/build.sh`:
+2. Claude Code writes `scripts/rom/sync.sh` and `scripts/rom/build.sh` (done 2026-11-05; see `docs/runbooks/build-lineage.md`):
    `repo init` for the verified branch, sync, `breakfast <codename>` (or `lunch`), `brunch`, with `ccache` enabled.
 3. Unmodified build must boot on the phone before applying our patches. If baseline fails, fix that first.
 

@@ -1,0 +1,31 @@
+# BBDroid LineageOS build environment.
+# Package list: LineageOS wiki build guide, lineage_wiki
+# _includes/templates/device_build_before_init.md (fetched from GitHub 2026-11-05).
+# Wiki says builds are "only tested using Ubuntu 20.04 LTS" but recommends the latest LTS;
+# we use 24.04 LTS (noble). For 26.04+ the wiki says replace libxml2 with libxml2-16.
+# d1 versions list includes 20 and older, but we only build lineage-23.2, so the
+# libncurses5 extras for <=20 are not installed.
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bc bison build-essential ccache curl erofs-utils flex g++-multilib gcc-multilib \
+      git git-lfs gnupg gperf imagemagick kmod protobuf-compiler python3-protobuf \
+      lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev lz4 \
+      libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+      squashfs-tools xsltproc xxd zip zlib1g-dev \
+      python-is-python3 ca-certificates unzip sudo procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# repo tool, per wiki: https://storage.googleapis.com/git-repo-downloads/repo
+RUN curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo \
+    && chmod a+x /usr/local/bin/repo
+
+# Reuse Ubuntu's uid-1000 user as "builder" so files on bind mounts belong to the host user.
+RUN usermod -l builder -d /home/builder -m ubuntu && groupmod -n builder ubuntu \
+    && echo 'builder ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/builder
+
+USER builder
+ENV USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=/ccache
+WORKDIR /src
+CMD ["bash", "-l"]

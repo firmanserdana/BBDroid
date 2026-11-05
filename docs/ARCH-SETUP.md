@@ -3,7 +3,7 @@
 Package names change. Run `pacman -Ss <name>` or check the Arch wiki before assuming any name below. Claude Code should verify each one and update this file with what actually worked.
 
 ## Status on this host (verified 2026-11-05)
-Kept minimal on purpose: only what Phases 1 to 3 need. Phase 4 tools (container, `repo`, `ccache`, Heimdall) are deferred.
+Kept minimal on purpose: only what Phases 1 to 3 need. Flashing tools are deferred until Phase 3.
 
 | Item | How | State |
 |---|---|---|
@@ -15,7 +15,10 @@ Kept minimal on purpose: only what Phases 1 to 3 need. Phase 4 tools (container,
 | Docker / Podman | already installed (`docker` service active, user in `docker` group) | ready for Phase 4 |
 | Disk / RAM | 393 GB free on `/`, 38 GB RAM, 109 GB swap, 12 threads | enough for Phase 4 (re-check before then) |
 
-Note: no Android Studio, no emulator, no system images. Add a platform only if the build asks for it.
+| Emulator | `emulator` + Android 16 Play Store x86_64 image, AVD `bbdroid_note10` | installed by Claude |
+| ROM build container | Docker image `bbdroid-lineage-build:24.04` (1.31 GB) from `rom/container/Containerfile` | built, **parked** (no source synced) |
+
+Note: no Android Studio, one system image only. Add a platform only if the build asks for it.
 
 ## 1. Phone connection
 - Packages to look for: `android-tools` (adb, fastboot), `android-udev` (udev rules).
@@ -27,12 +30,18 @@ Note: no Android Studio, no emulator, no system images. Add a platform only if t
 - Android SDK: either Android Studio (AUR `android-studio`) or the command-line tools (AUR `android-sdk-cmdline-tools-latest`).
   Set `ANDROID_HOME`, then use `sdkmanager` to install `platform-tools`, the target `platforms;android-NN`, and matching `build-tools`.
 - Gradle: use the project wrapper (`./gradlew`), do not rely on a system Gradle.
-- Emulator is optional; real-device testing on the Note 10 is the primary loop.
+- **Emulator is the primary loop until the phone is attached** (user decision 2026-11-05):
+  - SDK packages: `emulator`, `system-images;android-36;google_apis_playstore;x86_64` (~1.8 GB). Android 16 = same base as LineageOS 23.2 for d1; Play Store image stands in for GApps.
+  - AVD `bbdroid_note10`: 1080x2280, 420 dpi, 4 GB RAM, hardware keyboard on (Note10 screen size). KVM is available (`/dev/kvm`, user in `kvm` group).
+  - Run: `emulator -avd bbdroid_note10` (in `$ANDROID_HOME/emulator`), then `adb devices` shows `emulator-5554`.
+  - Not possible: running the official d1 LineageOS build in the emulator (ARM64, Exynos-specific kernel/vendor). LineageOS publishes no prebuilt emulator images; its `virtio_*`/emulator targets must be built from full source (lineage_wiki `pages/libvirt-qemu.md`).
+  - Real-device testing on the Note10 comes later and is still required before each milestone is called done.
 
 Smoke test (Claude Code does this in Phase 1): create a minimal Compose app, `./gradlew assembleDebug`, `adb install -r`, launch it, read `adb logcat`.
 
 ## 3. Flashing tools (user runs these, never Claude Code)
-- LineageOS' install guide for Samsung devices uses **Heimdall** to flash the recovery. The guide says the official Heimdall binaries are outdated and links LineageOS-built ones; use those. Arch's packaged `heimdall` may be older, so check.
+- **Update 2026-11-05:** the d1 wiki entry now uses **samloader-rs** (`install_method: samloader_rs`, changed 2026-07-03). Read the d1 install page before installing anything; the Heimdall notes below are historical.
+- LineageOS' install guide for Samsung devices used **Heimdall** to flash the recovery. The guide says the official Heimdall binaries are outdated and links LineageOS-built ones; use those. Arch's packaged `heimdall` may be older, so check.
 - Alternative is Odin on a Windows machine or VM; only if Heimdall fails.
 - Stock firmware download: use a trustworthy tool, verify checksums; record the exact version in `docs/DEVICE.md`.
 

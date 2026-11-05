@@ -17,7 +17,7 @@ Arch Linux PC. Setup steps are in `docs/ARCH-SETUP.md`. AOSP/LineageOS builds ru
 
 ## Hard rules
 - **Never run flashing or unlocking commands yourself.** That means anything with `fastboot flash`, `fastboot erase`,
-  `heimdall flash`, `odin`, `dd` to a device, or `adb reboot download`/`bootloader`. Write the exact commands in
+  `heimdall flash`, `samloader-rs`/Odin-style flashing, `odin`, `dd` to a device, or `adb reboot download`/`bootloader`. Write the exact commands in
   `docs/runbooks/` and let the user run them. The user may confirm a command is safe to run.
 - **Never invent device facts.** Repository names, branch names, partition names and flash steps must be
   verified against the official LineageOS wiki page for the user's exact codename (`d1`, `d2s`, `d2x`) or the
@@ -45,7 +45,7 @@ adb logcat -s BBDroid
 
 ## Decisions already made by the user
 - The phone is a **test device** (not a daily driver), so flashing risk is accepted, but still follow the safety rules.
-- Model confirmed by user: **Galaxy Note10, codename `d1`** (SM-N970F, Exynos). Official LineageOS for `d1` was **22.2 (Android 15)** per the wiki when checked (2026-11-05); re-verify. Do not assume the Note10+ (`d2s`, 23.2 / Android 16) status applies.
+- Model confirmed by user: **Galaxy Note10, codename `d1`** (SM-N970F, Exynos). Official LineageOS for `d1` is **23.2 (Android 16)**, promoted 2026-02-07 (source: lineage_wiki `_data/devices/d1.yml` on GitHub, read 2026-11-05; the wiki site itself returns 403 to automated fetches). An earlier note said 22.2; that was outdated. Re-verify before building or flashing.
 - Google apps (GApps) must be fully supported: install a GApps package on the custom ROM and make the launcher work with Google services.
 
 ## Reference
