@@ -33,11 +33,20 @@ object MailNotifier {
         }
     }
 
+    /** Notifications allowed. POST_NOTIFICATIONS only exists from Android 13; on 12 (Note10 stock) the app setting decides. */
     fun canPost(context: Context) =
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+        (android.os.Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+    /** Android 13+ asks; earlier versions have no runtime permission for this. */
+    fun needsRuntimePermission(context: Context) = android.os.Build.VERSION.SDK_INT >= 33 && !canPost(context)
+
+    /** True while the Hub is on screen: new mail shows up there, so no alert sound or popup. */
+    @Volatile var hubOnScreen = false
+
     fun notifyNew(context: Context, account: MailAccount, items: List<HubItem>) {
+        if (hubOnScreen) return
         if (!account.notify || account.hidePackage != null || !canPost(context)) return
         ensureChannel(context)
         val nm = NotificationManagerCompat.from(context)
@@ -57,7 +66,7 @@ object MailNotifier {
                 .setAutoCancel(true)
                 .setContentIntent(openIntent(context, item.key))
                 .build()
-            runCatching { nm.notify(item.key, 0, n) } // SecurityException if the permission was just revoked
+            try { nm.notify(item.key, 0, n) } catch (_: SecurityException) { return } // permission revoked meanwhile
         }
         val summary = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_bb_mail)
@@ -66,7 +75,7 @@ object MailNotifier {
             .setGroup(group).setGroupSummary(true).setAutoCancel(true)
             .setContentIntent(openIntent(context, null))
             .build()
-        runCatching { nm.notify(group, 0, summary) }
+        try { nm.notify(group, 0, summary) } catch (_: SecurityException) { }
     }
 
     /** Clears an item's alert once it was read in the Hub. */

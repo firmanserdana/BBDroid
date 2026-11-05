@@ -56,7 +56,9 @@ object Outbox {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+        // Never REPLACE: cancelling a running flush mid-send could send the same mail twice. A queued run picks up
+        // everything waiting; a running one gets a follow-up run chained after it.
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     /** Sends what's waiting. True when something retryable is still left (the worker then retries with backoff). */

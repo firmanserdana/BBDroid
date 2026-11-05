@@ -115,12 +115,14 @@ private fun Header(s: QsState) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1_000L * (60 - (now / 1000) % 60)); now = System.currentTimeMillis() } }
     val date = remember(now) { Date(now) }
+    // Observable locale: the date pattern follows a language change without restarting.
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
         Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(date), color = BB.Text, fontSize = 34.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.width(12.dp))
         Text(
             android.text.format.DateFormat.format(
-                android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEMMMd"), date,
+                android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), date,
             ).toString(),
             color = BB.Muted, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(bottom = 6.dp),
         )

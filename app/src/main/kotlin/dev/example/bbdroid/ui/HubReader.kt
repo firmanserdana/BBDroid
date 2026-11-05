@@ -285,6 +285,8 @@ private fun MailBody(item: HubItem, meta: dev.example.bbdroid.data.mail.MailMeta
 @Composable
 private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit, modifier: Modifier) {
     val link by androidx.compose.runtime.rememberUpdatedState(onLink)
+    // Read on WebView's network thread, so not a view property.
+    val allowRemote = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     androidx.compose.ui.viewinterop.AndroidView(
         modifier = modifier.background(androidx.compose.ui.graphics.Color.White, LocalBBShapes.current.control),
         factory = { ctx ->
@@ -305,7 +307,7 @@ private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit
                     override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
                         // Nothing leaves the phone until the user asks for images.
                         val scheme = request.url.scheme.orEmpty()
-                        return if (!(tag as Boolean) && (scheme == "http" || scheme == "https"))
+                        return if (!allowRemote.get() && (scheme == "http" || scheme == "https"))
                             android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                         else null
                     }
@@ -315,7 +317,7 @@ private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit
         update = { web ->
             val key = "${html.hashCode()}-$images"
             if (web.getTag(R_TAG_KEY) != key) {
-                web.tag = images
+                allowRemote.set(images)
                 web.settings.blockNetworkImage = !images
                 web.settings.blockNetworkLoads = !images
                 web.setTag(R_TAG_KEY, key)

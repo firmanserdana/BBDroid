@@ -108,6 +108,7 @@ fun HomeScreen(
     val mailAccountList by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
     val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
     val hubQuery by viewModel.hubQuery.collectAsStateWithLifecycle()
+    val hubSearchOpen by viewModel.hubSearchOpen.collectAsStateWithLifecycle()
     val hubPriorityOnly by viewModel.hubPriorityOnly.collectAsStateWithLifecycle()
     val priority by viewModel.priority.collectAsStateWithLifecycle()
     val threadCounts by viewModel.hubThreadCounts.collectAsStateWithLifecycle()
@@ -182,6 +183,8 @@ fun HomeScreen(
         loadingOlder = loadingOlder,
         query = hubQuery,
         onQuery = { viewModel.hubQuery.value = it },
+        searchOpen = hubSearchOpen,
+        onSearchOpen = { if (it) viewModel.hubSearchOpen.value = true else viewModel.closeHubSearch() },
         priorityOnly = hubPriorityOnly,
         onPriorityOnly = { viewModel.hubPriorityOnly.value = it },
         isPriority = { dev.example.bbdroid.data.hub.HubSettings.priorityKey(it) in priority },
@@ -266,6 +269,7 @@ fun HomeScreen(
             editMode -> viewModel.setEditMode(false)
             composeDraft != null && pager.currentPage == HomePages.HUB -> viewModel.closeCompose()
             hubReading != null && pager.currentPage == HomePages.HUB -> viewModel.closeHubReader()
+            (hubSearchOpen || hubQuery.isNotEmpty()) && pager.currentPage == HomePages.HUB -> viewModel.closeHubSearch()
             else -> goHome()
         }
     }
@@ -280,6 +284,11 @@ fun HomeScreen(
         } else {
             peek.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         }
+    }
+    // No new-mail alerts while the Hub itself is showing (the mail appears right there).
+    androidx.lifecycle.compose.LifecycleResumeEffect(pager.currentPage) {
+        dev.example.bbdroid.data.mail.MailNotifier.hubOnScreen = pager.currentPage == HomePages.HUB
+        onPauseOrDispose { dev.example.bbdroid.data.mail.MailNotifier.hubOnScreen = false }
     }
     // Fresh mail when the Hub comes into view (pager or Peek); throttled in the ViewModel.
     LaunchedEffect(pager.currentPage) {

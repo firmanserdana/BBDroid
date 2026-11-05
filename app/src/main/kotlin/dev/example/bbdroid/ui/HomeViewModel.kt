@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
@@ -83,6 +84,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val hubKind = MutableStateFlow<HubKind?>(null)
     val hubPriorityOnly = MutableStateFlow(false)
     val hubQuery = MutableStateFlow("")
+    val hubSearchOpen = MutableStateFlow(false)
+    fun closeHubSearch() { hubSearchOpen.value = false; hubQuery.value = "" }
 
     // Priority Hub: senders whose items are marked and can be listed on their own.
     private val _priority = MutableStateFlow(HubSettings.priority(app))
@@ -121,7 +124,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             else { counts[head] = counts.getValue(head) + 1; false }
         }
         Threads(visible, counts.filterValues { it > 1 })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Threads(emptyList(), emptyMap()))
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default) // JSON-heavy; keep it off the main thread
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Threads(emptyList(), emptyMap()))
 
     val hubVisible: StateFlow<List<HubItem>> = hubThreads.map { it.visible }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val hubThreadCounts: StateFlow<Map<String, Int>> = hubThreads.map { it.counts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
@@ -274,7 +278,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         draftSave = viewModelScope.launch { kotlinx.coroutines.delay(400); prefs.edit().putString(KEY_DRAFT, draft.encode()).apply() }
     }
     /** Compose button: reopens the saved draft if there is one. */
-    fun compose(defaultAccount: String) = openCompose(savedDraft.value ?: ComposeDraft(defaultAccount))
+    fun compose(defaultAccount: String) {
+        // A draft from an account that was removed since moves to the current one.
+        val draft = savedDraft.value?.let { d -> if (mailAccounts.get(d.accountId) == null) d.copy(accountId = defaultAccount) else d }
+        openCompose(draft ?: ComposeDraft(defaultAccount))
+    }
     private fun openCompose(draft: ComposeDraft) {
         val old = savedDraft.value
         if (old != null && old != draft && !old.isEmpty) hubMessage.value = "Your earlier draft was replaced"

@@ -111,6 +111,8 @@ class HubUi(
     // Search, Priority Hub, conversations
     val query: String = "",
     val onQuery: (String) -> Unit = {},
+    val searchOpen: Boolean = false,
+    val onSearchOpen: (Boolean) -> Unit = {},
     val priorityOnly: Boolean = false,
     val onPriorityOnly: (Boolean) -> Unit = {},
     val isPriority: (HubItem) -> Boolean = { false },
@@ -168,9 +170,8 @@ fun HubPage(ui: HubUi) {
                     color = BB.Text, fontSize = 22.sp, fontWeight = FontWeight.Light,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                var searching by searchState
-                ActionItem(BBIcons.search, "Search", tint = if (searching || ui.query.isNotEmpty()) BB.Accent else BB.Text) {
-                    searching = !searching; if (!searching) ui.onQuery("")
+                ActionItem(BBIcons.search, "Search", tint = if (ui.searchOpen || ui.query.isNotEmpty()) BB.Accent else BB.Text) {
+                    ui.onSearchOpen(!ui.searchOpen)
                 }
                 if (ui.mailAccounts.isNotEmpty()) {
                     // Write from the selected account, else the first one. An unsent draft reopens first.
@@ -183,13 +184,15 @@ fun HubPage(ui: HubUi) {
             }
             HorizontalDivider(color = BB.Accent, thickness = 2.dp)
             HubMessage(ui)
-            if (ui.query.isNotEmpty() || searchOpen(ui)) {
+            if (ui.query.isNotEmpty() || ui.searchOpen) {
+                val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                 BBTextField(
                     ui.query, ui.onQuery, "Search the Hub",
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).focusRequester(searchFocus),
                     leadingIcon = BBIcons.search,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 )
                 androidx.compose.runtime.LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { searchFocus.requestFocus() } }
             }
@@ -307,9 +310,6 @@ private fun KindFilter(selected: HubKind?, priorityOnly: Boolean, onSelect: (Hub
     HorizontalDivider(color = BB.Divider)
 }
 
-/** The search field stays open while there's a query or the user opened it. */
-private val searchState = androidx.compose.runtime.mutableStateOf(false)
-private fun searchOpen(@Suppress("UNUSED_PARAMETER") ui: HubUi) = searchState.value
 
 /** Mail waiting to go out (offline), or a waiting mail that failed for good. */
 @Composable

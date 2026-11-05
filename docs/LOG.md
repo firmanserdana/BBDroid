@@ -172,3 +172,19 @@
   "kickoff" found both thread mails; Priority tab showed only the starred sender; draft survived force-stop.
 - Not verified: Microsoft sign-in (no app registration), Gmail paths, contact photos (no contacts with photos on the emulator),
   TLS servers, phone. First swipe after an app restart is sometimes ignored on the emulator (seen twice; to investigate).
+
+## 2026-11-06: Bug fixes and hardening
+- Release builds were broken for mail: R8 removed the IMAP/SMTP providers that Angus Mail loads by name, so every sync failed
+  with "imap" (debug builds hid it). Added app/proguard-rules.pro; verified a minified, signed release build syncs and sends
+  on the emulator. Release now also shrinks resources.
+- New-mail alerts never fired on Android 12 (the Note10's stock version): the code required POST_NOTIFICATIONS, which only
+  exists from Android 13. Now checked only on 13+; the permission prompt too.
+- Outbox: scheduling used REPLACE, which could cancel a running send and send the same mail twice; now APPEND_OR_REPLACE.
+- Hub list grouping/filtering (JSON parsing of every item) moved off the main thread.
+- No new-mail alert while the Hub is on screen (verified: 0 alerts on the Hub, 1 on Frames). Back closes Hub search before
+  leaving the Hub; the keyboard's search key hides the keyboard; search state moved into the ViewModel.
+- A draft from a removed account moves to the current account; WebView image blocking no longer reads a view property from
+  the network thread; locale-aware date in quick settings (lint error NonObservableLocale).
+- Lint: 0 errors (was 4).
+- "First swipe ignored": not reproducible in 13 attempts at 1-6 s after cold start or reinstall. Both earlier cases came right
+  after a reinstall, when Android restarts the home app; likely the swipe arrived before the window had focus. Recheck on the phone.

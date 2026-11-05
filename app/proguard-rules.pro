@@ -1,0 +1,14 @@
+# Angus Mail / Jakarta Mail find their IMAP/SMTP implementations by class name (META-INF/javamail.providers and
+# ServiceLoader), which R8 can't see. Without these rules a release build fails every sync with
+# "NoSuchProviderException: imap" (seen on the emulator 2026-11-06).
+-keep class org.eclipse.angus.mail.** { *; }
+-keep class org.eclipse.angus.activation.** { *; }
+-keep class jakarta.mail.** { *; }
+-keep class jakarta.activation.** { *; }
+-dontwarn org.eclipse.angus.**
+-dontwarn jakarta.mail.**
+-dontwarn jakarta.activation.**
+# Optional parts of the library that are not on Android.
+-dontwarn java.awt.**
+-dontwarn javax.security.sasl.**
+-dontwarn javax.naming.**

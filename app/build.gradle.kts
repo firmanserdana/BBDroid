@@ -13,7 +13,7 @@ android {
         minSdk = 31
         targetSdk = 37
         versionCode = 1
-        versionName = "0.10.0"
+        versionName = "0.10.1"
         // Microsoft (Outlook) mail sign-in: your Entra app's client id, from ~/.gradle/gradle.properties or
         // -Pbbdroid.msClientId=... (docs/runbooks/microsoft-mail-setup.md). Empty = the option shows as not set up.
         buildConfigField("String", "MS_CLIENT_ID", "\"${(project.findProperty("bbdroid.msClientId") as String?).orEmpty()}\"")
@@ -22,7 +22,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {

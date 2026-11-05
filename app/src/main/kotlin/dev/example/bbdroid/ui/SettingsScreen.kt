@@ -97,7 +97,9 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { }
     fun notifyPermission() {
-        if (!dev.example.bbdroid.data.mail.MailNotifier.canPost(context)) notifyLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && dev.example.bbdroid.data.mail.MailNotifier.needsRuntimePermission(context)) {
+            notifyLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun finishGmail(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
