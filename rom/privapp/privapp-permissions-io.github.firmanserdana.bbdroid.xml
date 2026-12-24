@@ -9,5 +9,6 @@
         <permission name="android.permission.MONITOR_INPUT" />
         <permission name="android.permission.STATUS_BAR_SERVICE" />
         <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+        <permission name="android.permission.INTERNAL_SYSTEM_WINDOW" />
     </privapp-permissions>
 </permissions>

@@ -92,7 +92,7 @@ private const val GRID_ROWS = 5
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    homePressed: Flow<Unit>,
+    homePressed: Flow<Boolean>,
     onAddWidget: (AppWidgetProviderInfo) -> Unit,
 ) {
     val context = LocalContext.current
@@ -144,6 +144,7 @@ fun HomeScreen(
     val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
+    val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
     val shapes = remember(cornerRadius, shadows) { BBShapes(cornerRadius, shadows) }
     val launchSource = remember { LaunchSource() }
     val view = LocalView.current
@@ -256,7 +257,8 @@ fun HomeScreen(
     }
     fun releaseQs() = setQs(qs.value >= GestureConfig.QS_OPEN_FRACTION)
 
-    fun goHome() {
+    fun goHome(fromSwipeUp: Boolean = false) {
+        val hadOverlay = searchOpen || settingsOpen || editMode || pickerOpen || qs.value > 0f
         searchOpen = false
         scope.launch { qs.snapTo(0f) }
         viewModel.setQuery("")
@@ -264,7 +266,12 @@ fun HomeScreen(
         viewModel.setSettingsOpen(false)
         hub.closeReader()
         hub.closeCompose()
-        scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
+        val target = if (fromSwipeUp && !hadOverlay) {
+            HomePages.swipeUpTarget(pager.currentPage, hasFrames, swipeUpToApps)
+        } else {
+            HomePages.landing(if (hasFrames) 1 else 0)
+        }
+        scope.launch { pager.animateScrollToPage(target) }
     }
     fun launch(app: AppEntry) {
         // Zoom the app open from the tile/frame that was tapped (BB10-style), when we know where it was.
@@ -285,7 +292,7 @@ fun HomeScreen(
     }
 
     val latestGoHome by rememberUpdatedState(::goHome)
-    LaunchedEffect(homePressed) { homePressed.collect { latestGoHome() } }
+    LaunchedEffect(homePressed) { homePressed.collect { latestGoHome(it) } }
     // A new-mail notification was tapped: show the Hub (the reader is already pointed at the mail).
     LaunchedEffect(Unit) {
         hub.showRequests.collect {
@@ -422,7 +429,7 @@ fun HomeScreen(
                             bottomDragUpPx = 0f
                             when {
                                 peeking -> releasePeek()
-                                triggered -> goHome()
+                                triggered -> goHome(fromSwipeUp = true)
                             }
                         },
                         onDragCancel = {

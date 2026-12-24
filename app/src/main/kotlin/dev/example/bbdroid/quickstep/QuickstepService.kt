@@ -1,5 +1,6 @@
 package dev.example.bbdroid.quickstep
 
+import android.app.ActivityOptions
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ import android.view.InputEvent
 import android.view.InputMonitor
 import android.view.MotionEvent
 import android.view.WindowManager
+import dev.example.bbdroid.R
 import dev.example.bbdroid.data.RecentsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,7 @@ class QuickstepService : Service() {
     private val binder = OverviewProxyBinder()
 
     private lateinit var recents: RecentsRepository
+    private lateinit var swipeOverlay: SwipeUpOverlay
     private var inputMonitor: InputMonitor? = null
     private var inputReceiver: BatchedInputEventReceiver? = null
     private var switchIndex = 0
@@ -48,6 +51,7 @@ class QuickstepService : Service() {
     override fun onCreate() {
         super.onCreate()
         recents = RecentsRepository(applicationContext)
+        swipeOverlay = SwipeUpOverlay(this)
         Log.i(TAG, "QuickstepService created")
         startGestureMonitor()
     }
@@ -105,6 +109,7 @@ class QuickstepService : Service() {
         runCatching { inputMonitor?.dispose() }
         inputMonitor = null
         detector.reset()
+        if (::swipeOverlay.isInitialized) swipeOverlay.dismiss()
     }
 
     private fun handleInputEvent(event: InputEvent, monitor: InputMonitor) {
@@ -123,6 +128,11 @@ class QuickstepService : Service() {
             blocked = isBlockedBySysUi(sysUiStateFlags),
             homeResumed = homeResumed,
         )
+        if (!homeResumed && action == GestureAction.NONE) {
+            swipeOverlay.update(detector.dragUpProgress)
+        } else {
+            swipeOverlay.dismiss()
+        }
         if (action != GestureAction.NONE) {
             Log.i(TAG, "Quickstep gesture: $action (homeResumed=$homeResumed)")
         }
@@ -132,7 +142,7 @@ class QuickstepService : Service() {
                 runCatching { monitor.pilferPointers() }
                 tickHaptic()
                 switchIndex = 0
-                goHome()
+                goHome(fromSwipeUp = true)
             }
             GestureAction.SWITCH_PREV -> {
                 runCatching { monitor.pilferPointers() }
@@ -156,13 +166,21 @@ class QuickstepService : Service() {
         }
     }
 
-    private fun goHome() {
+    private fun goHome(fromSwipeUp: Boolean = false) {
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_HOME)
             .setPackage(packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            .putExtra(EXTRA_FROM_SWIPE_UP, fromSwipeUp)
+        val options = if (!homeResumed) {
+            runCatching {
+                ActivityOptions.makeCustomAnimation(this, R.anim.bb_home_enter, R.anim.bb_app_minimize_exit).toBundle()
+            }.getOrNull()
+        } else {
+            null
+        }
         runCatching {
-            startActivity(intent)
+            startActivity(intent, options)
         }.onFailure {
             Log.w(TAG, "Failed to launch HomeActivity from QuickstepService: ${it.message}")
         }
@@ -216,6 +234,8 @@ class QuickstepService : Service() {
         private const val TRANSACTION_ON_OVERVIEW_SHOWN = 8
         private const val TRANSACTION_ON_INITIALIZE = 13
         private const val TRANSACTION_ON_SYSTEM_UI_STATE_CHANGED = 17
+
+        const val EXTRA_FROM_SWIPE_UP = "from_swipe_up"
 
         @Volatile
         var homeResumed: Boolean = false

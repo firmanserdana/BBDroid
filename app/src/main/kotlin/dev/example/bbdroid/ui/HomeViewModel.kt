@@ -146,6 +146,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val shadows: StateFlow<Boolean> = _shadows.asStateFlow()
     fun setShadows(on: Boolean) { _shadows.value = on; prefs.edit { putBoolean(KEY_SHADOWS, on) } }
 
+    // Optional Android-style behavior: swiping up while already on Active Frames opens the App Grid.
+    private val _swipeUpToApps = MutableStateFlow(prefs.getBoolean(KEY_SWIPE_UP_TO_APPS, false))
+    val swipeUpToApps: StateFlow<Boolean> = _swipeUpToApps.asStateFlow()
+    fun setSwipeUpToApps(on: Boolean) { _swipeUpToApps.value = on; prefs.edit { putBoolean(KEY_SWIPE_UP_TO_APPS, on) } }
+
     /** Short message for the user after a backup action (null = none). */
     val backupMessage = MutableStateFlow<String?>(null)
     private val backup = LayoutBackup(app, widgets)
@@ -157,6 +162,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 mapOf(
                     KEY_MONO_ICONS to _monoIcons.value, KEY_WALLPAPER to _wallpaper.value,
                     KEY_CORNER_RADIUS to _cornerRadius.value.toDouble(), KEY_SHADOWS to _shadows.value,
+                    KEY_SWIPE_UP_TO_APPS to _swipeUpToApps.value,
                 ),
             )
             "Layout saved"
@@ -171,6 +177,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             setWallpaper(parsed.look.optBoolean(KEY_WALLPAPER, _wallpaper.value))
             setCornerRadius(parsed.look.optDouble(KEY_CORNER_RADIUS, _cornerRadius.value.toDouble()).toFloat())
             setShadows(parsed.look.optBoolean(KEY_SHADOWS, _shadows.value))
+            setSwipeUpToApps(parsed.look.optBoolean(KEY_SWIPE_UP_TO_APPS, _swipeUpToApps.value))
             val (added, skipped) = backup.restoreWidgets(parsed.widgetProviders)
             "Restored ${parsed.frames.size} frames and $added widgets" +
                 if (skipped > 0) "; $skipped widgets need to be added again" else ""
@@ -201,5 +208,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_WALLPAPER = "wallpaper"
         private const val KEY_CORNER_RADIUS = "corner_radius"
         private const val KEY_SHADOWS = "shadows"
+        private const val KEY_SWIPE_UP_TO_APPS = "swipe_up_to_apps"
     }
 }

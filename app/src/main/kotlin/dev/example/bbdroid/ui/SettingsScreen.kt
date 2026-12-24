@@ -66,6 +66,7 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
+    val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
     val hub = viewModel.hub
     val readInHub by hub.readInHub.collectAsStateWithLifecycle()
     val retention by hub.retentionDays.collectAsStateWithLifecycle()
@@ -256,6 +257,10 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Link("Restore layout…") { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
 
             Section("Gestures")
+            Option("Swipe up on Active Frames", "Jump to Apps when swiping up while already on Active Frames.") {
+                Choice("Stay on Frames", !swipeUpToApps) { viewModel.setSwipeUpToApps(false) }
+                Choice("Open Apps", swipeUpToApps) { viewModel.setSwipeUpToApps(true) }
+            }
             Text(
                 "Pull down below the status bar: quick settings. Swipe up on the bottom bar: back to Frames. " +
                     "Swipe up then right, or drag from the left edge: Peek at the Hub. Long-press a frame: edit.",

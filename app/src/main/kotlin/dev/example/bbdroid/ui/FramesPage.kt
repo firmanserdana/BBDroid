@@ -126,11 +126,15 @@ fun FramesPage(
             }
             if (recentFrames.isNotEmpty()) {
                 items(recentFrames, key = { "r${it.taskId}" }) { recent ->
-                    RecentFrameCard(recent, hubSummary(recent.packageName), editMode, onOpenRecent, onCloseRecent, enterEdit)
+                    Box(Modifier.animateItem()) {
+                        RecentFrameCard(recent, hubSummary(recent.packageName), editMode, onOpenRecent, onCloseRecent, enterEdit)
+                    }
                 }
             } else {
                 items(frames, key = { "a${it.key}" }) { app ->
-                    AppFrameCard(app, apps, hubSummary(app.packageName), editMode, onOpen, onClose, enterEdit)
+                    Box(Modifier.animateItem()) {
+                        AppFrameCard(app, apps, hubSummary(app.packageName), editMode, onOpen, onClose, enterEdit)
+                    }
                 }
             }
         }

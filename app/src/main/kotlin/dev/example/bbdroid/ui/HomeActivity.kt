@@ -27,8 +27,8 @@ class HomeActivity : ComponentActivity() {
 
     private val viewModel: HomeViewModel by viewModels()
 
-    /** Fires when Home is pressed while BBDroid is already showing (return to Frames, close Search). */
-    private val homePressed = MutableSharedFlow<Unit>(
+    /** Fires when Home is pressed or swiped up while BBDroid is already showing (true = from swipe-up). */
+    private val homePressed = MutableSharedFlow<Boolean>(
         extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
@@ -82,7 +82,8 @@ class HomeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            homePressed.tryEmit(Unit)
+            val fromSwipeUp = intent.getBooleanExtra(dev.example.bbdroid.quickstep.QuickstepService.EXTRA_FROM_SWIPE_UP, false)
+            homePressed.tryEmit(fromSwipeUp)
         }
         handleIntent(intent)
     }

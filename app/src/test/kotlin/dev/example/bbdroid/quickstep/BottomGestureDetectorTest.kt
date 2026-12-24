@@ -1,6 +1,7 @@
 package dev.example.bbdroid.quickstep
 
 import android.view.MotionEvent
+import dev.example.bbdroid.domain.HomePages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,5 +106,43 @@ class BottomGestureDetectorTest {
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_DOWN, 540f, pillY, homeResumed = true))
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, 740f, pillY - 200f, homeResumed = true))
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_UP, 740f, pillY - 200f, homeResumed = true))
+    }
+
+    @Test
+    fun dragUpProgressRampsAndResets() {
+        val d = BottomGestureDetector()
+        assertEquals(0f, d.dragUpProgress, 0.001f)
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_DOWN, 540f, screenHeight - 20f))
+        assertEquals(0f, d.dragUpProgress, 0.001f)
+        // Halfway up (18dp < 36dp threshold).
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, 540f, screenHeight - 20f - 18f * density))
+        assertTrue(d.dragUpProgress in 0.45f..0.55f)
+        // Past threshold triggers GO_HOME and progress >= 1.
+        assertEquals(GestureAction.GO_HOME, event(d, MotionEvent.ACTION_MOVE, 540f, screenHeight - 20f - 42f * density))
+        assertTrue(d.dragUpProgress >= 1f)
+        // UP resets progress.
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_UP, 540f, screenHeight - 20f - 42f * density))
+        assertEquals(0f, d.dragUpProgress, 0.001f)
+        // CANCEL also resets progress.
+        event(d, MotionEvent.ACTION_DOWN, 540f, screenHeight - 20f)
+        event(d, MotionEvent.ACTION_MOVE, 540f, screenHeight - 20f - 18f * density)
+        assertTrue(d.dragUpProgress > 0f)
+        event(d, MotionEvent.ACTION_CANCEL, 540f, screenHeight - 20f - 18f * density)
+        assertEquals(0f, d.dragUpProgress, 0.001f)
+    }
+
+    @Test
+    fun swipeUpTargetRespectsOptionalAppsToggle() {
+        // Default BB10 behavior (toggle off): always lands on Frames when frames exist, else Apps.
+        assertEquals(HomePages.FRAMES, HomePages.swipeUpTarget(HomePages.FRAMES, hasFrames = true, swipeUpToApps = false))
+        assertEquals(HomePages.FRAMES, HomePages.swipeUpTarget(HomePages.HUB, hasFrames = true, swipeUpToApps = false))
+        assertEquals(HomePages.FRAMES, HomePages.swipeUpTarget(HomePages.FIRST_APPS, hasFrames = true, swipeUpToApps = false))
+        assertEquals(HomePages.FIRST_APPS, HomePages.swipeUpTarget(HomePages.HUB, hasFrames = false, swipeUpToApps = false))
+
+        // Toggle on: swiping up while already on Active Frames jumps to the App Grid.
+        assertEquals(HomePages.FIRST_APPS, HomePages.swipeUpTarget(HomePages.FRAMES, hasFrames = true, swipeUpToApps = true))
+        assertEquals(HomePages.FRAMES, HomePages.swipeUpTarget(HomePages.HUB, hasFrames = true, swipeUpToApps = true))
+        assertEquals(HomePages.FRAMES, HomePages.swipeUpTarget(HomePages.FIRST_APPS, hasFrames = true, swipeUpToApps = true))
+        assertEquals(HomePages.FIRST_APPS, HomePages.swipeUpTarget(HomePages.FIRST_APPS, hasFrames = false, swipeUpToApps = true))
     }
 }

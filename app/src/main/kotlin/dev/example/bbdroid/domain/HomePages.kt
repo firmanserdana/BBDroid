@@ -12,4 +12,8 @@ object HomePages {
 
     /** Where Home lands: Frames if any frames are open, else the first app page (BB10 behaviour). */
     fun landing(frameCount: Int): Int = if (frameCount > 0) FRAMES else FIRST_APPS
+
+    /** Target page for a swipe-up gesture when no overlay is open. */
+    fun swipeUpTarget(currentPage: Int, hasFrames: Boolean, swipeUpToApps: Boolean): Int =
+        if (swipeUpToApps && currentPage == FRAMES) FIRST_APPS else landing(if (hasFrames) 1 else 0)
 }

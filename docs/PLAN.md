@@ -46,12 +46,12 @@ See `docs/ROM-PLAN.md` and `docs/runbooks/privapp-install.md`.
 - [ ] Theme overlays (RRO), fonts, boot animation; full ROM local manifest + patch set (optional).
 
 ## Next Up (Post-Tier 2)
-- [ ] **Per-app KernelSU App Profile** (U): re-enable global **Umount modules** in KernelSU-Next Settings and disable it only for `io.github.firmanserdana.bbdroid` so banking apps (e.g., Revolut) stay hidden from mounted module files.
-- [ ] **Re-enable screen lock** (U): turn device PIN/biometric lock back on after testing.
-- [ ] **Interactive BB10 minimize animation** (C): add a smooth shrinking-window transition / live drag feedback when swiping up from apps via `QuickstepService`.
-- [ ] **Optional swipe-up on Active Frames → App Grid** (C): optional Settings toggle so swiping up while already on Active Frames jumps to the App Grid.
-- [ ] **Connect real email accounts in Hub** (U/C): verify IMAP/SMTP on a real provider, Gmail API OAuth (`docs/runbooks/gmail-api-setup.md`), and Microsoft Outlook (`docs/runbooks/microsoft-mail-setup.md`).
-- [ ] **24 h battery soak & real-world polish** (U/C): measure overnight idle drain with `priv-app` + `QuickstepService` active, and tune Active Frames layout/gestures from daily use.
+- [x] **Per-app KernelSU App Profile** (U/C): global **Umount modules** is ON again in KernelSU-Next Settings, with a Custom App Profile on `io.github.firmanserdana.bbdroid` (Superuser OFF, **Umount modules = OFF**). Verified after reboot: BBDroid launches cleanly with all 9 priv-app permissions and zero Revolut crashes in `logcat`.
+- [~] **Re-enable screen lock** (U): `svc power stayon false` restored and Android's screen lock chooser (`SET_NEW_PASSWORD`) opened on device; enter your own PIN/biometric to finish.
+- [x] **Interactive BB10 minimize animation** (C): added `bb_home_enter.xml` / `bb_app_minimize_exit.xml`, `Modifier.animateItem()` on Active Frame cards, `dragUpProgress` in `BottomGestureDetector`, and non-touchable `SwipeUpOverlay` (`TYPE_NAVIGATION_BAR_PANEL`, `INTERNAL_SYSTEM_WINDOW`). Verified mid-drag rising white→cyan bar over Settings and clean minimize transitions.
+- [x] **Optional swipe-up on Active Frames → App Grid** (C): added `HomePages.swipeUpTarget`, `swipeUpToApps` setting (backed up in `LayoutBackup`), `EXTRA_FROM_SWIPE_UP` wiring, and **Settings → Gestures → Swipe up on Active Frames** (`Stay on Frames` / `Open Apps`). Verified live toggle round-trip on Note 10 (default left on `Stay on Frames`).
+- [~] **Connect real email accounts in Hub** (U/C): Notification Access (`HubListenerService`) enabled and verified (`Hub listener connected`); IMAP/Gmail/Microsoft options and `Add email account` form verified on Android 15 `priv-app`. Waiting for user to sign into a personal mailbox / configure OAuth (`docs/runbooks/gmail-api-setup.md`, `docs/runbooks/microsoft-mail-setup.md`).
+- [~] **24 h battery soak & real-world polish** (U/C): added `scripts/device/battery-soak-check.sh` and reset `batterystats`/`gfxinfo` baseline on Note 10 (`0%` idle CPU, `0` app wakelocks, `0` WebViews). Re-run `./scripts/device/battery-soak-check.sh` after 24 h of normal use.
 
 ## Phase 5: Tier 3, SystemUI fork (stretch)
 Only after Phase 4 is stable. System-wide Peek, Hub and card switcher in SystemUI/Launcher3 Quickstep. Re-plan before starting.

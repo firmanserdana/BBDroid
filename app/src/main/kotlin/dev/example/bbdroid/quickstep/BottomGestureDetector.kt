@@ -42,6 +42,10 @@ class BottomGestureDetector {
     private var downX = 0f
     private var downY = 0f
 
+    /** Normalized upward drag progress (0f..1.5f) while tracking outside Home, for live overlay feedback. */
+    var dragUpProgress: Float = 0f
+        private set
+
     fun onMotionEvent(
         actionMasked: Int,
         x: Float,
@@ -58,6 +62,7 @@ class BottomGestureDetector {
         return when (actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 decided = false
+                dragUpProgress = 0f
                 if (!blocked && screenHeight > 0 && y >= screenHeight - edgeHeightPx) {
                     tracking = true
                     downX = x
@@ -73,6 +78,11 @@ class BottomGestureDetector {
                 val dx = x - downX
                 val dy = y - downY
                 if (!homeResumed) {
+                    dragUpProgress = if (dy < 0f && abs(dy) > abs(dx) * 0.7f) {
+                        ((-dy) / swipeUpThresholdPx).coerceIn(0f, 1.5f)
+                    } else {
+                        0f
+                    }
                     when {
                         dy <= -swipeUpThresholdPx && abs(dy) > abs(dx) -> {
                             decided = true
@@ -80,11 +90,13 @@ class BottomGestureDetector {
                         }
                         abs(dx) >= horizontalThresholdPx && abs(dx) > abs(dy) * HORIZONTAL_SLOPE -> {
                             decided = true
+                            dragUpProgress = 0f
                             if (dx > 0f) GestureAction.SWITCH_PREV else GestureAction.SWITCH_NEXT
                         }
                         else -> GestureAction.NONE
                     }
                 } else {
+                    dragUpProgress = 0f
                     if (dy <= -swipeUpThresholdPx && abs(dy) > abs(dx) * HOME_VERTICAL_SLOPE) {
                         decided = true
                         GestureAction.GO_HOME
@@ -109,6 +121,7 @@ class BottomGestureDetector {
     fun reset() {
         tracking = false
         decided = false
+        dragUpProgress = 0f
     }
 
     companion object {
