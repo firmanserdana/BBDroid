@@ -16,6 +16,8 @@
     <!-- New-mail alerts for accounts connected to the Hub (asked when an account is added; Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Subtle haptic tick when QuickstepService detects bottom-edge swipe-up or quick-switch. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Optional Tier 2 (priv-app) permissions for real Active Frame app previews via TaskSnapshot.
          Ignored by Android when installed as a normal app; granted via rom/privapp/privapp-permissions-*.xml. -->

@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.util.Log
 import android.view.BatchedInputEventReceiver
 import android.view.Choreographer
@@ -121,20 +123,35 @@ class QuickstepService : Service() {
             blocked = isBlockedBySysUi(sysUiStateFlags),
             homeResumed = homeResumed,
         )
+        if (action != GestureAction.NONE) {
+            Log.i(TAG, "Quickstep gesture: $action (homeResumed=$homeResumed)")
+        }
         when (action) {
             GestureAction.NONE -> Unit
             GestureAction.GO_HOME -> {
                 runCatching { monitor.pilferPointers() }
+                tickHaptic()
                 switchIndex = 0
                 goHome()
             }
             GestureAction.SWITCH_PREV -> {
                 runCatching { monitor.pilferPointers() }
+                tickHaptic()
                 switchTask(delta = 1)
             }
             GestureAction.SWITCH_NEXT -> {
                 runCatching { monitor.pilferPointers() }
+                tickHaptic()
                 switchTask(delta = -1)
+            }
+        }
+    }
+
+    private fun tickHaptic() {
+        runCatching {
+            val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+            if (vibrator.hasVibrator()) {
+                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
             }
         }
     }

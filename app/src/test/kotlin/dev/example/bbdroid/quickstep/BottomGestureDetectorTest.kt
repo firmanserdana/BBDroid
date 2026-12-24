@@ -49,7 +49,7 @@ class BottomGestureDetectorTest {
     @Test
     fun swipeStartingAboveEdgeZoneIsIgnored() {
         val d = BottomGestureDetector()
-        val aboveEdge = screenHeight - 45f * density
+        val aboveEdge = screenHeight - 55f * density
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_DOWN, 540f, aboveEdge))
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, 540f, aboveEdge - 300f))
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_UP, 540f, aboveEdge - 300f))
@@ -89,8 +89,8 @@ class BottomGestureDetectorTest {
     @Test
     fun homeResumedRespectsBottomBarAndPeekDiagonal() {
         val d = BottomGestureDetector()
-        // Starting on BottomBar (30dp from bottom) must be ignored when home is resumed.
-        val bottomBarY = screenHeight - 30f * density
+        // Starting on BottomBar (40dp from bottom) must be ignored when home is resumed.
+        val bottomBarY = screenHeight - 40f * density
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_DOWN, 540f, bottomBarY, homeResumed = true))
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, 540f, bottomBarY - 250f, homeResumed = true))
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_UP, 540f, bottomBarY - 250f, homeResumed = true))

@@ -112,9 +112,9 @@ class BottomGestureDetector {
     }
 
     companion object {
-        const val EDGE_HEIGHT_DP = 36f
-        const val HOME_EDGE_HEIGHT_DP = 24f
-        const val SWIPE_UP_THRESHOLD_DP = 44f
+        const val EDGE_HEIGHT_DP = 48f
+        const val HOME_EDGE_HEIGHT_DP = 32f
+        const val SWIPE_UP_THRESHOLD_DP = 36f
         const val HORIZONTAL_THRESHOLD_DP = 56f
         private const val HORIZONTAL_SLOPE = 1.4f
         private const val HOME_VERTICAL_SLOPE = 1.8f

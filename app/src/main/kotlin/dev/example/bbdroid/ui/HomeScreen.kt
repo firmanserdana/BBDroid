@@ -47,7 +47,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -55,9 +57,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -280,7 +284,8 @@ fun HomeScreen(
         if (viewModel.openRecent(frame, options)) { searchOpen = false; viewModel.setQuery("") }
     }
 
-    LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
+    val latestGoHome by rememberUpdatedState(::goHome)
+    LaunchedEffect(homePressed) { homePressed.collect { latestGoHome() } }
     // A new-mail notification was tapped: show the Hub (the reader is already pointed at the mail).
     LaunchedEffect(Unit) {
         hub.showRequests.collect {
@@ -401,7 +406,8 @@ fun HomeScreen(
             }
             // Bottom swipe-up on the indicator + bar returns to Frames (BB10 "swipe up to minimise").
             // Detected on the bar itself so taps still reach the buttons. With Android gesture navigation
-            // the system owns the very bottom edge; the full BB10 gesture needs 3-button nav or the ROM tiers.
+            // QuickstepService handles the very bottom edge from any app; this pill adds live visual feedback on Home.
+            var bottomDragUpPx by remember { mutableFloatStateOf(0f) }
             Column(
                 Modifier.pointerInput(editMode) {
                     if (editMode) return@pointerInput
@@ -410,32 +416,60 @@ fun HomeScreen(
                     var peeking = false
                     val width = size.width.toFloat()
                     detectDragGestures(
-                        onDragStart = { dx = 0f; dy = 0f; peeking = false },
+                        onDragStart = { dx = 0f; dy = 0f; peeking = false; bottomDragUpPx = 0f },
                         onDragEnd = {
+                            val triggered = !peeking && -dy > swipeThresholdPx
+                            bottomDragUpPx = 0f
                             when {
                                 peeking -> releasePeek()
-                                -dy > swipeThresholdPx -> goHome()
+                                triggered -> goHome()
                             }
                         },
-                        onDragCancel = { if (peeking) releasePeek() },
+                        onDragCancel = {
+                            bottomDragUpPx = 0f
+                            if (peeking) releasePeek()
+                        },
                         onDrag = { _, d ->
                             dx += d.x; dy += d.y
-                            if (!peeking && -dy > swipeThresholdPx && pager.currentPage != HomePages.HUB) peeking = true
+                            bottomDragUpPx = (-dy).coerceAtLeast(0f)
+                            if (!peeking && -dy > swipeThresholdPx && dx > swipeThresholdPx * 0.45f && pager.currentPage != HomePages.HUB) {
+                                peeking = true
+                            }
                             if (peeking) setPeek(dx / width)
                         },
                     )
                 },
             ) {
-            PageIndicator(
-                pageCount = pager.pageCount,
-                current = pager.currentPage,
-                onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-            )
-            BottomBar(
-                onPhone = { context.startSafely(Intent(Intent.ACTION_DIAL)) },
-                onSearch = { searchOpen = true },
-                onCamera = { context.startSafely(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
-            )
+                PageIndicator(
+                    pageCount = pager.pageCount,
+                    current = pager.currentPage,
+                    onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+                )
+                BottomBar(
+                    onPhone = { context.startSafely(Intent(Intent.ACTION_DIAL)) },
+                    onSearch = { searchOpen = true },
+                    onCamera = { context.startSafely(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
+                )
+                // Subtle white gesture handle pill with live upward lift & accent tint while dragging.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val active = bottomDragUpPx > swipeThresholdPx * 0.35f
+                    val liftPx = (bottomDragUpPx * 0.12f).coerceIn(0f, with(density) { 8.dp.toPx() })
+                    Box(
+                        Modifier
+                            .graphicsLayer { translationY = -liftPx }
+                            .width(108.dp)
+                            .height(4.dp)
+                            .background(
+                                color = if (active) BB.Accent else Color.White.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(2.dp),
+                            ),
+                    )
+                }
             }
         }
 
