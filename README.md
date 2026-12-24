@@ -68,7 +68,7 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 
 ### Honest limits of a normal Android app (Tier 1)
-- Frames can't show live thumbnails of other apps' windows, or the system's recent apps. That needs the ROM tier.
+- Frames can't show live thumbnails of other apps' windows or the system's recent apps without privileged access. **Optional Tier 2 `priv-app` support is now built in:** install the generated Magisk/KernelSU/APatch module (or Soong prebuilt) to enable real `TaskSnapshot` previews — see [`docs/runbooks/privapp-install.md`](docs/runbooks/privapp-install.md).
 - With Android gesture navigation the system owns the bottom edge, so the full BB10 swipe-up needs 3-button navigation or the ROM tier.
 - System-wide Peek (over other apps) needs a SystemUI change (Tier 3).
 

@@ -1,0 +1,76 @@
+# Runbook: Enabling Live Active Frame App Previews (`priv-app`)
+
+Android restricts real recent-app screenshots (`TaskSnapshot` / `MANAGE_ACTIVITY_TASKS` / `READ_FRAME_BUFFER`) to
+**privileged system launchers**. When installed as a regular app, BBDroid safely falls back to Tier 1 icon/Hub cards
+and live widget frames.
+
+When installed as a `priv-app` with its allowlists, BBDroid automatically detects `MANAGE_ACTIVITY_TASKS` at runtime
+and switches Active Frames to real recent-app window previews.
+
+---
+
+## Option A (Recommended): Systemless Magisk / KernelSU / APatch Module
+
+Best choice on an already-installed LineageOS ROM: it works identically across Magisk, KernelSU, and APatch, never
+modifies `/system`, survives normal app updates, and rolls back cleanly with one tap.
+
+> **Prerequisite:** Your phone must have **Magisk**, **KernelSU**, or **APatch** installed (none is currently present
+> on the Galaxy Note 10 checked on 2026-12-24). Per project safety rules, flashing/rooting commands are run by **you**,
+> not by automation.
+
+### 1. Build the module zip on your PC
+```sh
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=~/Android/Sdk
+./scripts/privapp/build-module.sh
+```
+Output: `build/outputs/privapp/bbdroid-privapp-module.zip`
+
+Contents:
+- `system/priv-app/BBDroid/BBDroid.apk` (R8-minified release build, signed)
+- `system/etc/permissions/privapp-permissions-io.github.firmanserdana.bbdroid.xml`
+- `system/etc/sysconfig/hiddenapi-package-whitelist-io.github.firmanserdana.bbdroid.xml`
+
+*(Optional)* For a personal release keystore instead of the debug keystore:
+```sh
+BBDROID_KEYSTORE=~/my.jks BBDROID_KEY_ALIAS=bbdroid BBDROID_KEYSTORE_PASS=... \
+  ./scripts/privapp/build-module.sh
+```
+
+### 2. Push and install (you run this)
+```sh
+adb push build/outputs/privapp/bbdroid-privapp-module.zip /sdcard/Download/
+```
+1. If you previously installed BBDroid signed with a **different** keystore, uninstall it first.
+2. Open **Magisk → Modules → Install from storage** (or **KernelSU / APatch → Modules → Install**).
+3. Select `Download/bbdroid-privapp-module.zip` and wait for *"Done. Reboot to activate live Active Frame previews."*
+4. **Reboot** the phone.
+
+### 3. Verify
+- Open BBDroid → long-press **Active Frames** → **Settings → Permissions**. It should read:
+  **`Live app frame previews (priv-app): active`**.
+- Or over `adb`:
+  ```sh
+  adb shell dumpsys package io.github.firmanserdana.bbdroid | grep -E 'MANAGE_ACTIVITY_TASKS|READ_FRAME_BUFFER|START_TASKS_FROM_RECENTS'
+  ```
+  Each should show `granted=true`.
+
+### Rollback
+Disable or remove **BBDroid Priv-App (Live Active Frames)** in Magisk / KernelSU / APatch and reboot. BBDroid
+automatically reverts to Tier 1 frames if installed as a normal app.
+
+---
+
+## Option B: LineageOS Tier 2 ROM Build (no root needed)
+
+If you build LineageOS yourself (`docs/runbooks/build-lineage.md`), copy `rom/privapp/` (plus your signed `BBDroid.apk`)
+into your device/vendor tree (e.g., `vendor/bbdroid/`) and add to your product makefile:
+
+```makefile
+PRODUCT_PACKAGES += BBDroid
+```
+
+`rom/privapp/Android.bp` installs `BBDroid.apk` into `/system_ext/priv-app/BBDroid/` alongside both XML allowlists
+(matching where LineageOS places `NexusLauncherRelease` and `com.android.launcher3.xml` on `d1`).
+
+> **Why not direct recovery `/system` writes?** Modern Android 15 devices (including `d1`) use dynamic/logical
+> partitions (`dm-*`), which are read-only and overwritten by every ROM update. Use Option A or Option B instead.

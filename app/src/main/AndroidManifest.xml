@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Search: contacts (runtime permission, asked from Search). -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -15,6 +16,14 @@
     <!-- New-mail alerts for accounts connected to the Hub (asked when an account is added; Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Optional Tier 2 (priv-app) permissions for real Active Frame app previews via TaskSnapshot.
+         Ignored by Android when installed as a normal app; granted via rom/privapp/privapp-permissions-*.xml. -->
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_FRAME_BUFFER" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REMOVE_TASKS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions" />
 
     <!-- Package visibility (Android 11+): see launchable apps and the targets of the bottom bar. -->
     <queries>

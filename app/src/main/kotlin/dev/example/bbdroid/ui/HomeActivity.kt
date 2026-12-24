@@ -64,6 +64,7 @@ class HomeActivity : ComponentActivity() {
         // User may have just granted/revoked access in Settings.
         viewModel.hub.refreshAccess()
         viewModel.refreshContactsAccess()
+        viewModel.refreshRecents()
         viewModel.quickSettings.refresh()
     }
 

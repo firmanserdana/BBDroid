@@ -71,6 +71,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.example.bbdroid.data.RecentFrame
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.GestureConfig
 import dev.example.bbdroid.domain.HomePages
@@ -94,6 +95,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val frames by viewModel.frames.collectAsStateWithLifecycle()
+    val recentFrames by viewModel.recentFrames.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val widgetIds by viewModel.widgetIds.collectAsStateWithLifecycle()
@@ -233,7 +235,7 @@ fun HomeScreen(
         }
     }
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
-    val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty()
+    val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty() || recentFrames.isNotEmpty()
 
     val appPages = remember(apps) { paginate(apps.orEmpty(), GRID_COLUMNS * GRID_ROWS) }
     val pager = rememberPagerState(initialPage = HomePages.landing(if (hasFrames) 1 else 0)) {
@@ -268,6 +270,14 @@ fun HomeScreen(
             android.app.ActivityOptions.makeScaleUpAnimation(view, it.left, it.top, it.width(), it.height()).toBundle()
         }
         if (viewModel.launch(app, bounds, options)) { searchOpen = false; viewModel.setQuery("") }
+    }
+    fun openRecent(frame: RecentFrame) {
+        val bounds = launchSource.bounds?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
+        launchSource.bounds = null
+        val options = bounds?.let {
+            android.app.ActivityOptions.makeScaleUpAnimation(view, it.left, it.top, it.width(), it.height()).toBundle()
+        }
+        if (viewModel.openRecent(frame, options)) { searchOpen = false; viewModel.setQuery("") }
     }
 
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
@@ -364,11 +374,14 @@ fun HomeScreen(
                     HomePages.FRAMES -> FramesPage(
                         widgetIds = widgetIds,
                         frames = frames,
+                        recentFrames = recentFrames,
                         editMode = editMode,
                         apps = viewModel.repository,
                         widgets = viewModel.widgets,
                         onOpen = ::launch,
                         onClose = viewModel::closeFrame,
+                        onOpenRecent = ::openRecent,
+                        onCloseRecent = viewModel::closeRecent,
                         onEdit = viewModel::setEditMode,
                         onRemoveWidget = viewModel::removeWidget,
                         onMoveWidget = viewModel::moveWidget,

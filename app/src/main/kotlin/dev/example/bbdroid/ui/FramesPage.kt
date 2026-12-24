@@ -50,7 +50,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import dev.example.bbdroid.data.AppRepository
+import dev.example.bbdroid.data.RecentFrame
 import dev.example.bbdroid.data.WidgetRepository
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.ui.theme.BB
@@ -73,11 +76,14 @@ import kotlin.math.ceil
 fun FramesPage(
     widgetIds: List<Int>,
     frames: List<AppEntry>,
+    recentFrames: List<RecentFrame> = emptyList(),
     editMode: Boolean,
     apps: AppRepository,
     widgets: WidgetRepository,
     onOpen: (AppEntry) -> Unit,
     onClose: (AppEntry) -> Unit,
+    onOpenRecent: (RecentFrame) -> Unit = {},
+    onCloseRecent: (RecentFrame) -> Unit = {},
     onEdit: (Boolean) -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onMoveWidget: (Int, Int) -> Unit,
@@ -89,7 +95,7 @@ fun FramesPage(
     Column(Modifier.fillMaxSize()) {
         if (editMode) EditBar(onAdd = onOpenPicker, onSettings = onOpenSettings, onDone = { onEdit(false) })
 
-        if (widgetIds.isEmpty() && frames.isEmpty() && !editMode) {
+        if (widgetIds.isEmpty() && frames.isEmpty() && recentFrames.isEmpty() && !editMode) {
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onLongPress = { enterEdit() }) }.padding(32.dp),
                 contentAlignment = Alignment.Center,
@@ -118,8 +124,14 @@ fun FramesPage(
             ) { id ->
                 WidgetFrame(id, widgets, editMode, enterEdit, onRemoveWidget, onMoveWidget)
             }
-            items(frames, key = { "a${it.key}" }) { app ->
-                AppFrameCard(app, apps, hubSummary(app.packageName), editMode, onOpen, onClose, enterEdit)
+            if (recentFrames.isNotEmpty()) {
+                items(recentFrames, key = { "r${it.taskId}" }) { recent ->
+                    RecentFrameCard(recent, hubSummary(recent.packageName), editMode, onOpenRecent, onCloseRecent, enterEdit)
+                }
+            } else {
+                items(frames, key = { "a${it.key}" }) { app ->
+                    AppFrameCard(app, apps, hubSummary(app.packageName), editMode, onOpen, onClose, enterEdit)
+                }
             }
         }
     }
@@ -303,6 +315,55 @@ private fun AppFrameCard(
                 Text(hub.title, color = BB.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(hub.text, color = BB.TextIcon, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentFrameCard(
+    frame: RecentFrame,
+    hub: FrameHub?,
+    editMode: Boolean,
+    onOpen: (RecentFrame) -> Unit,
+    onClose: (RecentFrame) -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val tracker = rememberLaunchTracker()
+    FrameShell(
+        title = frame.label,
+        editMode = editMode,
+        badge = hub?.unread ?: 0,
+        modifier = Modifier
+            .then(tracker.modifier)
+            .aspectRatio(0.62f)
+            .combinedClickable(
+                onClick = { if (!editMode) { tracker.mark(); onOpen(frame) } },
+                onLongClick = onLongPress,
+                onClickLabel = "Open ${frame.label}",
+                onLongClickLabel = "Edit frames",
+            ),
+        trailing = { IconAction(BBIcons.close, "Close ${frame.label}", tint = BB.TextIcon, size = 13.dp) { onClose(frame) } },
+    ) {
+        val thumbnail = frame.thumbnail
+        when {
+            thumbnail != null -> {
+                Image(
+                    bitmap = thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            hub != null -> {
+                Column(Modifier.fillMaxSize().padding(10.dp)) {
+                    PackageIcon(frame.packageName, 30)
+                    Spacer(Modifier.weight(1f))
+                    Text(hub.title, color = BB.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(hub.text, color = BB.TextIcon, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { PackageIcon(frame.packageName, 52) }
         }
     }
 }

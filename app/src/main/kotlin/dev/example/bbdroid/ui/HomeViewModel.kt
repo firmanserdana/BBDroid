@@ -13,7 +13,10 @@ import dev.example.bbdroid.data.ContactEntry
 import dev.example.bbdroid.data.ContactsRepository
 import dev.example.bbdroid.data.LayoutBackup
 import dev.example.bbdroid.data.QuickSettings
+import dev.example.bbdroid.data.RecentFrame
+import dev.example.bbdroid.data.RecentsRepository
 import dev.example.bbdroid.data.WidgetRepository
+import kotlinx.coroutines.Dispatchers
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppSearch
 import dev.example.bbdroid.domain.FrameStack
@@ -86,8 +89,26 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         AppSearch.filter(list.orEmpty(), q)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // --- Tier 2 privileged Recents / TaskSnapshot live app previews ---
+    val recents = RecentsRepository(app)
+    val hasLivePreviews: Boolean = recents.isPrivileged()
+    private val _recentFrames = MutableStateFlow<List<RecentFrame>>(emptyList())
+    val recentFrames: StateFlow<List<RecentFrame>> = _recentFrames.asStateFlow()
+
+    fun refreshRecents() {
+        if (!hasLivePreviews) return
+        viewModelScope.launch { _recentFrames.value = recents.load() }
+    }
+
+    fun openRecent(frame: RecentFrame, options: Bundle? = null): Boolean = recents.openTask(frame, options)
+
+    fun closeRecent(frame: RecentFrame) {
+        _recentFrames.update { list -> list.filterNot { it.taskId == frame.taskId } }
+        viewModelScope.launch(Dispatchers.IO) { recents.removeTask(frame.taskId) }
+    }
+
     /** Known synchronously at start (from saved state) so Home can open on the right page. */
-    val startsWithFrames: Boolean = frameStack.value.keys.isNotEmpty() || widgets.ids.value.isNotEmpty()
+    val startsWithFrames: Boolean = frameStack.value.keys.isNotEmpty() || widgets.ids.value.isNotEmpty() || hasLivePreviews
 
     fun setQuery(q: String) { _query.value = q }
 

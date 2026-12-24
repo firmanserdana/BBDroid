@@ -239,6 +239,10 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             }
 
             Section("Permissions")
+            Status(
+                if (viewModel.hasLivePreviews) "Live app frame previews (priv-app): active"
+                else "Live app frame previews: off (needs priv-app install; see docs/runbooks/privapp-install.md)",
+            )
             Status(if (contactsAccess) "Contacts in Search: allowed" else "Contacts in Search: not allowed (Search asks when needed)")
             if (qs.canWriteSettings) Status("Brightness and auto-rotate: allowed")
             else Link("Allow brightness and auto-rotate control") { context.startSafely(viewModel.quickSettings.writeSettingsIntent()) }
