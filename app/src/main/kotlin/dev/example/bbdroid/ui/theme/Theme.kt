@@ -36,8 +36,6 @@ object BB {
     val FrameTop = Color(0xFF262A31)
     val FrameBottom = Color(0xFF14161A)
     val FrameBorder = Color(0xFF30353D)
-    val FrameHighlight = Color(0x1FFFFFFF) // 12% white top edge
-    val FrameShadow = Color(0x66000000)
     val FrameStrip = Color(0xCC0A0B0D)
 
     val panelBrush = Brush.linearGradient(listOf(PanelTop, PanelBottom))

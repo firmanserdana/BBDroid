@@ -26,6 +26,8 @@ private val REMOVING_WORDS = listOf("archive", "delete", "trash", "dismiss")
 /** One of the source app's notification buttons, as the Hub reader shows it. */
 data class HubAction(val index: Int, val label: String, val removes: Boolean)
 
+enum class ReplyResult { SENT, QUEUED, FAILED }
+
 /** Hub reads/writes plus the actions a Hub item allows. */
 class HubRepository(context: Context) {
     private val ctx = context.applicationContext
@@ -102,38 +104,33 @@ class HubRepository(context: Context) {
         return opened
     }
 
-    /** Result of the last mail reply: sent now, or waiting in the outbox for the network. */
-    var lastSend: Outbox.Result = Outbox.Result.SENT
-        private set
-
-    suspend fun reply(item: HubItem, text: String): Boolean {
+    suspend fun reply(item: HubItem, text: String): ReplyResult {
         mail(item)?.let { m ->
-            lastSend = Outbox.send(ctx, m.account, OutgoingMail(
+            val result = Outbox.send(ctx, m.account, OutgoingMail(
                 to = m.meta.replyAddresses.joinToString(", "),
                 subject = dev.example.bbdroid.data.mail.replySubject(m.meta.subject),
                 body = "$text\n\n" + quote(item),
                 inReplyTo = m.meta.messageId, references = m.meta.references, threadId = m.meta.threadId,
             ))
             markSeen(item)
-            return true
+            return if (result == Outbox.Result.QUEUED) ReplyResult.QUEUED else ReplyResult.SENT
         }
-        val action = HubLive.handles[item.key]?.reply ?: return false
-        val input = action.remoteInputs?.firstOrNull { it.allowFreeFormInput } ?: return false
+        val action = HubLive.handles[item.key]?.reply ?: return ReplyResult.FAILED
+        val input = action.remoteInputs?.firstOrNull { it.allowFreeFormInput } ?: return ReplyResult.FAILED
         val fill = Intent()
         RemoteInput.addResultsToIntent(arrayOf(input), fill, Bundle().apply { putCharSequence(input.resultKey, text) })
-        return runCatching { action.actionIntent.send(ctx, 0, fill); true }
+        val sent = runCatching { action.actionIntent.send(ctx, 0, fill); true }
             .onFailure { Log.w(TAG, "Reply failed for ${item.key}", it) }
             .getOrDefault(false)
-            .also { sent ->
-                if (!sent) return@also
-                // Show the reply in the conversation right away; the app's own copy is merged later without duplicating.
-                val current = dao.get(item.key) ?: return@also
-                val own = HubMessage("Me", text, System.currentTimeMillis(), self = true)
-                val history = HubThread.decode(current.thread).ifEmpty {
-                    listOf(HubMessage(current.title, current.text, current.postedAt, self = false))
-                }
-                dao.upsert(current.copy(unread = false, thread = HubThread.encode(HubThread.merge(history, listOf(own)))))
-            }
+        if (!sent) return ReplyResult.FAILED
+        // Show the reply in the conversation right away; the app's own copy is merged later without duplicating.
+        val current = dao.get(item.key) ?: return ReplyResult.SENT
+        val own = HubMessage("Me", text, System.currentTimeMillis(), self = true)
+        val history = HubThread.decode(current.thread).ifEmpty {
+            listOf(HubMessage(current.title, current.text, current.postedAt, self = false))
+        }
+        dao.upsert(current.copy(unread = false, thread = HubThread.encode(HubThread.merge(history, listOf(own)))))
+        return ReplyResult.SENT
     }
 
     /**

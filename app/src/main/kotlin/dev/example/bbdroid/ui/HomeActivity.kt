@@ -83,8 +83,9 @@ class HomeActivity : ComponentActivity() {
     /** New-mail notification taps (open the Hub, or one mail in the reader) and the Microsoft sign-in redirect. */
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
-            "dev.example.bbdroid.OPEN_HUB" -> viewModel.showHub(null)
-            "dev.example.bbdroid.OPEN_HUB_ITEM" -> viewModel.showHub(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
+            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB -> viewModel.showHub(null)
+            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB_ITEM ->
+                viewModel.showHub(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
             OAuthRedirectActivity.ACTION -> intent.data?.let(viewModel::finishMicrosoft)
         }
     }

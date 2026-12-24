@@ -87,22 +87,30 @@ object MicrosoftAuth {
 
     private class Cached(val token: String, val expiresAt: Long)
     private val cache = mutableMapOf<String, Cached>()
+    private val refreshLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     fun remember(accountId: String, grant: Grant) = synchronized(cache) { cache[accountId] = Cached(grant.accessToken, grant.expiresAt) }
 
     /** A valid access token for [account]: cached, or refreshed with the stored refresh token. Blocking network call. */
     fun accessToken(context: Context, account: MailAccount): String {
         synchronized(cache) { cache[account.id]?.takeIf { it.expiresAt - 60_000 > System.currentTimeMillis() }?.let { return it.token } }
-        val refresh = SecretStore.get(context, account.id) ?: throw MailException("Microsoft sign-in missing. Remove the account and sign in again.")
-        val json = tokenRequest("grant_type" to "refresh_token", "refresh_token" to refresh)
-        // Microsoft may rotate the refresh token; keep the newest.
-        json.optString("refresh_token").takeIf { it.isNotBlank() && it != refresh }?.let { SecretStore.put(context, account.id, it) }
-        val token = json.getString("access_token")
-        synchronized(cache) { cache[account.id] = Cached(token, System.currentTimeMillis() + json.optLong("expires_in", 3600) * 1000) }
-        return token
+        val lock = refreshLocks.computeIfAbsent(account.id) { Any() }
+        synchronized(lock) {
+            synchronized(cache) { cache[account.id]?.takeIf { it.expiresAt - 60_000 > System.currentTimeMillis() }?.let { return it.token } }
+            val refresh = SecretStore.get(context, account.id) ?: throw MailException("Microsoft sign-in missing. Remove the account and sign in again.")
+            val json = tokenRequest("grant_type" to "refresh_token", "refresh_token" to refresh)
+            // Microsoft may rotate the refresh token; keep the newest.
+            json.optString("refresh_token").takeIf { it.isNotBlank() && it != refresh }?.let { SecretStore.put(context, account.id, it) }
+            val token = json.getString("access_token")
+            synchronized(cache) { cache[account.id] = Cached(token, System.currentTimeMillis() + json.optLong("expires_in", 3600) * 1000) }
+            return token
+        }
     }
 
-    fun forget(accountId: String) { synchronized(cache) { cache.remove(accountId) } }
+    fun forget(accountId: String) {
+        synchronized(cache) { cache.remove(accountId) }
+        refreshLocks.remove(accountId)
+    }
 
     private fun tokenRequest(vararg fields: Pair<String, String>): JSONObject {
         val form = (listOf("client_id" to BuildConfig.MS_CLIENT_ID, "scope" to SCOPES) + fields)

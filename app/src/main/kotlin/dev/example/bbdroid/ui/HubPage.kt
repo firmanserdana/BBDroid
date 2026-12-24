@@ -40,8 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -126,6 +124,7 @@ class HubUi(
     val onReplyAll: (HubItem) -> Unit = {},
     // Drafts and outbox
     val hasDraft: Boolean = false,
+    val composeSending: Boolean = false,
     val onDraftChange: (ComposeDraft) -> Unit = {},
     val onDiscardCompose: () -> Unit = {},
     val outboxCount: Int = 0,
@@ -515,6 +514,8 @@ internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, start
     }
 }
 
+private val packageIconCache = android.util.LruCache<String, ImageBitmap>(128)
+
 @Composable
 fun PackageIcon(pkg: String, sizeDp: Int) {
     if (dev.example.bbdroid.data.mail.MailAccount.isMailPackage(pkg)) {
@@ -526,9 +527,13 @@ fun PackageIcon(pkg: String, sizeDp: Int) {
     }
     val context = LocalContext.current
     val px = (sizeDp * context.resources.displayMetrics.density).toInt()
-    val bitmap by produceState<ImageBitmap?>(null, pkg) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { context.packageManager.getApplicationIcon(pkg).toBitmapSafe(px) }.getOrNull()
+    val cacheKey = "$pkg@$px"
+    val bitmap by produceState<ImageBitmap?>(packageIconCache.get(cacheKey), cacheKey) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { context.packageManager.getApplicationIcon(pkg).toBitmapSafe(px) }
+                    .getOrNull()?.also { packageIconCache.put(cacheKey, it) }
+            }
         }
     }
     Box(Modifier.size(sizeDp.dp)) { bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) } }

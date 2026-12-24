@@ -52,7 +52,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,6 +107,7 @@ fun HomeScreen(
     val hubReading by viewModel.hubReading.collectAsStateWithLifecycle()
     val hubMessage by viewModel.hubMessage.collectAsStateWithLifecycle()
     val composeDraft by viewModel.composeDraft.collectAsStateWithLifecycle()
+    val composeSending by viewModel.composeSending.collectAsStateWithLifecycle()
     val mailAccountList by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
     val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
     val hubQuery by viewModel.hubQuery.collectAsStateWithLifecycle()
@@ -196,6 +199,7 @@ fun HomeScreen(
         canReplyAll = viewModel::canReplyAll,
         onReplyAll = viewModel::replyAll,
         hasDraft = savedDraft != null,
+        composeSending = composeSending,
         onDraftChange = viewModel::updateDraft,
         onDiscardCompose = viewModel::discardCompose,
         outboxCount = outboxCount,
@@ -227,6 +231,7 @@ fun HomeScreen(
 
     // Quick settings: 0 = hidden, 1 = fully pulled down. Driven by the top-edge pull.
     val qs = remember { Animatable(0f) }
+    val showQs by remember { derivedStateOf { qs.value > 0f } }
     fun setQs(open: Boolean) = scope.launch {
         if (open) viewModel.quickSettings.refresh()
         qs.animateTo(if (open) 1f else 0f, tween(GestureConfig.PANEL_ANIM_MS))
@@ -276,6 +281,7 @@ fun HomeScreen(
 
     // Peek: 0 = hidden, 1 = Hub fully over Home. Driven by the left edge or bottom-bar-up-then-right.
     val peek = remember { Animatable(0f) }
+    val showPeek by remember { derivedStateOf { peek.value > 0f } }
     fun releasePeek() = scope.launch {
         if (peek.value >= GestureConfig.PEEK_OPEN_FRACTION) {
             peek.animateTo(1f, tween(GestureConfig.PANEL_ANIM_MS))
@@ -328,7 +334,7 @@ fun HomeScreen(
                 .topEdgePull(
                     enabled = !editMode && !searchOpen && !pickerOpen,
                     zonePx = qsZonePx,
-                    onStart = { LongPressWidgetHostView.abortAllGestures() },
+                    onStart = { LongPressWidgetHostView.abortAllGestures(); viewModel.quickSettings.refresh() },
                     onDrag = { dy -> scope.launch { qs.snapTo((dy / qsTravelPx).coerceIn(0f, 1f)) } },
                     onEnd = { releaseQs() },
                 )
@@ -438,8 +444,8 @@ fun HomeScreen(
             }
         }
 
-        if (peek.value > 0f) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f * peek.value)))
+        if (showPeek) {
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.5f * peek.value)) })
             // Reveal the Hub from its left side (accounts + unread counts first), like BB10's Peek.
             Box(
                 Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -451,9 +457,9 @@ fun HomeScreen(
             ) { HubPage(hubUi) }
         }
 
-        if (qs.value > 0f) {
+        if (showQs) {
             Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * qs.value))
+                Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * qs.value)) }
                     .clickable(interactionSource = null, indication = null) { setQs(false) },
             )
             QuickSettingsPanel(

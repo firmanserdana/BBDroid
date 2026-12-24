@@ -25,6 +25,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 
 private const val TAG = "BBDroid"
 
@@ -38,7 +39,7 @@ class AppRepository(context: Context) {
 
     /** Emits the sorted app list now and again whenever packages change. */
     fun apps(): Flow<List<AppEntry>> = callbackFlow {
-        fun push() { trySend(load()) }
+        fun push() { launch(Dispatchers.IO) { trySend(load()) } }
         val callback = object : LauncherApps.Callback() {
             override fun onPackageRemoved(packageName: String, user: UserHandle) = push()
             override fun onPackageAdded(packageName: String, user: UserHandle) = push()
@@ -48,7 +49,7 @@ class AppRepository(context: Context) {
             override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
             override fun onPackagesUnavailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
         }
-        push()
+        trySend(load())
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
         awaitClose { launcherApps.unregisterCallback(callback) }
     }.flowOn(Dispatchers.IO)

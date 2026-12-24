@@ -66,27 +66,31 @@ data class MailMeta(
 
 /** Pulls each account's newest inbox mail into the Hub. Server is the source of truth for read/unread. */
 object MailSync {
-    private val lock = Mutex()
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private fun lockFor(id: String) = locks.computeIfAbsent(id) { Mutex() }
 
     suspend fun syncAll(context: Context) = MailAccounts.get(context).accounts.value.forEach { sync(context, it) }
 
-    suspend fun sync(context: Context, account: MailAccount): Boolean = lock.withLock {
+    suspend fun sync(context: Context, account: MailAccount): Boolean = lockFor(account.id).withLock {
         val accounts = MailAccounts.get(context)
+        val current = accounts.get(account.id) ?: return@withLock false
         val dao = HubDatabase.get(context).dao()
         try {
-            val existing = dao.byPackage(account.hubPackage).associateBy { MailMeta.decode(it.meta)?.ref }
-            val inbox = MailProvider.of(context, account).inbox(account.window, existing.keys.filterNotNull().toSet())
+            val existing = dao.byPackage(current.hubPackage).associateBy { MailMeta.decode(it.meta)?.ref }
+            val inbox = MailProvider.of(context, current).inbox(current.window, existing.keys.filterNotNull().toSet())
+            // Account may have been removed while the network fetch was in flight.
+            if (accounts.get(current.id) == null) return@withLock false
             // The server renumbered the mailbox (IMAP UIDVALIDITY changed): every stored ref now points at the wrong mail.
-            val renumbered = inbox.generation != null && account.generation != null && inbox.generation != account.generation
+            val renumbered = inbox.generation != null && current.generation != null && inbox.generation != current.generation
             if (renumbered) {
-                Log.i(TAG, "Mail sync ${account.id}: mailbox renumbered, reloading")
-                dao.deleteByPackage(account.hubPackage)
-                return@withLock syncAgainWithBodies(context, account, inbox.generation)
+                Log.i(TAG, "Mail sync ${current.id}: mailbox renumbered, reloading")
+                dao.deleteByPackage(current.hubPackage)
+                return@withLock syncAgainWithBodies(context, current, inbox.generation)
             }
             val fresh = mutableListOf<HubItem>()
             for (m in inbox.messages) {
                 val previous = existing[m.ref]
-                val item = toItem(account, m, previous)
+                val item = toItem(current, m, previous)
                 dao.upsert(item)
                 if (m.html != null) dao.upsertHtml(MailHtml(item.key, m.html))
                 if (previous == null && !m.seen) fresh += item
@@ -96,49 +100,69 @@ object MailSync {
             val fetched = inbox.messages.map { it.ref }.toSet()
             val gone = existing.filter { (ref, _) -> ref == null || ref !in fetched }.map { it.value.key }
             if (gone.isNotEmpty()) dao.deleteKeys(gone)
-            accounts.update(account.id) {
+            accounts.update(current.id) {
                 it.copy(
                     lastSync = System.currentTimeMillis(), error = null,
-                    hasOlder = inbox.messages.size >= account.window, generation = inbox.generation,
+                    hasOlder = inbox.messages.size >= current.window, generation = inbox.generation,
                 )
             }
             // No alert for the first sync of an account (that's the existing inbox, not news).
-            if (account.lastSync > 0 && fresh.isNotEmpty()) MailNotifier.notifyNew(context, account, fresh)
-            Log.i(TAG, "Mail sync ${account.id}: ${inbox.messages.size} messages, ${fresh.size} new, ${gone.size} removed")
+            if (current.lastSync > 0 && fresh.isNotEmpty()) MailNotifier.notifyNew(context, current, fresh)
+            Log.i(TAG, "Mail sync ${current.id}: ${inbox.messages.size} messages, ${fresh.size} new, ${gone.size} removed")
             true
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            Log.w(TAG, "Mail sync ${account.id} failed: ${e.message}")
-            accounts.update(account.id) { it.copy(error = e.message ?: "Sync failed") }
+            Log.w(TAG, "Mail sync ${current.id} failed: ${e.message}")
+            accounts.update(current.id) { it.copy(error = e.message ?: "Sync failed") }
             false
         }
     }
 
     /** After a renumbering the first fetch skipped bodies for refs we used to know; fetch again with none known. */
     private suspend fun syncAgainWithBodies(context: Context, account: MailAccount, generation: String?): Boolean {
+        val accounts = MailAccounts.get(context)
         val dao = HubDatabase.get(context).dao()
         return try {
             val inbox = MailProvider.of(context, account).inbox(account.window, emptySet())
+            if (accounts.get(account.id) == null) return false
             for (m in inbox.messages) {
                 val item = toItem(account, m, null)
                 dao.upsert(item)
                 if (m.html != null) dao.upsertHtml(MailHtml(item.key, m.html))
             }
-            MailAccounts.get(context).update(account.id) {
+            accounts.update(account.id) {
                 it.copy(lastSync = System.currentTimeMillis(), error = null, hasOlder = inbox.messages.size >= account.window, generation = generation)
             }
             true
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            MailAccounts.get(context).update(account.id) { it.copy(error = e.message ?: "Sync failed") }
+            accounts.update(account.id) { it.copy(error = e.message ?: "Sync failed") }
             false
         }
+    }
+
+    internal fun mergeMeta(account: MailAccount, m: MailMsg, old: MailMeta?): MailMeta {
+        val fresh = m.body != null
+        return MailMeta(
+            accountId = account.id,
+            ref = m.ref,
+            fromAddress = m.fromAddress,
+            subject = m.subject,
+            messageId = if (fresh) m.messageId else old?.messageId ?: m.messageId,
+            references = if (fresh) m.references else old?.references ?: m.references,
+            threadId = if (fresh) m.threadId else old?.threadId ?: m.threadId,
+            attachments = if (fresh) m.attachments else old?.attachments.orEmpty(),
+            replyTo = if (fresh) m.replyTo else old?.replyTo.orEmpty(),
+            to = if (fresh) m.to else old?.to.orEmpty(),
+            cc = if (fresh) m.cc else old?.cc.orEmpty(),
+            conversation = if (fresh) MailMeta.conversationOf(m) else old?.conversation ?: MailMeta.conversationOf(m),
+            hasHtml = if (fresh) m.html != null else old?.hasHtml ?: false,
+        )
     }
 
     private fun toItem(account: MailAccount, m: MailMsg, previous: HubItem?): HubItem {
         val body = m.body ?: previous?.body.orEmpty()
         val old = MailMeta.decode(previous?.meta.orEmpty())
-        val fresh = m.body != null
         return HubItem(
             key = "${account.hubPackage}:${m.ref}",
             packageName = account.hubPackage,
@@ -150,15 +174,7 @@ object MailSync {
             active = true,
             body = body,
             account = account.email,
-            meta = MailMeta(
-                account.id, m.ref, m.fromAddress, m.subject, m.messageId, m.references, m.threadId,
-                attachments = if (fresh) m.attachments else old?.attachments.orEmpty(),
-                replyTo = if (fresh) m.replyTo else old?.replyTo.orEmpty(),
-                to = if (fresh) m.to else old?.to.orEmpty(),
-                cc = if (fresh) m.cc else old?.cc.orEmpty(),
-                conversation = if (fresh) MailMeta.conversationOf(m) else old?.conversation ?: MailMeta.conversationOf(m),
-                hasHtml = if (fresh) m.html != null else old?.hasHtml ?: false,
-            ).encode(),
+            meta = mergeMeta(account, m, old).encode(),
         )
     }
 
@@ -185,14 +201,20 @@ object MailSync {
         var backoff = 30_000L
         while (isActive) {
             val started = System.currentTimeMillis()
+            var failed = false
             val pushed = runCatching { MailProvider.of(context, account).watch { changes.trySend(Unit) } }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.i(TAG, "Mail push ${account.id}: ${it.message}") }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    failed = true
+                    Log.i(TAG, "Mail push ${account.id}: ${it.message}")
+                }
                 .getOrDefault(true)
             if (!pushed) { delay(POLL_MS); changes.trySend(Unit); continue }
-            // Connection ended: catch up on anything missed, then reconnect with backoff (max 5 min).
-            changes.trySend(Unit)
+            // Connection ended: catch up right away if it had been connected, or wait for backoff after a failure.
             if (System.currentTimeMillis() - started > 120_000L) backoff = 30_000L // it had been working: retry soon
-            delay(backoff); backoff = (backoff * 2).coerceAtMost(300_000L)
+            if (failed) { delay(backoff); changes.trySend(Unit) }
+            else { changes.trySend(Unit); delay(backoff) }
+            backoff = (backoff * 2).coerceAtMost(300_000L)
         }
     }
 

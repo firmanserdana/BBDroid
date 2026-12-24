@@ -161,6 +161,7 @@ class ImapProvider(
         val folders = store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
         val target = folders.firstOrNull { f -> f.attributes.any { it in specialUse } }
             ?: folders.firstOrNull { f -> fallbackNames.any { it.equals(f.fullName, ignoreCase = true) } }
+            ?: folders.firstOrNull { f -> fallbackNames.any { it.equals(f.name, ignoreCase = true) } }
             ?: (store.defaultFolder.getFolder(create) as IMAPFolder).takeIf { f ->
                 runCatching { f.exists() || f.create(Folder.HOLDS_MESSAGES) }.getOrDefault(false)
             }
@@ -191,12 +192,18 @@ class ImapProvider(
             } catch (e: MessagingException) {
                 throw MailException("Not sent: ${e.message?.take(120)}", e, retryable = isNetwork(e))
             } finally { runCatching { transport.close() } }
-            // Gmail files sent mail itself; other servers need a copy in Sent.
-            if (!account.imapHost.endsWith("gmail.com")) runCatching {
+            // Gmail and Outlook/Microsoft 365 file sent mail themselves; other servers need a copy in Sent.
+            val serverFilesSent = account.type == MailType.OUTLOOK ||
+                account.imapHost.endsWith("gmail.com", true) ||
+                account.imapHost.endsWith("office365.com", true) ||
+                account.imapHost.endsWith("outlook.com", true)
+            if (!serverFilesSent) runCatching {
                 withStore { store ->
                     val folders = store.defaultFolder.list("*").filterIsInstance<IMAPFolder>()
+                    val sentNames = listOf("Sent", "Sent Items", "Sent Messages")
                     val sent = folders.firstOrNull { f -> "\\Sent" in f.attributes }
-                        ?: folders.firstOrNull { f -> listOf("Sent", "Sent Items", "Sent Messages").any { it.equals(f.fullName, true) } }
+                        ?: folders.firstOrNull { f -> sentNames.any { it.equals(f.fullName, true) } }
+                        ?: folders.firstOrNull { f -> sentNames.any { it.equals(f.name, true) } }
                         ?: (store.defaultFolder.getFolder("Sent") as IMAPFolder).takeIf { it.exists() || it.create(Folder.HOLDS_MESSAGES) }
                     sent?.appendMessages(arrayOf(message.apply { setFlag(Flags.Flag.SEEN, true) }))
                 }

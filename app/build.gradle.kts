@@ -31,9 +31,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-}
-
-android {
     packaging {
         // Jakarta Mail jars each ship these; not needed at runtime on Android.
         resources.excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/*.SF", "META-INF/versions/**")

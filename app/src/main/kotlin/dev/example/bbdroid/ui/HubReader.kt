@@ -302,6 +302,7 @@ private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit
                 isVerticalScrollBarEnabled = false
                 webViewClient = object : android.webkit.WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                        if (!request.hasGesture()) return true // block meta-refresh / automatic redirects on open
                         link(request.url.toString()); return true
                     }
                     override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
@@ -324,6 +325,7 @@ private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit
                 web.loadDataWithBaseURL(null, mobileHtml(html), "text/html", "utf-8", null)
             }
         },
+        onRelease = { web -> web.stopLoading(); web.destroy() },
     )
 }
 

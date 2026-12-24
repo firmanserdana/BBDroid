@@ -94,3 +94,13 @@ internal fun htmlToText(html: String): String {
 }
 
 internal fun replySubject(subject: String) = if (subject.startsWith("re:", ignoreCase = true)) subject else "Re: $subject"
+
+/** Schemes a mail link is allowed to open in an external app. Blocks intent:, file:, content:, javascript:, custom schemes. */
+internal fun isSafeMailUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    val colon = trimmed.indexOf(':')
+    if (colon <= 0) return false
+    if (trimmed.any { it.isISOControl() }) return false
+    val scheme = trimmed.substring(0, colon).lowercase()
+    return scheme == "http" || scheme == "https" || scheme == "mailto"
+}

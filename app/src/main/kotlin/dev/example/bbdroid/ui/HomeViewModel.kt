@@ -21,12 +21,15 @@ import dev.example.bbdroid.data.mail.MailException
 import dev.example.bbdroid.data.mail.MailProvider
 import dev.example.bbdroid.data.mail.MailSync
 import dev.example.bbdroid.data.mail.MailType
+import dev.example.bbdroid.data.mail.Outbox
 import dev.example.bbdroid.data.mail.SecretStore
+import dev.example.bbdroid.data.hub.ReplyResult
 import dev.example.bbdroid.domain.HubKind
 import kotlinx.coroutines.launch
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppSearch
 import dev.example.bbdroid.domain.FrameStack
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
@@ -142,7 +146,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** All mails of the open mail's conversation, oldest first (just the item itself otherwise). */
     val hubConversation: StateFlow<List<HubItem>> = combine(hubItems, hubReading) { items, item ->
         if (item == null) emptyList() else hub.conversationOf(item, items)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun readHubItem(item: HubItem) { hubReadingKey.value = item.key; markHubSeen(item) }
     /** Opened: the item and, for mail, the rest of its conversation are read. */
     fun markHubSeen(item: HubItem) = viewModelScope.launch {
@@ -152,10 +157,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun hubHtml(item: HubItem) = hub.html(item)
 
     /** Asks Home to show the Hub (a notification was tapped); [key] opens that item in the reader. */
-    val showHubRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _showHubRequests = Channel<Unit>(Channel.CONFLATED)
+    val showHubRequests = _showHubRequests.receiveAsFlow()
     fun showHub(key: String?) {
         if (key != null) { hubReadingKey.value = key; hubItems.value.firstOrNull { it.key == key }?.let(::markHubSeen) }
-        showHubRequests.tryEmit(Unit)
+        _showHubRequests.trySend(Unit)
     }
 
     /** Row tap: read inside the Hub (default) or jump to the app, per Settings. */
@@ -163,17 +169,46 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (readInHub.value) readHubItem(item) else openHubItem(item, activityContext)
     }
     fun runHubAction(item: HubItem, action: dev.example.bbdroid.data.hub.HubAction) = hubTry {
-        if (hub.runAction(item, action) && action.removes) closeHubReader()
+        if (hub.isMail(item) && action.removes) {
+            val thread = hub.conversationOf(item, hubItems.value)
+            val removedKeys = mutableSetOf<String>()
+            for (m in thread) {
+                if (hub.runAction(m, action)) removedKeys += m.key
+            }
+            if (hubReadingKey.value in removedKeys) closeHubReader()
+        } else if (hub.runAction(item, action) && action.removes) {
+            closeHubReader()
+        }
     }
     private val _readInHub = MutableStateFlow(HubSettings.readInHub(app))
     val readInHub: StateFlow<Boolean> = _readInHub.asStateFlow()
     fun setReadInHub(value: Boolean) { _readInHub.value = value; HubSettings.setReadInHub(getApplication(), value) }
-    fun setHubRead(item: HubItem, read: Boolean) = hubTry { hub.setRead(item, read) }
-    fun deleteHubItem(item: HubItem) = hubTry { hub.delete(item); if (hubReadingKey.value == item.key) closeHubReader() }
+    fun setHubRead(item: HubItem, read: Boolean) = hubTry {
+        if (hub.isMail(item) && read) {
+            hub.conversationOf(item, hubItems.value).forEach { hub.setRead(it, true) }
+        } else {
+            hub.setRead(item, read)
+        }
+    }
+    fun deleteHubItem(item: HubItem) = hubTry {
+        if (hub.isMail(item)) {
+            val thread = hub.conversationOf(item, hubItems.value)
+            val keys = thread.map { it.key }.toSet()
+            thread.forEach { hub.delete(it) }
+            if (hubReadingKey.value in keys) closeHubReader()
+        } else {
+            hub.delete(item)
+            if (hubReadingKey.value == item.key) closeHubReader()
+        }
+    }
     fun markAllHubRead() = viewModelScope.launch { hub.markAllRead() }
     fun replyHub(item: HubItem, text: String, done: (Boolean) -> Unit) = viewModelScope.launch {
-        val ok = try { hub.reply(item, text) } catch (e: MailException) { hubMessage.value = e.message; false }
-        if (ok && hub.isMail(item)) hubMessage.value = sentMessage(hub.lastSend, "Reply")
+        val result = try { hub.reply(item, text) } catch (e: MailException) { hubMessage.value = e.message; ReplyResult.FAILED }
+        val ok = result != ReplyResult.FAILED
+        if (ok && hub.isMail(item)) {
+            val outboxResult = if (result == ReplyResult.QUEUED) Outbox.Result.QUEUED else Outbox.Result.SENT
+            hubMessage.value = sentMessage(outboxResult, "Reply")
+        }
         done(ok)
     }
     private fun sentMessage(result: dev.example.bbdroid.data.mail.Outbox.Result, what: String) =
@@ -233,7 +268,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         setSettingsOpen(true)
     }
     fun removeMailAccount(account: MailAccount) = viewModelScope.launch {
-        mailAccounts.remove(account.id); hub.removeAccountItems(account); MailSync.schedule(getApplication())
+        mailAccounts.remove(account.id)
+        Outbox.purgeAccount(getApplication(), account.id)
+        hub.removeAccountItems(account)
+        MailSync.schedule(getApplication())
         dev.example.bbdroid.data.mail.MicrosoftAuth.forget(account.id)
     }
     fun setMailHidePackage(account: MailAccount, pkg: String?) = mailAccounts.update(account.id) { it.copy(hidePackage = pkg) }
@@ -329,9 +367,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return (meta.to + meta.cc).any { it.lowercase() != me }
     }
 
+    val composeSending = MutableStateFlow(false)
+
     fun sendCompose(draft: ComposeDraft, done: (Boolean) -> Unit) = viewModelScope.launch {
+        if (composeSending.value) return@launch
+        composeSending.value = true
         val account = mailAccounts.get(draft.accountId)
-        var result = dev.example.bbdroid.data.mail.Outbox.Result.SENT
+        var result = Outbox.Result.SENT
         val ok = try {
             if (account == null) throw MailException("That account was removed.")
             val original = draft.forwardKey?.let { k -> hubItems.value.firstOrNull { it.key == k } }
@@ -346,8 +388,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 original,
             )
             true
-        } catch (e: MailException) { hubMessage.value = e.message; false }
-        if (ok) hubMessage.value = sentMessage(result, if (draft.inReplyTo != null) "Reply" else "Mail")
+        } catch (e: MailException) { hubMessage.value = e.message; false } finally {
+            composeSending.value = false
+        }
+        if (ok) {
+            hubMessage.value = sentMessage(result, if (draft.inReplyTo != null) "Reply" else "Mail")
+            if (savedDraft.value == draft) discardCompose()
+        }
         done(ok)
     }
 
@@ -389,11 +436,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Opens a link from a mail in the browser. */
+    /** Opens a link from a mail in the browser. Only allows http, https and mailto schemes. */
     fun openLink(url: String) {
+        val uri = runCatching { android.net.Uri.parse(url) }.getOrNull()
+        val scheme = uri?.scheme?.lowercase()
+        if (uri == null || !dev.example.bbdroid.data.mail.isSafeMailUrl(url) || scheme !in setOf("http", "https", "mailto")) {
+            hubMessage.value = "Blocked unsafe link."
+            return
+        }
         val app = getApplication<Application>()
         runCatching {
-            app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { hubMessage.value = "No app opens this link." }
     }

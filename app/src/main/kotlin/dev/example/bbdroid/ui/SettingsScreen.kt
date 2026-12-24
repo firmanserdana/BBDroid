@@ -222,11 +222,13 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Link("Add email account (IMAP)…") { mailSetup = true }
             Link("Sign in with Google (Gmail)…") { notifyPermission(); startGmail() }
             Link("Sign in with Microsoft (Outlook, Hotmail, Microsoft 365)…") {
-                notifyPermission()
                 val uri = viewModel.microsoftSignInUri("")
                 if (uri == null) viewModel.mailSettingsMessage.value =
                     "Microsoft sign-in isn't set up in this build yet (no app registration). See docs/runbooks/microsoft-mail-setup.md."
-                else context.startSafely(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                else {
+                    notifyPermission()
+                    context.startSafely(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                }
             }
             val mailMessage by viewModel.mailSettingsMessage.collectAsStateWithLifecycle()
             mailMessage?.let {
@@ -320,13 +322,16 @@ private fun AccountRow(account: MailAccount, mailApps: List<String>, viewModel: 
             modifier = Modifier.clickable { if (confirmRemove) viewModel.removeMailAccount(account) else confirmRemove = true }.padding(10.dp).padding(start = 14.dp),
         )
     }
-    Option(
-        "New mail alerts",
-        if (account.hidePackage != null) "Off while a mail app is linked below: that app already alerts you."
-        else "A notification for each new email (needs notification permission).",
-    ) {
-        Choice("On", account.notify && account.hidePackage == null) { viewModel.setMailNotify(account, true) }
-        Choice("Off", !account.notify || account.hidePackage != null) { viewModel.setMailNotify(account, false) }
+    if (account.hidePackage != null) {
+        Status("New mail alerts: off while a mail app is linked below (that app already alerts you).")
+    } else {
+        Option(
+            "New mail alerts",
+            "A notification for each new email (needs notification permission).",
+        ) {
+            Choice("On", account.notify) { viewModel.setMailNotify(account, true) }
+            Choice("Off", !account.notify) { viewModel.setMailNotify(account, false) }
+        }
     }
     if (mailApps.isNotEmpty()) {
         Option("Hide notifications from", "So the same email doesn't show twice in the Hub.") {

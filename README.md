@@ -1,7 +1,8 @@
 # BBDroid
 
-A BlackBerry 10-style home screen for Android: Active Frames, the Hub and gesture-first navigation,
-built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android or LineageOS.
+**Do you miss BlackBerry OS 10?** Wish your modern Android phone still had the **Hub**, **Active Frames**, **Peek**, and effortless gesture navigation?
+
+BBDroid brings the BB10 workflow back to modern Android: Active Frames, a unified Hub you can Peek into, and gesture-first navigation — built for a Samsung Galaxy Note10 (Exynos, codename `d1`) running stock Android or LineageOS, and works as a normal launcher on any Android 12+ device.
 
 > BBDroid is an independent project. It is not affiliated with or endorsed by BlackBerry. It uses no BlackBerry
 > logos, fonts, sounds or other assets; the "BB10-style" look (dark flat panels, cyan accent, edge gestures) is
@@ -74,12 +75,12 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 ## Status
 | Milestone | State |
 |---|---|
-| M1: skeleton, home app, app grid, search, theme | Done on emulator; Note10 test pending |
-| M2: widget frames, long-press edit mode | Done on emulator (survive reboot); Note10 test pending |
-| M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 test pending |
-| M4: quick settings, contacts search, gestures | Done on emulator; Note10 test pending |
-| M5: BB10 look and feel: icon set, uniform app icons, components, motion, wallpaper ([plan](docs/THEME-PLAN.md)) | Done on emulator; Note10 test pending |
-| M6: settings, backup, accessibility, battery | Done on emulator; 24 h soak and battery on the Note10 pending |
+| M1: skeleton, home app, app grid, search, theme | Done on emulator and Note10 (`SM-N970F`, `d1`, LineageOS Android 15) |
+| M2: widget frames, long-press edit mode | Done on emulator; Note10 UI smoke-tested (reboot check pending) |
+| M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 UI smoke-tested (Notification Access pending) |
+| M4: quick settings, contacts search, gestures | Done on emulator; Note10 Quick Settings smoke-tested |
+| M5: BB10 look and feel: icon set, uniform app icons, components, motion, wallpaper ([plan](docs/THEME-PLAN.md)) | Done on emulator and Note10 |
+| M6: settings, backup, accessibility, battery | Done on emulator; Note10 UI smoke-tested (24 h soak and battery pending) |
 
 Later tiers: LineageOS 23.2 integration (priv-app, recents, overlays), then an optional SystemUI fork. See `docs/PLAN.md`.
 

@@ -17,5 +17,5 @@ class OAuthRedirectActivity : Activity() {
         finish()
     }
 
-    companion object { const val ACTION = "dev.example.bbdroid.MICROSOFT_SIGNED_IN" }
+    companion object { val ACTION = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.MICROSOFT_SIGNED_IN" }
 }

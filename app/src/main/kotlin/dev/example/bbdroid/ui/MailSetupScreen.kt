@@ -109,7 +109,8 @@ fun MailSetupScreen(viewModel: HomeViewModel, onClose: (added: Boolean) -> Unit)
 
             error?.let { Text(it, color = BB.Danger, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(vertical = 10.dp)) }
             Spacer(Modifier.height(8.dp))
-            val ready = !busy && "@" in email && password.isNotEmpty() && imapHost.isNotBlank() && !MailAccount.needsOAuth(email)
+            val validPorts = imapPort.toIntOrNull() in 1..65535 && smtpPort.toIntOrNull() in 1..65535
+            val ready = !busy && "@" in email && password.isNotEmpty() && imapHost.isNotBlank() && validPorts && !MailAccount.needsOAuth(email)
             Text(
                 if (busy) "Signing in…" else "Sign in",
                 color = if (ready) BB.Background else BB.Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
@@ -118,8 +119,9 @@ fun MailSetupScreen(viewModel: HomeViewModel, onClose: (added: Boolean) -> Unit)
                     .clickable(enabled = ready) {
                         error = null
                         val account = MailAccount.guess(email).copy(
-                            name = name.trim(), imapHost = imapHost, imapPort = imapPort.toIntOrNull() ?: 993, imapSecurity = imapSec,
-                            smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpSecurity = smtpSec,
+                            name = name.trim(),
+                            imapHost = imapHost, imapPort = (imapPort.toIntOrNull() ?: 993).coerceIn(1, 65535), imapSecurity = imapSec,
+                            smtpHost = smtpHost, smtpPort = (smtpPort.toIntOrNull() ?: 465).coerceIn(1, 65535), smtpSecurity = smtpSec,
                             username = username.ifBlank { email },
                         )
                         viewModel.addImapAccount(account, password) { err -> if (err == null) onClose(true) else { error = err; advanced = true } }

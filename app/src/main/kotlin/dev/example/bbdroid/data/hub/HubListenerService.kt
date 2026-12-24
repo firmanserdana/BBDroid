@@ -20,7 +20,8 @@ private const val TAG = "BBDroid"
  */
 class HubListenerService : NotificationListenerService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val dao by lazy { HubDatabase.get(this).dao() }
 
     override fun onListenerConnected() {
@@ -47,8 +48,8 @@ class HubListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
-        HubLive.handles.remove(sbn.key)
         scope.launch {
+            HubLive.handles.remove(sbn.key)
             dao.setInactive(sbn.key)
             // Opening it from the shade, or swiping it away, means the user has seen it.
             if (reason == REASON_CLICK || reason == REASON_CANCEL || reason == REASON_CANCEL_ALL) {

@@ -19,7 +19,9 @@ import dev.example.bbdroid.data.hub.HubItem
  */
 object MailNotifier {
     const val CHANNEL = "mail"
-    const val EXTRA_HUB_KEY = "dev.example.bbdroid.HUB_KEY"
+    val ACTION_OPEN_HUB = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.OPEN_HUB"
+    val ACTION_OPEN_HUB_ITEM = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.OPEN_HUB_ITEM"
+    val EXTRA_HUB_KEY = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.HUB_KEY"
     private const val MAX_INDIVIDUAL = 5
 
     fun ensureChannel(context: Context) {
@@ -83,7 +85,7 @@ object MailNotifier {
 
     private fun openIntent(context: Context, key: String?): PendingIntent {
         val intent = Intent(context, dev.example.bbdroid.ui.HomeActivity::class.java)
-            .setAction(if (key == null) "dev.example.bbdroid.OPEN_HUB" else "dev.example.bbdroid.OPEN_HUB_ITEM")
+            .setAction(if (key == null) ACTION_OPEN_HUB else ACTION_OPEN_HUB_ITEM)
             .putExtra(EXTRA_HUB_KEY, key)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(

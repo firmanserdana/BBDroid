@@ -12,6 +12,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.example.bbdroid.data.hub.HubDatabase
 import dev.example.bbdroid.data.hub.OutboxEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,6 +34,7 @@ object Outbox {
     const val PERMANENT = "!"
     private const val WORK = "mail-outbox"
     private const val MAX_ATTEMPTS = 20
+    private val flushLock = Mutex()
 
     suspend fun send(context: Context, account: MailAccount, mail: OutgoingMail): Result {
         try {
@@ -62,33 +66,47 @@ object Outbox {
     }
 
     /** Sends what's waiting. True when something retryable is still left (the worker then retries with backoff). */
-    suspend fun flush(context: Context): Boolean {
+    suspend fun flush(context: Context): Boolean = flushLock.withLock {
         val dao = HubDatabase.get(context).dao()
         val accounts = MailAccounts.get(context)
         var retryLater = false
         for (entry in dao.outbox()) {
             if (entry.lastError.startsWith(PERMANENT)) continue
             val account = accounts.get(entry.accountId)
-            val (mail, dir) = decode(entry.payload)
             if (account == null) { dao.failed(entry.id, "${PERMANENT}The account was removed."); continue }
             try {
+                val (mail, dir) = decode(entry.payload)
                 MailProvider.of(context, account).send(mail)
                 dao.unqueue(entry.id)
                 dir?.deleteRecursively()
                 Log.i(TAG, "Outbox: sent queued mail ${entry.id}")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: MailException) {
                 val permanent = !e.retryable || entry.attempts + 1 >= MAX_ATTEMPTS
                 dao.failed(entry.id, (if (permanent) PERMANENT else "") + (e.message ?: "Not sent"))
                 if (!permanent) retryLater = true
+            } catch (e: Exception) {
+                Log.w(TAG, "Outbox: permanent error on entry ${entry.id}", e)
+                dao.failed(entry.id, "${PERMANENT}${e.message ?: "Couldn't send"}")
             }
         }
-        return retryLater
+        retryLater
     }
 
     /** Removes a waiting mail (user discarded it). */
     suspend fun discard(context: Context, entry: OutboxEntry) {
         HubDatabase.get(context).dao().unqueue(entry.id)
-        decode(entry.payload).second?.deleteRecursively()
+        runCatching { decode(entry.payload).second?.deleteRecursively() }
+    }
+
+    /** Removes any queued mail and copied attachments belonging to a deleted account. */
+    suspend fun purgeAccount(context: Context, accountId: String) {
+        val dao = HubDatabase.get(context).dao()
+        dao.outbox().filter { it.accountId == accountId }.forEach { entry ->
+            dao.unqueue(entry.id)
+            runCatching { decode(entry.payload).second?.deleteRecursively() }
+        }
     }
 
     /** Gives failed mail another go (user tapped Retry). */

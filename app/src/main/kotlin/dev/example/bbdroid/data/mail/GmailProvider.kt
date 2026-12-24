@@ -12,7 +12,12 @@ import com.google.android.gms.tasks.Task
 import jakarta.mail.Session
 import jakarta.mail.internet.InternetAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -124,10 +129,18 @@ class GmailProvider(private val context: Context, private val account: MailAccou
     override suspend fun inbox(limit: Int, known: Set<String>): Inbox {
         // Gmail pages at most 500 ids per call; the Hub's window is at most 400.
         val ids = call("GET", "messages?labelIds=INBOX&maxResults=${limit.coerceAtMost(500)}").optJSONArray("messages").objects().map { it.getString("id") }
-        return Inbox(ids.map { id ->
-            val format = if (id in known) "metadata&metadataHeaders=From&metadataHeaders=Subject" else "full"
-            parse(call("GET", "messages/$id?format=$format"), withBody = id !in known)
-        }, generation = null) // Gmail ids never change
+        val sem = Semaphore(8)
+        val messages = coroutineScope {
+            ids.map { id ->
+                async {
+                    sem.withPermit {
+                        val format = if (id in known) "metadata&metadataHeaders=From&metadataHeaders=Subject" else "full"
+                        parse(call("GET", "messages/$id?format=$format"), withBody = id !in known)
+                    }
+                }
+            }.awaitAll()
+        }
+        return Inbox(messages, generation = null) // Gmail ids never change
     }
 
     private fun parse(m: JSONObject, withBody: Boolean): MailMsg {

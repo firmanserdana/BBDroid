@@ -95,7 +95,7 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
     var showCc by rememberSaveable { mutableStateOf(draft.cc.isNotBlank() || draft.bcc.isNotBlank()) }
     var subject by rememberSaveable { mutableStateOf(draft.subject) }
     var body by rememberSaveable { mutableStateOf(draft.body) }
-    var sending by remember { mutableStateOf(false) }
+    val sending = ui.composeSending
     val current = { draft.copy(accountId = from, to = to, cc = cc, bcc = bcc, subject = subject, body = body) }
     // Autosave (the ViewModel debounces the writes).
     LaunchedEffect(from, to, cc, bcc, subject, body) { ui.onDraftChange(current()) }
@@ -162,8 +162,7 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
             val mod = Modifier.weight(1f)
             ActionItem(BBIcons.send, if (sending) "Sending…" else "Send", mod, tint = if (sending) BB.Muted else BB.Accent) {
                 if (sending) return@ActionItem
-                sending = true
-                ui.onSendCompose(current()) { ok -> sending = false; if (ok) ui.onDiscardCompose() }
+                ui.onSendCompose(current()) { }
             }
             // A mailto: hand-off can't carry the forwarded attachments, so it is only offered without them.
             if (draft.forwardedFiles.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.onComposeInApp(current()) }
