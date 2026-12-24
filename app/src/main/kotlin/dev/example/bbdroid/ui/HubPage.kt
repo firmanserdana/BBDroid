@@ -68,24 +68,28 @@ import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** State + callbacks the Hub needs; keeps the composable signature small. */
-class HubUi(
-    val items: List<HubItem>,         // filtered list
-    val allItems: List<HubItem>,      // for the account rail
-    val access: Boolean,
+/** Filter, search and Priority state for the Hub. */
+@androidx.compose.runtime.Stable
+class HubFilterState(
     val selectedPackage: String?,
     val selectedKind: HubKind?,
-    val canReply: (HubItem) -> Boolean,
+    val priorityOnly: Boolean = false,
+    val query: String = "",
+    val searchOpen: Boolean = false,
+    val isPriority: (HubItem) -> Boolean = { false },
     val onSelectPackage: (String?) -> Unit,
     val onSelectKind: (HubKind?) -> Unit,
-    val onOpen: (HubItem) -> Unit,
-    val onSetRead: (HubItem, Boolean) -> Unit,
-    val onDelete: (HubItem) -> Unit,
-    val onMarkAllRead: () -> Unit,
-    val onReply: (HubItem, String, (Boolean) -> Unit) -> Unit,
-    val onGrantAccess: () -> Unit,
-    // In-Hub reader (BB10: open a message without leaving the Hub)
+    val onPriorityOnly: (Boolean) -> Unit = {},
+    val onQuery: (String) -> Unit = {},
+    val onSearchOpen: (Boolean) -> Unit = {},
+    val onTogglePriority: (HubItem) -> Unit = {},
+)
+
+/** In-Hub reader state and callbacks (BB10: open a message without leaving the Hub). */
+@androidx.compose.runtime.Stable
+class HubReaderState(
     val reading: HubItem? = null,
+    val conversation: List<HubItem> = emptyList(),
     val appActions: (HubItem) -> List<dev.example.bbdroid.data.hub.HubAction> = { emptyList() },
     val onRunAction: (HubItem, dev.example.bbdroid.data.hub.HubAction) -> Unit = { _, _ -> },
     val onOpenInApp: (HubItem) -> Unit = {},
@@ -93,51 +97,66 @@ class HubUi(
     val onSeen: (HubItem) -> Unit = {},
     val canOpenApp: (HubItem) -> Boolean = { true },
     val isMail: (HubItem) -> Boolean = { false },
-    val message: String? = null,
-    val onDismissMessage: () -> Unit = {},
-    // Mail accounts connected to the Hub
-    val mailAccounts: List<dev.example.bbdroid.data.mail.MailAccount> = emptyList(),
-    val onOpenAttachment: (HubItem, Int) -> Unit = { _, _ -> },
-    val compose: ComposeDraft? = null,
-    val onCompose: (ComposeDraft) -> Unit = {},
-    val onForward: (HubItem) -> Unit = {},
-    val onSendCompose: (ComposeDraft, (Boolean) -> Unit) -> Unit = { _, _ -> },
-    val onComposeInApp: (ComposeDraft) -> Unit = {},
-    val onCloseCompose: () -> Unit = {},
-    val onLoadOlder: () -> Unit = {},
-    val loadingOlder: Boolean = false,
-    // Search, Priority Hub, conversations
-    val query: String = "",
-    val onQuery: (String) -> Unit = {},
-    val searchOpen: Boolean = false,
-    val onSearchOpen: (Boolean) -> Unit = {},
-    val priorityOnly: Boolean = false,
-    val onPriorityOnly: (Boolean) -> Unit = {},
-    val isPriority: (HubItem) -> Boolean = { false },
-    val onTogglePriority: (HubItem) -> Unit = {},
-    val threadCounts: Map<String, Int> = emptyMap(),
-    /** The open mail's whole conversation, oldest first. */
-    val conversation: List<HubItem> = emptyList(),
     val loadHtml: suspend (HubItem) -> String? = { null },
     val onOpenLink: (String) -> Unit = {},
     val canReplyAll: (HubItem) -> Boolean = { false },
     val onReplyAll: (HubItem) -> Unit = {},
-    // Drafts and outbox
+    val onOpenAttachment: (HubItem, Int) -> Unit = { _, _ -> },
+    val onForward: (HubItem) -> Unit = {},
+)
+
+/** Connected mail accounts, compose/drafts, load-older and outbox state. */
+@androidx.compose.runtime.Stable
+class HubMailState(
+    val accounts: List<MailAccount> = emptyList(),
+    val compose: ComposeDraft? = null,
     val hasDraft: Boolean = false,
     val composeSending: Boolean = false,
+    val onCompose: (ComposeDraft) -> Unit = {},
+    val onSendCompose: (ComposeDraft, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    val onComposeInApp: (ComposeDraft) -> Unit = {},
+    val onCloseCompose: () -> Unit = {},
     val onDraftChange: (ComposeDraft) -> Unit = {},
     val onDiscardCompose: () -> Unit = {},
+    val onLoadOlder: () -> Unit = {},
+    val loadingOlder: Boolean = false,
     val outboxCount: Int = 0,
     val outboxProblem: String? = null,
     val onRetryOutbox: () -> Unit = {},
     val onDiscardOutbox: () -> Unit = {},
-    // Agenda strip
-    val agenda: List<dev.example.bbdroid.data.people.AgendaEvent> = emptyList(),
-    val agendaAccess: Boolean = false,
-    val showAgenda: Boolean = true,
-    val onAgendaAccess: () -> Unit = {},
-    val onHideAgenda: () -> Unit = {},
+)
+
+/** Upcoming calendar agenda strip state. */
+@androidx.compose.runtime.Stable
+class HubAgendaState(
+    val events: List<dev.example.bbdroid.data.people.AgendaEvent> = emptyList(),
+    val access: Boolean = false,
+    val show: Boolean = true,
+    val onRequestAccess: () -> Unit = {},
+    val onHide: () -> Unit = {},
     val onOpenEvent: (dev.example.bbdroid.data.people.AgendaEvent) -> Unit = {},
+)
+
+/** State + callbacks the Hub needs; grouped into sub-states so callers stay readable. */
+@androidx.compose.runtime.Stable
+class HubUi(
+    val items: List<HubItem>,         // filtered list
+    val allItems: List<HubItem>,      // for the account rail
+    val threadCounts: Map<String, Int> = emptyMap(),
+    val access: Boolean,
+    val canReply: (HubItem) -> Boolean,
+    val onOpen: (HubItem) -> Unit,
+    val onSetRead: (HubItem, Boolean) -> Unit,
+    val onDelete: (HubItem) -> Unit,
+    val onMarkAllRead: () -> Unit,
+    val onReply: (HubItem, String, (Boolean) -> Unit) -> Unit,
+    val onGrantAccess: () -> Unit,
+    val message: String? = null,
+    val onDismissMessage: () -> Unit = {},
+    val filters: HubFilterState,
+    val reader: HubReaderState = HubReaderState(),
+    val mail: HubMailState = HubMailState(),
+    val agenda: HubAgendaState = HubAgendaState(),
 )
 
 /** Status line at the top of the Hub (mail errors, "Reply sent"). Tap to dismiss. */
@@ -158,52 +177,52 @@ internal fun HubMessage(ui: HubUi) {
  */
 @Composable
 fun HubPage(ui: HubUi) {
-    ui.compose?.let { androidx.compose.runtime.key(it) { MailCompose(it, ui) }; return }
-    ui.reading?.let { HubReader(it, ui); return }
+    ui.mail.compose?.let { androidx.compose.runtime.key(it) { MailCompose(it, ui) }; return }
+    ui.reader.reading?.let { HubReader(it, ui); return }
     Row(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         AccountRail(ui)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().background(BB.Header).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ui.selectedPackage?.let { appLabel(LocalContext.current, it) } ?: "Hub",
+                    ui.filters.selectedPackage?.let { appLabel(LocalContext.current, it) } ?: "Hub",
                     color = BB.Text, fontSize = 22.sp, fontWeight = FontWeight.Light,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                ActionItem(BBIcons.search, "Search", tint = if (ui.searchOpen || ui.query.isNotEmpty()) BB.Accent else BB.Text) {
-                    ui.onSearchOpen(!ui.searchOpen)
+                ActionItem(BBIcons.search, "Search", tint = if (ui.filters.searchOpen || ui.filters.query.isNotEmpty()) BB.Accent else BB.Text) {
+                    ui.filters.onSearchOpen(!ui.filters.searchOpen)
                 }
-                if (ui.mailAccounts.isNotEmpty()) {
+                if (ui.mail.accounts.isNotEmpty()) {
                     // Write from the selected account, else the first one. An unsent draft reopens first.
-                    val from = ui.mailAccounts.firstOrNull { it.hubPackage == ui.selectedPackage } ?: ui.mailAccounts.first()
-                    ActionItem(BBIcons.add, if (ui.hasDraft) "Draft" else "Compose", tint = if (ui.hasDraft) BB.Accent else BB.Text,
-                        onClick = { ui.onCompose(ComposeDraft(from.id)) })
+                    val from = ui.mail.accounts.firstOrNull { it.hubPackage == ui.filters.selectedPackage } ?: ui.mail.accounts.first()
+                    ActionItem(BBIcons.add, if (ui.mail.hasDraft) "Draft" else "Compose", tint = if (ui.mail.hasDraft) BB.Accent else BB.Text,
+                        onClick = { ui.mail.onCompose(ComposeDraft(from.id)) })
                 }
                 ActionItem(BBIcons.done, "All read", tint = BB.Accent, onClick = ui.onMarkAllRead)
                 Spacer(Modifier.width(4.dp))
             }
             HorizontalDivider(color = BB.Accent, thickness = 2.dp)
             HubMessage(ui)
-            if (ui.query.isNotEmpty() || ui.searchOpen) {
+            if (ui.filters.query.isNotEmpty() || ui.filters.searchOpen) {
                 val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                 BBTextField(
-                    ui.query, ui.onQuery, "Search the Hub",
+                    ui.filters.query, ui.filters.onQuery, "Search the Hub",
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).focusRequester(searchFocus),
                     leadingIcon = BBIcons.search,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 )
-                androidx.compose.runtime.LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { searchFocus.requestFocus() } }
+                androidx.compose.runtime.LaunchedEffect(Unit) { if (ui.filters.query.isEmpty()) runCatching { searchFocus.requestFocus() } }
             }
             OutboxBanner(ui)
-            KindFilter(ui.selectedKind, ui.priorityOnly, ui.onSelectKind, ui.onPriorityOnly)
+            KindFilter(ui.filters.selectedKind, ui.filters.priorityOnly, ui.filters.onSelectKind, ui.filters.onPriorityOnly)
             if (!ui.access) AccessPrompt(ui.onGrantAccess)
             if (ui.items.isEmpty()) {
                 Text(
                     when {
                         !ui.access -> ""
-                        ui.query.isNotEmpty() -> "Nothing matches \"${ui.query}\"."
-                        ui.priorityOnly -> "No Priority items yet. Long-press a message and choose Priority to see that sender here."
+                        ui.filters.query.isNotEmpty() -> "Nothing matches \"${ui.filters.query}\"."
+                        ui.filters.priorityOnly -> "No Priority items yet. Long-press a message and choose Priority to see that sender here."
                         else -> "Nothing here yet. New messages and notifications will collect here."
                     },
                     color = BB.Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp),
@@ -211,13 +230,13 @@ fun HubPage(ui: HubUi) {
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             // Events load after the list: if the user is at the top, show them instead of staying anchored below.
-            val hasAgenda = ui.agenda.isNotEmpty()
+            val hasAgenda = ui.agenda.events.isNotEmpty()
             androidx.compose.runtime.LaunchedEffect(hasAgenda) {
                 if (hasAgenda && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
             }
             LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 // Always the first slot (empty until events load), so the list stays anchored at the top when it fills.
-                item(key = "agenda") { if (ui.showAgenda && ui.query.isEmpty() && ui.selectedPackage == null) AgendaStrip(ui) }
+                item(key = "agenda") { if (ui.agenda.show && ui.filters.query.isEmpty() && ui.filters.selectedPackage == null) AgendaStrip(ui) }
                 var lastHeader: String? = null
                 ui.items.forEach { item ->
                     val header = dayHeader(item.postedAt)
@@ -230,15 +249,15 @@ fun HubPage(ui: HubUi) {
                     item(key = item.key) { HubRow(item, ui) }
                 }
                 // Mailboxes hold the newest N mails; offer more where mail is being shown.
-                val showsMail = ui.selectedKind == null || ui.selectedKind == HubKind.MAIL
-                val accountSelected = ui.selectedPackage == null || ui.mailAccounts.any { it.hubPackage == ui.selectedPackage }
-                if (ui.mailAccounts.any { it.hasOlder && it.window < dev.example.bbdroid.data.mail.MailAccount.MAX_WINDOW } && showsMail && accountSelected) {
+                val showsMail = ui.filters.selectedKind == null || ui.filters.selectedKind == HubKind.MAIL
+                val accountSelected = ui.filters.selectedPackage == null || ui.mail.accounts.any { it.hubPackage == ui.filters.selectedPackage }
+                if (ui.mail.accounts.any { it.hasOlder && it.window < dev.example.bbdroid.data.mail.MailAccount.MAX_WINDOW } && showsMail && accountSelected) {
                     item(key = "load-older") {
                         Text(
-                            if (ui.loadingOlder) "Loading older mail…" else "Load older mail",
-                            color = if (ui.loadingOlder) BB.Muted else BB.Accent, fontSize = 14.sp,
+                            if (ui.mail.loadingOlder) "Loading older mail…" else "Load older mail",
+                            color = if (ui.mail.loadingOlder) BB.Muted else BB.Accent, fontSize = 14.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().clickable(enabled = !ui.loadingOlder, onClick = ui.onLoadOlder).padding(18.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !ui.mail.loadingOlder, onClick = ui.mail.onLoadOlder).padding(18.dp),
                         )
                     }
                 }
@@ -256,12 +275,12 @@ private fun AccountRail(ui: HubUi) {
     }
     LazyColumn(Modifier.width(60.dp).fillMaxHeight().background(BB.Background), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
-            RailEntry(selected = ui.selectedPackage == null, unread = ui.allItems.count { it.unread }, onClick = { ui.onSelectPackage(null) }, label = "All") {
-                BBIcon(BBIcons.hub, null, tint = if (ui.selectedPackage == null) BB.Accent else BB.TextIcon, size = 24.dp)
+            RailEntry(selected = ui.filters.selectedPackage == null, unread = ui.allItems.count { it.unread }, onClick = { ui.filters.onSelectPackage(null) }, label = "All") {
+                BBIcon(BBIcons.hub, null, tint = if (ui.filters.selectedPackage == null) BB.Accent else BB.TextIcon, size = 24.dp)
             }
         }
         items(packages, key = { it.first }) { (pkg, unread, _) ->
-            RailEntry(selected = ui.selectedPackage == pkg, unread = unread, onClick = { ui.onSelectPackage(pkg) }, label = appLabel(LocalContext.current, pkg)) {
+            RailEntry(selected = ui.filters.selectedPackage == pkg, unread = unread, onClick = { ui.filters.onSelectPackage(pkg) }, label = appLabel(LocalContext.current, pkg)) {
                 PackageIcon(pkg, 30)
             }
         }
@@ -313,20 +332,20 @@ private fun KindFilter(selected: HubKind?, priorityOnly: Boolean, onSelect: (Hub
 /** Mail waiting to go out (offline), or a waiting mail that failed for good. */
 @Composable
 private fun OutboxBanner(ui: HubUi) {
-    if (ui.outboxCount == 0) return
+    if (ui.mail.outboxCount == 0) return
     Row(
         Modifier.fillMaxWidth().background(BB.Header).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            ui.outboxProblem?.let { "Not sent: $it" }
-                ?: "${ui.outboxCount} ${if (ui.outboxCount == 1) "mail waits" else "mails wait"} in the outbox; sending when online",
-            color = if (ui.outboxProblem != null) BB.Text else BB.Muted, fontSize = 12.sp, lineHeight = 16.sp,
+            ui.mail.outboxProblem?.let { "Not sent: $it" }
+                ?: "${ui.mail.outboxCount} ${if (ui.mail.outboxCount == 1) "mail waits" else "mails wait"} in the outbox; sending when online",
+            color = if (ui.mail.outboxProblem != null) BB.Text else BB.Muted, fontSize = 12.sp, lineHeight = 16.sp,
             modifier = Modifier.weight(1f),
         )
-        Text("Retry", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onRetryOutbox).padding(10.dp))
-        if (ui.outboxProblem != null) {
-            Text("Discard", color = BB.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onDiscardOutbox).padding(10.dp))
+        Text("Retry", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.mail.onRetryOutbox).padding(10.dp))
+        if (ui.mail.outboxProblem != null) {
+            Text("Discard", color = BB.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.mail.onDiscardOutbox).padding(10.dp))
         }
     }
 }
@@ -335,19 +354,19 @@ private fun OutboxBanner(ui: HubUi) {
 @Composable
 private fun AgendaStrip(ui: HubUi) {
     val context = LocalContext.current
-    if (!ui.agendaAccess) {
+    if (!ui.agenda.access) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             BBIcon(BBIcons.other, null, tint = BB.Muted, size = 14.dp)
             Text("Show your next meetings here", color = BB.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
-            Text("Allow", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onAgendaAccess).padding(10.dp))
-            Text("Hide", color = BB.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.onHideAgenda).padding(10.dp))
+            Text("Allow", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.agenda.onRequestAccess).padding(10.dp))
+            Text("Hide", color = BB.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = ui.agenda.onHide).padding(10.dp))
         }
         return
     }
-    if (ui.agenda.isEmpty()) return
+    if (ui.agenda.events.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).background(BB.Header, LocalBBShapes.current.tile).padding(vertical = 4.dp)) {
         Text("UPCOMING", color = BB.Accent, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
-        ui.agenda.forEach { e ->
+        ui.agenda.events.forEach { e ->
             val now = System.currentTimeMillis()
             val time = when {
                 e.allDay -> "All day"
@@ -356,7 +375,7 @@ private fun AgendaStrip(ui: HubUi) {
                     (if (DateUtils.isToday(e.begin)) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY))
             }
             Row(
-                Modifier.fillMaxWidth().clickable { ui.onOpenEvent(e) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().clickable { ui.agenda.onOpenEvent(e) }.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(time, color = if (e.begin <= now && !e.allDay) BB.Accent else BB.Muted, fontSize = 12.sp, modifier = Modifier.width(78.dp))
@@ -426,7 +445,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                     customActions = buildList {
                         if (ui.canReply(item)) add(CustomAccessibilityAction("Reply") { replying = true; true })
                         add(CustomAccessibilityAction(if (item.unread) "Mark read" else "Mark unread") { ui.onSetRead(item, item.unread); true })
-                        add(CustomAccessibilityAction(if (ui.isPriority(item)) "Remove from Priority" else "Add to Priority") { ui.onTogglePriority(item); true })
+                        add(CustomAccessibilityAction(if (ui.filters.isPriority(item)) "Remove from Priority" else "Add to Priority") { ui.filters.onTogglePriority(item); true })
                         add(CustomAccessibilityAction("Delete") { ui.onDelete(item); true })
                     }
                 }
@@ -440,7 +459,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Title takes what's left after the markers; the time stays right-aligned.
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        if (ui.isPriority(item)) {
+                        if (ui.filters.isPriority(item)) {
                             BBIcon(BBIcons.star, "Priority", tint = BB.Accent, size = 13.dp)
                             Spacer(Modifier.width(4.dp))
                         }
@@ -468,7 +487,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                     if (actions) {
                         if (item.unread) RowAction(BBIcons.markRead, "Mark read") { ui.onSetRead(item, true); actions = false }
                         else RowAction(BBIcons.mail, "Mark unread") { ui.onSetRead(item, false); actions = false }
-                        RowAction(BBIcons.star, if (ui.isPriority(item)) "Not priority" else "Priority") { ui.onTogglePriority(item); actions = false }
+                        RowAction(BBIcons.star, if (ui.filters.isPriority(item)) "Not priority" else "Priority") { ui.filters.onTogglePriority(item); actions = false }
                         RowAction(BBIcons.delete, "Delete") { ui.onDelete(item) }
                     }
                 }

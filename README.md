@@ -95,7 +95,7 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=~/Android/Sdk
 # Emulator (Android 16, Note10 screen)
 $ANDROID_HOME/emulator/emulator -avd bbdroid_note10 &
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell cmd role add-role-holder android.app.role.HOME dev.example.bbdroid   # or pick BBDroid when pressing Home
+adb shell cmd role add-role-holder android.app.role.HOME io.github.firmanserdana.bbdroid   # or pick BBDroid when pressing Home
 adb logcat -s BBDroid
 ```
 

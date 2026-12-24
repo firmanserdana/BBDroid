@@ -3,6 +3,8 @@ package dev.example.bbdroid.data.mail
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import dev.example.bbdroid.BuildConfig
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -32,13 +34,14 @@ object MicrosoftAuth {
     fun startUri(context: Context, emailHint: String): Uri {
         val verifier = random(48)
         val state = random(16)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("verifier", verifier).putString("state", state).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString("verifier", verifier).putString("state", state)
+        }
         val challenge = Base64.encodeToString(
             MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
             Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
         )
-        return Uri.parse("$AUTHORITY/authorize").buildUpon()
+        return "$AUTHORITY/authorize".toUri().buildUpon()
             .appendQueryParameter("client_id", BuildConfig.MS_CLIENT_ID)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", redirectUri(context))
@@ -60,7 +63,7 @@ object MicrosoftAuth {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val verifier = prefs.getString("verifier", null) ?: throw MailException("Sign-in expired. Try again.")
         val state = prefs.getString("state", null)
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         redirect.getQueryParameter("error")?.let { error ->
             throw MailException("Microsoft sign-in: ${redirect.getQueryParameter("error_description")?.take(160) ?: error}")
         }

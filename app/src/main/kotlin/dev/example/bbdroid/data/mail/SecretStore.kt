@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -21,7 +22,7 @@ object SecretStore {
     fun put(context: Context, id: String, secret: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val data = cipher.iv + cipher.doFinal(secret.toByteArray())
-        prefs(context).edit().putString(id, Base64.encodeToString(data, Base64.NO_WRAP)).apply()
+        prefs(context).edit { putString(id, Base64.encodeToString(data, Base64.NO_WRAP)) }
     }
 
     fun get(context: Context, id: String): String? {
@@ -33,7 +34,7 @@ object SecretStore {
         }.getOrNull()
     }
 
-    fun delete(context: Context, id: String) = prefs(context).edit().remove(id).apply()
+    fun delete(context: Context, id: String) = prefs(context).edit { remove(id) }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

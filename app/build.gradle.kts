@@ -9,11 +9,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.example.bbdroid" // placeholder; ask user before publishing
+        applicationId = "io.github.firmanserdana.bbdroid"
         minSdk = 31
         targetSdk = 37
         versionCode = 1
         versionName = "0.10.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Microsoft (Outlook) mail sign-in: your Entra app's client id, from ~/.gradle/gradle.properties or
         // -Pbbdroid.msClientId=... (docs/runbooks/microsoft-mail-setup.md). Empty = the option shows as not set up.
         buildConfigField("String", "MS_CLIENT_ID", "\"${(project.findProperty("bbdroid.msClientId") as String?).orEmpty()}\"")
@@ -31,6 +32,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    sourceSets {
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
     packaging {
         // Jakarta Mail jars each ship these; not needed at runtime on Android.
         resources.excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/*.SF", "META-INF/versions/**")
@@ -55,4 +59,11 @@ dependencies {
     implementation(libs.play.services.auth) // Google sign-in for the Gmail API
     implementation(libs.work.runtime)       // periodic mail sync
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.room.testing)
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

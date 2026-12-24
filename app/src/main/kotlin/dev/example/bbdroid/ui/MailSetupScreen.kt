@@ -44,7 +44,7 @@ import dev.example.bbdroid.ui.theme.LocalBBShapes
 /** Add an IMAP/SMTP mailbox. Server settings are guessed from the address and can be edited. */
 @Composable
 fun MailSetupScreen(viewModel: HomeViewModel, onClose: (added: Boolean) -> Unit) {
-    val busy by viewModel.mailBusy.collectAsStateWithLifecycle()
+    val busy by viewModel.hub.mailBusy.collectAsStateWithLifecycle()
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
@@ -124,7 +124,7 @@ fun MailSetupScreen(viewModel: HomeViewModel, onClose: (added: Boolean) -> Unit)
                             smtpHost = smtpHost, smtpPort = (smtpPort.toIntOrNull() ?: 465).coerceIn(1, 65535), smtpSecurity = smtpSec,
                             username = username.ifBlank { email },
                         )
-                        viewModel.addImapAccount(account, password) { err -> if (err == null) onClose(true) else { error = err; advanced = true } }
+                        viewModel.hub.addImapAccount(account, password) { err -> if (err == null) onClose(true) else { error = err; advanced = true } }
                     }
                     .padding(vertical = 14.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

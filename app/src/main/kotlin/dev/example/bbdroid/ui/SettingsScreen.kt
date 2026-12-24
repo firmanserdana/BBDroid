@@ -10,7 +10,7 @@ import dev.example.bbdroid.ui.components.BBSlider
 import dev.example.bbdroid.ui.theme.BBShapes
 import android.app.role.RoleManager
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -66,9 +66,10 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
-    val readInHub by viewModel.readInHub.collectAsStateWithLifecycle()
-    val retention by viewModel.retentionDays.collectAsStateWithLifecycle()
-    val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
+    val hub = viewModel.hub
+    val readInHub by hub.readInHub.collectAsStateWithLifecycle()
+    val retention by hub.retentionDays.collectAsStateWithLifecycle()
+    val hubAccess by hub.access.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
     val qs by viewModel.quickSettings.state.collectAsStateWithLifecycle()
     val message by viewModel.backupMessage.collectAsStateWithLifecycle()
@@ -89,8 +90,8 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
         uri?.let(viewModel::importLayout)
     }
     var confirmClear by remember { mutableStateOf(false) }
-    val accounts by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
-    val hubItems by viewModel.hubItems.collectAsStateWithLifecycle()
+    val accounts by hub.mailAccounts.accounts.collectAsStateWithLifecycle()
+    val hubItems by hub.items.collectAsStateWithLifecycle()
     var mailSetup by remember { mutableStateOf(false) }
     // New-mail alerts need the notification permission (Android 13+); asked when a mail account is added.
     val notifyLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -107,7 +108,7 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
         scope.launch {
             try {
                 val address = GmailAuth.profileEmail(token)
-                viewModel.addGmailAccount(address) { err -> viewModel.backupMessage.value = err ?: "Gmail connected: $address" }
+                viewModel.hub.addGmailAccount(address) { err -> viewModel.backupMessage.value = err ?: "Gmail connected: $address" }
             } catch (e: MailException) { viewModel.backupMessage.value = e.message }
         }
     }
@@ -190,21 +191,21 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             }
 
             Section("Hub")
-            if (hubAccess) Status("Notification Access is on") else Link("Turn on Notification Access") { context.startSafely(viewModel.hub.accessSettingsIntent()) }
+            if (hubAccess) Status("Notification Access is on") else Link("Turn on Notification Access") { context.startSafely(hub.repository.accessSettingsIntent()) }
             Option("Tapping a Hub item", "Read in the Hub keeps you in the Hub, like BB10: full text, conversation, reply and the app's own actions.") {
-                Choice("Read in Hub", readInHub) { viewModel.setReadInHub(true) }
-                Choice("Open the app", !readInHub) { viewModel.setReadInHub(false) }
+                Choice("Read in Hub", readInHub) { hub.setReadInHub(true) }
+                Choice("Open the app", !readInHub) { hub.setReadInHub(false) }
             }
             Option("Keep history for", "Older Hub items are removed. Everything stays on this phone.") {
-                HubSettings.RETENTION_CHOICES.forEach { days -> Choice("$days days", retention == days) { viewModel.setRetentionDays(days) } }
+                HubSettings.RETENTION_CHOICES.forEach { days -> Choice("$days days", retention == days) { hub.setRetentionDays(days) } }
             }
-            val showAgenda by viewModel.showAgenda.collectAsStateWithLifecycle()
+            val showAgenda by hub.showAgenda.collectAsStateWithLifecycle()
             Option("Upcoming events", "Your next meetings above the messages, from the calendars on this phone (needs calendar access).") {
-                Choice("Show", showAgenda) { viewModel.setShowAgenda(true) }
-                Choice("Hide", !showAgenda) { viewModel.setShowAgenda(false) }
+                Choice("Show", showAgenda) { hub.setShowAgenda(true) }
+                Choice("Hide", !showAgenda) { hub.setShowAgenda(false) }
             }
             Link(if (confirmClear) "Tap again to delete all Hub items" else "Clear Hub", danger = true) {
-                if (confirmClear) { viewModel.clearHub(); confirmClear = false } else confirmClear = true
+                if (confirmClear) { hub.clear(); confirmClear = false } else confirmClear = true
             }
 
             Section("Mail accounts")
@@ -222,17 +223,17 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Link("Add email account (IMAP)…") { mailSetup = true }
             Link("Sign in with Google (Gmail)…") { notifyPermission(); startGmail() }
             Link("Sign in with Microsoft (Outlook, Hotmail, Microsoft 365)…") {
-                val uri = viewModel.microsoftSignInUri("")
-                if (uri == null) viewModel.mailSettingsMessage.value =
+                val uri = hub.microsoftSignInUri("")
+                if (uri == null) hub.mailSettingsMessage.value =
                     "Microsoft sign-in isn't set up in this build yet (no app registration). See docs/runbooks/microsoft-mail-setup.md."
                 else {
                     notifyPermission()
                     context.startSafely(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
                 }
             }
-            val mailMessage by viewModel.mailSettingsMessage.collectAsStateWithLifecycle()
+            val mailMessage by hub.mailSettingsMessage.collectAsStateWithLifecycle()
             mailMessage?.let {
-                LaunchedEffect(it) { kotlinx.coroutines.delay(8000); viewModel.mailSettingsMessage.value = null }
+                LaunchedEffect(it) { kotlinx.coroutines.delay(8000); hub.mailSettingsMessage.value = null }
                 Text(it, color = BB.Text, fontSize = 13.sp, lineHeight = 18.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(BB.Header).padding(10.dp))
             }
@@ -265,10 +266,10 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                 color = BB.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
             Link("Icon set source and licence") {
-                context.startSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/pixle/subway")))
+                context.startSafely(Intent(Intent.ACTION_VIEW, "https://github.com/pixle/subway".toUri()))
             }
             Link("CC BY 4.0 licence") {
-                context.startSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://creativecommons.org/licenses/by/4.0/")))
+                context.startSafely(Intent(Intent.ACTION_VIEW, "https://creativecommons.org/licenses/by/4.0/".toUri()))
             }
             Text("", modifier = Modifier.padding(16.dp))
         }
@@ -316,10 +317,10 @@ private fun AccountRow(account: MailAccount, mailApps: List<String>, viewModel: 
         }
     }
     Row(Modifier.padding(start = 58.dp)) {
-        Text("Sync now", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable { viewModel.syncAccountNow(account) }.padding(vertical = 10.dp, horizontal = 0.dp))
+        Text("Sync now", color = BB.Accent, fontSize = 13.sp, modifier = Modifier.clickable { viewModel.hub.syncAccountNow(account) }.padding(vertical = 10.dp, horizontal = 0.dp))
         Text(
             if (confirmRemove) "Tap again to remove" else "Remove", color = BB.Danger, fontSize = 13.sp,
-            modifier = Modifier.clickable { if (confirmRemove) viewModel.removeMailAccount(account) else confirmRemove = true }.padding(10.dp).padding(start = 14.dp),
+            modifier = Modifier.clickable { if (confirmRemove) viewModel.hub.removeMailAccount(account) else confirmRemove = true }.padding(10.dp).padding(start = 14.dp),
         )
     }
     if (account.hidePackage != null) {
@@ -329,14 +330,14 @@ private fun AccountRow(account: MailAccount, mailApps: List<String>, viewModel: 
             "New mail alerts",
             "A notification for each new email (needs notification permission).",
         ) {
-            Choice("On", account.notify) { viewModel.setMailNotify(account, true) }
-            Choice("Off", !account.notify) { viewModel.setMailNotify(account, false) }
+            Choice("On", account.notify) { viewModel.hub.setMailNotify(account, true) }
+            Choice("Off", !account.notify) { viewModel.hub.setMailNotify(account, false) }
         }
     }
     if (mailApps.isNotEmpty()) {
         Option("Hide notifications from", "So the same email doesn't show twice in the Hub.") {
-            Choice("None", account.hidePackage == null) { viewModel.setMailHidePackage(account, null) }
-            mailApps.forEach { pkg -> Choice(appLabel(context, pkg), account.hidePackage == pkg) { viewModel.setMailHidePackage(account, pkg) } }
+            Choice("None", account.hidePackage == null) { viewModel.hub.setMailHidePackage(account, null) }
+            mailApps.forEach { pkg -> Choice(appLabel(context, pkg), account.hidePackage == pkg) { viewModel.hub.setMailHidePackage(account, pkg) } }
         }
     }
     HorizontalDivider(color = BB.Divider)

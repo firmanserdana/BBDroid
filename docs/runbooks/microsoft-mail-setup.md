@@ -14,9 +14,8 @@ Nothing here touches the phone's firmware; it's all web console + a Gradle prope
 - Outlook.com server settings: https://support.microsoft.com/en-us/office/pop-imap-and-smtp-settings-for-outlook-com-d088b986-291d-42b8-9564-9c414e2aa040
 
 ## 1. Decide the app id first
-The redirect URI contains the Android application id (`<applicationId>://oauth/microsoft`). It is still the placeholder
-`dev.example.bbdroid`; see "App id" in `docs/DECISIONS.md`. Register with the final id, or add a second redirect URI
-when the id changes.
+The redirect URI contains the Android application id (`<applicationId>://oauth/microsoft`). BBDroid's application id is
+`io.github.firmanserdana.bbdroid` (see `docs/DECISIONS.md`).
 
 ## 2. Register the app (Microsoft Entra admin center)
 1. Sign in at https://entra.microsoft.com (a free personal Azure account works).
@@ -29,7 +28,7 @@ when the id changes.
 ## 3. Redirect URI
 1. In the app: **Manage** > **Authentication** > **Add Redirect URI**.
 2. Tile: **Mobile and desktop applications** (BBDroid doesn't use MSAL or a broker).
-3. **Custom redirect URIs**: `dev.example.bbdroid://oauth/microsoft` (replace with the real app id later). **Configure**.
+3. **Custom redirect URIs**: `io.github.firmanserdana.bbdroid://oauth/microsoft`. **Configure**.
 
 ## 4. API permissions
 **Manage** > **API permissions** > **Add a permission** > **APIs my organization uses** (or Microsoft Graph for the

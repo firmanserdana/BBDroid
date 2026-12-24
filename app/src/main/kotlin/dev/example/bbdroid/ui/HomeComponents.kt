@@ -70,8 +70,9 @@ internal val PillShape = RoundedCornerShape(50)
 fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: Modifier = Modifier) {
     val px = with(LocalDensity.current) { size.roundToPx() }
     val mono = LocalMonoIcons.current
-    val bitmap by produceState<ImageBitmap?>(null, app.key, px, mono) {
-        value = withContext(Dispatchers.IO) { repository.icon(app, px, mono)?.asImageBitmap() }
+    val initial = remember(app.key, px, mono) { repository.cachedIcon(app, px, mono) }
+    val bitmap by produceState<ImageBitmap?>(initial, app.key, px, mono) {
+        if (value == null) value = withContext(Dispatchers.IO) { repository.icon(app, px, mono) }
     }
     Box(modifier.size(size)) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }

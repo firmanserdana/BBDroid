@@ -50,6 +50,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Callbacks for the quick settings panel. Kept in one holder so HomeScreen stays readable. */
+@androidx.compose.runtime.Stable
 class QsUi(
     val state: QsState,
     val onTorch: (Boolean) -> Unit,

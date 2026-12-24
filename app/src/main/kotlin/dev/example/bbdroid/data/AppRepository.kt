@@ -10,6 +10,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.graphics.Rect
+import androidx.core.graphics.createBitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +18,8 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.util.Log
 import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppSearch
@@ -35,7 +38,14 @@ class AppRepository(context: Context) {
     private val appContext = context.applicationContext
     private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
     private val userManager = appContext.getSystemService(UserManager::class.java)
-    private val iconCache = LruCache<String, Bitmap>(256)
+    private val iconCache = LruCache<String, ImageBitmap>(256)
+
+    private fun iconKey(app: AppEntry, sizePx: Int, monochrome: Boolean) =
+        "${app.key}@$sizePx${if (monochrome) "m" else ""}"
+
+    /** Synchronous in-memory lookup so cached grid tiles render immediately without flashing or launching a coroutine. */
+    fun cachedIcon(app: AppEntry, sizePx: Int, monochrome: Boolean = false): ImageBitmap? =
+        iconCache.get(iconKey(app, sizePx, monochrome))
 
     /** Emits the sorted app list now and again whenever packages change. */
     fun apps(): Flow<List<AppEntry>> = callbackFlow {
@@ -78,15 +88,16 @@ class AppRepository(context: Context) {
      * With [monochrome], uses the adaptive icon's monochrome layer (Android 13+ "themed icons") in white,
      * for a uniform BB10-like grid; falls back to the full-colour icon when the app has none.
      */
-    fun icon(app: AppEntry, sizePx: Int, monochrome: Boolean = false): Bitmap? {
-        val cacheKey = "${app.key}@$sizePx${if (monochrome) "m" else ""}"
+    fun icon(app: AppEntry, sizePx: Int, monochrome: Boolean = false): ImageBitmap? {
+        val cacheKey = iconKey(app, sizePx, monochrome)
         iconCache.get(cacheKey)?.let { return it }
         val user = userFor(app) ?: return null
         val density = appContext.resources.displayMetrics.densityDpi
         return runCatching {
             val info = launcherApps.resolveActivity(app.intentFor(), user) ?: return null
-            (if (monochrome) monochromeBitmap(info.getIcon(density), sizePx) else null)
-                ?: info.getBadgedIcon(density).toBitmap(sizePx, sizePx)
+            ((if (monochrome) monochromeBitmap(info.getIcon(density), sizePx) else null)
+                ?: info.getBadgedIcon(density).toBitmap(sizePx, sizePx))
+                .asImageBitmap()
         }.onFailure { Log.w(TAG, "Icon load failed for ${app.key}", it) }
             .getOrNull()
             ?.also { iconCache.put(cacheKey, it) }
@@ -96,7 +107,7 @@ class AppRepository(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         val mono = (icon as? AdaptiveIconDrawable)?.monochrome?.mutate() ?: return null
         // Adaptive layers are 108 dp with the visible 72 dp in the middle: draw the layer 1.5x and centre it.
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(sizePx, sizePx)
         val inset = sizePx / 4
         mono.setBounds(-inset, -inset, sizePx + inset, sizePx + inset)
         mono.setTint(Color.WHITE)

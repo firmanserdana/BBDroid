@@ -9,15 +9,22 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.net.wifi.WifiManager
+import androidx.core.net.toUri
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** Snapshot of everything the quick settings panel shows. */
 data class QsState(
@@ -48,6 +55,9 @@ data class QsState(
  */
 class QuickSettings(private val context: Context) {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     private val camera = context.getSystemService(CameraManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val torchId: String? = try {
@@ -73,10 +83,16 @@ class QuickSettings(private val context: Context) {
     }
 
     fun close() {
+        scope.cancel()
         if (torchId != null) camera.unregisterTorchCallback(torchCallback)
     }
 
+    /** Reads system state off the UI thread so pulling down the panel never blocks frames on Binder IPCs. */
     fun refresh() {
+        scope.launch { refreshNow() }
+    }
+
+    private fun refreshNow() {
         val resolver = context.contentResolver
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -149,7 +165,7 @@ class QuickSettings(private val context: Context) {
     }
 
     fun writeSettingsIntent() =
-        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
+        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${context.packageName}".toUri())
 
     private companion object { const val TAG = "BBDroid" }
 }

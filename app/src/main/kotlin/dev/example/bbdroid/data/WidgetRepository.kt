@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.util.Log
+import androidx.core.content.edit
 import dev.example.bbdroid.domain.moved
 import dev.example.bbdroid.ui.widgets.BBWidgetHost
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,7 +76,7 @@ class WidgetRepository private constructor(context: Context) {
 
     private fun save(list: List<Int>) {
         _ids.value = list
-        prefs.edit().putString(KEY, list.joinToString(",")).apply()
+        prefs.edit { putString(KEY, list.joinToString(",")) }
     }
 
     companion object {

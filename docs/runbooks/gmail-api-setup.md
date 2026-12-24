@@ -13,8 +13,7 @@ Sources (read 2026-11-05):
 - Testing-status token lifetime: https://developers.google.com/identity/protocols/oauth2 ("Refresh token expiration")
 
 ## Before you start
-- **Package name.** BBDroid still uses the placeholder `dev.example.bbdroid`. The OAuth client is tied to the package name,
-  so choose the real one first (CLAUDE.md: ask before publishing). Changing it later means making a new OAuth client.
+- **Package name.** BBDroid uses `io.github.firmanserdana.bbdroid`. The OAuth client is tied to the package name, so register this exact id.
 - **Signing certificate.** Debug builds are signed with the local debug key (`~/.android/debug.keystore`). A release key gives
   a different SHA-1, and each one needs its own Android client.
 
@@ -28,7 +27,7 @@ Sources (read 2026-11-05):
 5. **Data access**: add the scope `https://www.googleapis.com/auth/gmail.modify`. Google lists it as restricted.
    That's fine for test users. Publishing to the public would need Google's verification and a security assessment.
 6. **Clients** > Create client > type **Android**:
-   - Package name: the real package name (or `dev.example.bbdroid` for a private debug test).
+   - Package name: `io.github.firmanserdana.bbdroid`.
    - SHA-1: print it with
      ```
      keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1

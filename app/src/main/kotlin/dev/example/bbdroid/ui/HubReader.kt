@@ -58,17 +58,17 @@ fun HubReader(item: HubItem, ui: HubUi) {
     val context = LocalContext.current
     val messages = remember(item.thread) { HubThread.decode(item.thread) }
     val canReply = ui.canReply(item)
-    val actions = remember(item) { ui.appActions(item) }
-    val mail = ui.isMail(item)
+    val actions = remember(item) { ui.reader.appActions(item) }
+    val mail = ui.reader.isMail(item)
     val chat = !mail && (messages.isNotEmpty() || item.kind == HubKind.MESSAGES.name)
     // Chats keep the reply box open, like BB10 Text Messages; mail shows it after tapping Reply.
     // Messages arriving while the conversation is open are read already.
-    LaunchedEffect(item.unread) { if (item.unread) ui.onSeen(item) }
+    LaunchedEffect(item.unread) { if (item.unread) ui.reader.onSeen(item) }
     var composing by rememberSaveable(item.key) { mutableStateOf(chat) }
 
     Column(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         Row(Modifier.fillMaxWidth().background(BB.Header).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(BBIcons.left, "Back to Hub", tint = BB.Accent, onClick = ui.onCloseReader)
+            IconAction(BBIcons.left, "Back to Hub", tint = BB.Accent, onClick = ui.reader.onCloseReader)
             PackageIcon(item.packageName, 28)
             Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {
                 Text(
@@ -92,7 +92,7 @@ fun HubReader(item: HubItem, ui: HubUi) {
             when {
                 messages.isNotEmpty() && !mail -> Conversation(messages)
                 mail -> MailThread(item, ui)
-                else -> Body(item, mail) { ui.onOpenAttachment(item, it) }
+                else -> Body(item, mail) { ui.reader.onOpenAttachment(item, it) }
             }
         }
 
@@ -115,13 +115,13 @@ fun HubReader(item: HubItem, ui: HubUi) {
         data class Act(val icon: Int, val label: String, val accent: Boolean = false, val run: () -> Unit)
         val all = buildList {
             if (canReply && !composing) add(Act(BBIcons.reply, "Reply", accent = true) { composing = true })
-            if (mail && ui.canReplyAll(item)) add(Act(BBIcons.reply, "Reply all") { ui.onReplyAll(item) })
-            if (mail) add(Act(BBIcons.right, "Forward") { ui.onForward(item) })
-            actions.take(2).forEach { a -> add(Act(actionIcon(a), a.label) { ui.onRunAction(item, a) }) }
-            add(Act(BBIcons.mail, "Unread") { ui.onSetRead(item, false); ui.onCloseReader() })
-            add(Act(BBIcons.star, if (ui.isPriority(item)) "Not priority" else "Priority") { ui.onTogglePriority(item) })
-            add(Act(BBIcons.delete, "Delete") { ui.onCloseReader(); ui.onDelete(item) })
-            if (ui.canOpenApp(item)) add(Act(BBIcons.right, "Open app") { ui.onOpenInApp(item) })
+            if (mail && ui.reader.canReplyAll(item)) add(Act(BBIcons.reply, "Reply all") { ui.reader.onReplyAll(item) })
+            if (mail) add(Act(BBIcons.right, "Forward") { ui.reader.onForward(item) })
+            actions.take(2).forEach { a -> add(Act(actionIcon(a), a.label) { ui.reader.onRunAction(item, a) }) }
+            add(Act(BBIcons.mail, "Unread") { ui.onSetRead(item, false); ui.reader.onCloseReader() })
+            add(Act(BBIcons.star, if (ui.filters.isPriority(item)) "Not priority" else "Priority") { ui.filters.onTogglePriority(item) })
+            add(Act(BBIcons.delete, "Delete") { ui.reader.onCloseReader(); ui.onDelete(item) })
+            if (ui.reader.canOpenApp(item)) add(Act(BBIcons.right, "Open app") { ui.reader.onOpenInApp(item) })
         }
         val main = if (all.size <= 5) all else all.take(4)
         val more = all.drop(main.size)
@@ -198,7 +198,7 @@ private fun Body(item: HubItem, mail: Boolean, onAttachment: (Int) -> Unit) {
  */
 @Composable
 private fun MailThread(item: HubItem, ui: HubUi) {
-    val thread = ui.conversation.ifEmpty { listOf(item) }
+    val thread = ui.reader.conversation.ifEmpty { listOf(item) }
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val meta = remember(item.meta) { dev.example.bbdroid.data.mail.MailMeta.decode(item.meta) }
@@ -244,7 +244,7 @@ private fun MailBody(item: HubItem, meta: dev.example.bbdroid.data.mail.MailMeta
     var html by remember(item.key) { mutableStateOf<String?>(null) }
     var plain by rememberSaveable(item.key) { mutableStateOf(false) }
     var images by rememberSaveable(item.key) { mutableStateOf(false) }
-    if (meta?.hasHtml == true) LaunchedEffect(item.key) { html = ui.loadHtml(item) }
+    if (meta?.hasHtml == true) LaunchedEffect(item.key) { html = ui.reader.loadHtml(item) }
     val h = html
     if (h != null && !plain) {
         val remote = remember(h) { Regex("(?i)<img[^>]+src\\s*=\\s*[\"']?https?:").containsMatchIn(h) || Regex("(?i)url\\(\\s*['\"]?https?:").containsMatchIn(h) }
@@ -252,7 +252,7 @@ private fun MailBody(item: HubItem, meta: dev.example.bbdroid.data.mail.MailMeta
             if (remote && !images) Text("Show images", color = BB.Accent, fontSize = 12.sp, modifier = Modifier.clickable { images = true }.padding(6.dp))
             Text("Plain text", color = BB.Accent, fontSize = 12.sp, modifier = Modifier.clickable { plain = true }.padding(6.dp))
         }
-        MailHtmlView(h, images, ui.onOpenLink, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+        MailHtmlView(h, images, ui.reader.onOpenLink, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
     } else {
         if (h != null) Text("Formatted", color = BB.Accent, fontSize = 12.sp,
             modifier = Modifier.padding(start = 16.dp).clickable { plain = false }.padding(6.dp))
@@ -267,7 +267,7 @@ private fun MailBody(item: HubItem, meta: dev.example.bbdroid.data.mail.MailMeta
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)
                     .background(BB.Header, LocalBBShapes.current.control)
-                    .clickable { ui.onOpenAttachment(item, i) }
+                    .clickable { ui.reader.onOpenAttachment(item, i) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

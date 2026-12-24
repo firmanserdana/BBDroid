@@ -1,6 +1,7 @@
 package dev.example.bbdroid.data.mail
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -131,7 +132,7 @@ class MailAccounts private constructor(private val context: Context) {
     }
 
     private fun persist(list: List<MailAccount>) {
-        prefs.edit().putString("accounts", JSONArray(list.map { it.toJson() }).toString()).apply()
+        prefs.edit { putString("accounts", JSONArray(list.map { it.toJson() }).toString()) }
         _accounts.value = list
     }
 

@@ -99,36 +99,37 @@ fun HomeScreen(
     val widgetIds by viewModel.widgetIds.collectAsStateWithLifecycle()
     val editMode by viewModel.editMode.collectAsStateWithLifecycle()
     val pickerOpen by viewModel.pickerOpen.collectAsStateWithLifecycle()
-    val hubItems by viewModel.hubItems.collectAsStateWithLifecycle()
-    val hubVisible by viewModel.hubVisible.collectAsStateWithLifecycle()
-    val hubAccess by viewModel.hubAccess.collectAsStateWithLifecycle()
-    val hubPackage by viewModel.hubPackage.collectAsStateWithLifecycle()
-    val hubKind by viewModel.hubKind.collectAsStateWithLifecycle()
-    val hubReading by viewModel.hubReading.collectAsStateWithLifecycle()
-    val hubMessage by viewModel.hubMessage.collectAsStateWithLifecycle()
-    val composeDraft by viewModel.composeDraft.collectAsStateWithLifecycle()
-    val composeSending by viewModel.composeSending.collectAsStateWithLifecycle()
-    val mailAccountList by viewModel.mailAccounts.accounts.collectAsStateWithLifecycle()
-    val loadingOlder by viewModel.loadingOlder.collectAsStateWithLifecycle()
-    val hubQuery by viewModel.hubQuery.collectAsStateWithLifecycle()
-    val hubSearchOpen by viewModel.hubSearchOpen.collectAsStateWithLifecycle()
-    val hubPriorityOnly by viewModel.hubPriorityOnly.collectAsStateWithLifecycle()
-    val priorityKeys by viewModel.hubPriorityKeys.collectAsStateWithLifecycle()
-    val threadCounts by viewModel.hubThreadCounts.collectAsStateWithLifecycle()
-    val conversation by viewModel.hubConversation.collectAsStateWithLifecycle()
-    val savedDraft by viewModel.savedDraft.collectAsStateWithLifecycle()
-    val outboxCount by viewModel.outboxCount.collectAsStateWithLifecycle()
-    val outboxProblem by viewModel.outboxProblem.collectAsStateWithLifecycle()
-    val agenda by viewModel.agenda.collectAsStateWithLifecycle()
-    val agendaAccess by viewModel.agendaAccess.collectAsStateWithLifecycle()
-    val showAgenda by viewModel.showAgenda.collectAsStateWithLifecycle()
-    LaunchedEffect(outboxCount) { viewModel.refreshOutbox() }
+    val hub = viewModel.hub
+    val hubItems by hub.items.collectAsStateWithLifecycle()
+    val hubVisible by hub.visible.collectAsStateWithLifecycle()
+    val hubAccess by hub.access.collectAsStateWithLifecycle()
+    val hubPackage by hub.selectedPackage.collectAsStateWithLifecycle()
+    val hubKind by hub.selectedKind.collectAsStateWithLifecycle()
+    val hubReading by hub.reading.collectAsStateWithLifecycle()
+    val hubMessage by hub.message.collectAsStateWithLifecycle()
+    val composeDraft by hub.composeDraft.collectAsStateWithLifecycle()
+    val composeSending by hub.composeSending.collectAsStateWithLifecycle()
+    val mailAccountList by hub.mailAccounts.accounts.collectAsStateWithLifecycle()
+    val loadingOlder by hub.loadingOlder.collectAsStateWithLifecycle()
+    val hubQuery by hub.query.collectAsStateWithLifecycle()
+    val hubSearchOpen by hub.searchOpen.collectAsStateWithLifecycle()
+    val hubPriorityOnly by hub.priorityOnly.collectAsStateWithLifecycle()
+    val priorityKeys by hub.priorityKeys.collectAsStateWithLifecycle()
+    val threadCounts by hub.threadCounts.collectAsStateWithLifecycle()
+    val conversation by hub.conversation.collectAsStateWithLifecycle()
+    val savedDraft by hub.savedDraft.collectAsStateWithLifecycle()
+    val outboxCount by hub.outboxCount.collectAsStateWithLifecycle()
+    val outboxProblem by hub.outboxProblem.collectAsStateWithLifecycle()
+    val agenda by hub.agenda.collectAsStateWithLifecycle()
+    val agendaAccess by hub.agendaAccess.collectAsStateWithLifecycle()
+    val showAgenda by hub.showAgenda.collectAsStateWithLifecycle()
+    LaunchedEffect(outboxCount) { hub.refreshOutbox() }
     // Live mail (IMAP IDLE) only while the launcher is on screen; the 15-minute worker covers the rest.
     androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
-        viewModel.startMailWatch()
-        onStopOrDispose { viewModel.stopMailWatch() }
+        hub.startMailWatch()
+        onStopOrDispose { hub.stopMailWatch() }
     }
-    LaunchedEffect(hubMessage) { if (hubMessage != null) { kotlinx.coroutines.delay(6000); viewModel.hubMessage.value = null } }
+    LaunchedEffect(hubMessage) { if (hubMessage != null) { kotlinx.coroutines.delay(6000); hub.message.value = null } }
     val contactResults by viewModel.contactResults.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
     val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
@@ -150,68 +151,79 @@ fun HomeScreen(
         viewModel.refreshContactsAccess()
     }
     val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        viewModel.refreshAgenda()
+        hub.refreshAgenda()
     }
     val hubUi = HubUi(
-        items = hubVisible, allItems = hubItems, access = hubAccess,
-        selectedPackage = hubPackage, selectedKind = hubKind,
-        canReply = viewModel.hub::canReply,
-        onSelectPackage = { viewModel.hubPackage.value = it },
-        onSelectKind = { viewModel.hubKind.value = it },
-        onOpen = { viewModel.tapHubItem(it, context) },
-        reading = hubReading,
-        appActions = viewModel.hub::appActions,
-        onRunAction = viewModel::runHubAction,
-        onOpenInApp = { viewModel.openHubItem(it, context) },
-        onCloseReader = viewModel::closeHubReader,
-        onSeen = viewModel::markHubSeen,
-        canOpenApp = viewModel.hub::canOpenApp,
-        isMail = viewModel.hub::isMail,
-        message = hubMessage,
-        onDismissMessage = { viewModel.hubMessage.value = null },
-        onSetRead = viewModel::setHubRead,
-        onDelete = viewModel::deleteHubItem,
-        onMarkAllRead = { viewModel.markAllHubRead() },
-        onReply = viewModel::replyHub,
-        onGrantAccess = { context.startSafely(viewModel.hub.accessSettingsIntent()) },
-        mailAccounts = mailAccountList,
-        onOpenAttachment = viewModel::openAttachment,
-        compose = composeDraft,
-        onCompose = { viewModel.compose(it.accountId) },
-        onForward = viewModel::forward,
-        onSendCompose = { d, done -> viewModel.sendCompose(d, done) },
-        onComposeInApp = viewModel::composeInApp,
-        onCloseCompose = viewModel::closeCompose,
-        onLoadOlder = { viewModel.loadOlderMail() },
-        loadingOlder = loadingOlder,
-        query = hubQuery,
-        onQuery = { viewModel.hubQuery.value = it },
-        searchOpen = hubSearchOpen,
-        onSearchOpen = { if (it) viewModel.hubSearchOpen.value = true else viewModel.closeHubSearch() },
-        priorityOnly = hubPriorityOnly,
-        onPriorityOnly = { viewModel.hubPriorityOnly.value = it },
-        isPriority = { it.key in priorityKeys },
-        onTogglePriority = viewModel::togglePriority,
+        items = hubVisible,
+        allItems = hubItems,
         threadCounts = threadCounts,
-        conversation = conversation,
-        loadHtml = viewModel::hubHtml,
-        onOpenLink = viewModel::openLink,
-        canReplyAll = viewModel::canReplyAll,
-        onReplyAll = viewModel::replyAll,
-        hasDraft = savedDraft != null,
-        composeSending = composeSending,
-        onDraftChange = viewModel::updateDraft,
-        onDiscardCompose = viewModel::discardCompose,
-        outboxCount = outboxCount,
-        outboxProblem = outboxProblem,
-        onRetryOutbox = { viewModel.retryOutbox() },
-        onDiscardOutbox = { viewModel.discardOutbox() },
-        agenda = agenda,
-        agendaAccess = agendaAccess,
-        showAgenda = showAgenda,
-        onAgendaAccess = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
-        onHideAgenda = { viewModel.setShowAgenda(false) },
-        onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
+        access = hubAccess,
+        canReply = hub.repository::canReply,
+        onOpen = { hub.tapItem(it, context) },
+        onSetRead = hub::setRead,
+        onDelete = hub::deleteItem,
+        onMarkAllRead = { hub.markAllRead() },
+        onReply = hub::reply,
+        onGrantAccess = { context.startSafely(hub.repository.accessSettingsIntent()) },
+        message = hubMessage,
+        onDismissMessage = { hub.message.value = null },
+        filters = HubFilterState(
+            selectedPackage = hubPackage,
+            selectedKind = hubKind,
+            priorityOnly = hubPriorityOnly,
+            query = hubQuery,
+            searchOpen = hubSearchOpen,
+            isPriority = { it.key in priorityKeys },
+            onSelectPackage = { hub.selectedPackage.value = it },
+            onSelectKind = { hub.selectedKind.value = it },
+            onPriorityOnly = { hub.priorityOnly.value = it },
+            onQuery = { hub.query.value = it },
+            onSearchOpen = { if (it) hub.searchOpen.value = true else hub.closeSearch() },
+            onTogglePriority = hub::togglePriority,
+        ),
+        reader = HubReaderState(
+            reading = hubReading,
+            conversation = conversation,
+            appActions = hub.repository::appActions,
+            onRunAction = hub::runAction,
+            onOpenInApp = { hub.openItem(it, context) },
+            onCloseReader = hub::closeReader,
+            onSeen = hub::markSeen,
+            canOpenApp = hub.repository::canOpenApp,
+            isMail = hub.repository::isMail,
+            loadHtml = hub::html,
+            onOpenLink = hub::openLink,
+            canReplyAll = hub::canReplyAll,
+            onReplyAll = hub::replyAll,
+            onOpenAttachment = hub::openAttachment,
+            onForward = hub::forward,
+        ),
+        mail = HubMailState(
+            accounts = mailAccountList,
+            compose = composeDraft,
+            hasDraft = savedDraft != null,
+            composeSending = composeSending,
+            onCompose = { hub.compose(it.accountId) },
+            onSendCompose = { d, done -> hub.sendCompose(d, done) },
+            onComposeInApp = hub::composeInApp,
+            onCloseCompose = hub::closeCompose,
+            onDraftChange = hub::updateDraft,
+            onDiscardCompose = hub::discardCompose,
+            onLoadOlder = { hub.loadOlderMail() },
+            loadingOlder = loadingOlder,
+            outboxCount = outboxCount,
+            outboxProblem = outboxProblem,
+            onRetryOutbox = { hub.retryOutbox() },
+            onDiscardOutbox = { hub.discardOutbox() },
+        ),
+        agenda = HubAgendaState(
+            events = agenda,
+            access = agendaAccess,
+            show = showAgenda,
+            onRequestAccess = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
+            onHide = { hub.setShowAgenda(false) },
+            onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
+        ),
     )
     // Newest Hub item and unread count per app, shown on that app's Active Frame.
     val frameHub = remember(hubItems) {
@@ -244,8 +256,8 @@ fun HomeScreen(
         viewModel.setQuery("")
         viewModel.setEditMode(false) // also closes the widget picker
         viewModel.setSettingsOpen(false)
-        viewModel.closeHubReader()
-        viewModel.closeCompose()
+        hub.closeReader()
+        hub.closeCompose()
         scope.launch { pager.animateScrollToPage(HomePages.landing(if (hasFrames) 1 else 0)) }
     }
     fun launch(app: AppEntry) {
@@ -261,8 +273,8 @@ fun HomeScreen(
     LaunchedEffect(homePressed) { homePressed.collect { goHome() } }
     // A new-mail notification was tapped: show the Hub (the reader is already pointed at the mail).
     LaunchedEffect(Unit) {
-        viewModel.showHubRequests.collect {
-            searchOpen = false; viewModel.setSettingsOpen(false); viewModel.closeCompose()
+        hub.showRequests.collect {
+            searchOpen = false; viewModel.setSettingsOpen(false); hub.closeCompose()
             pager.animateScrollToPage(HomePages.HUB)
         }
     }
@@ -272,9 +284,9 @@ fun HomeScreen(
             qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
             editMode -> viewModel.setEditMode(false)
-            composeDraft != null && pager.currentPage == HomePages.HUB -> viewModel.closeCompose()
-            hubReading != null && pager.currentPage == HomePages.HUB -> viewModel.closeHubReader()
-            (hubSearchOpen || hubQuery.isNotEmpty()) && pager.currentPage == HomePages.HUB -> viewModel.closeHubSearch()
+            composeDraft != null && pager.currentPage == HomePages.HUB -> hub.closeCompose()
+            hubReading != null && pager.currentPage == HomePages.HUB -> hub.closeReader()
+            (hubSearchOpen || hubQuery.isNotEmpty()) && pager.currentPage == HomePages.HUB -> hub.closeSearch()
             else -> goHome()
         }
     }
@@ -298,12 +310,12 @@ fun HomeScreen(
     }
     // Fresh mail when the Hub comes into view (pager or Peek); throttled in the ViewModel.
     LaunchedEffect(pager.currentPage) {
-        if (pager.currentPage == HomePages.HUB) { viewModel.syncMail(); viewModel.refreshAgenda() }
+        if (pager.currentPage == HomePages.HUB) { hub.syncMail(); hub.refreshAgenda() }
         // Edit mode belongs to Frames and locks paging; never leave it on elsewhere (it looked like a frozen Hub).
         if (pager.currentPage != HomePages.FRAMES && editMode) viewModel.setEditMode(false)
     }
     fun setPeek(fraction: Float) {
-        if (fraction > 0f) viewModel.syncMail()
+        if (fraction > 0f) hub.syncMail()
         val f = fraction.coerceIn(0f, 1f)
         val t = GestureConfig.PEEK_OPEN_FRACTION
         if ((peek.value < t) != (f < t)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)

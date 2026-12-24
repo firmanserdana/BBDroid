@@ -62,7 +62,7 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // User may have just granted/revoked access in Settings.
-        viewModel.refreshHubAccess()
+        viewModel.hub.refreshAccess()
         viewModel.refreshContactsAccess()
         viewModel.quickSettings.refresh()
     }
@@ -83,10 +83,10 @@ class HomeActivity : ComponentActivity() {
     /** New-mail notification taps (open the Hub, or one mail in the reader) and the Microsoft sign-in redirect. */
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
-            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB -> viewModel.showHub(null)
+            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB -> viewModel.hub.show(null)
             dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB_ITEM ->
-                viewModel.showHub(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
-            OAuthRedirectActivity.ACTION -> intent.data?.let(viewModel::finishMicrosoft)
+                viewModel.hub.show(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
+            OAuthRedirectActivity.ACTION -> intent.data?.let(viewModel.hub::finishMicrosoft)
         }
     }
 

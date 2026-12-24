@@ -87,7 +87,7 @@ data class ComposeDraft(
  */
 @Composable
 fun MailCompose(draft: ComposeDraft, ui: HubUi) {
-    val accounts = ui.mailAccounts
+    val accounts = ui.mail.accounts
     var from by rememberSaveable { mutableStateOf(draft.accountId) }
     var to by rememberSaveable { mutableStateOf(draft.to) }
     var cc by rememberSaveable { mutableStateOf(draft.cc) }
@@ -95,10 +95,10 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
     var showCc by rememberSaveable { mutableStateOf(draft.cc.isNotBlank() || draft.bcc.isNotBlank()) }
     var subject by rememberSaveable { mutableStateOf(draft.subject) }
     var body by rememberSaveable { mutableStateOf(draft.body) }
-    val sending = ui.composeSending
+    val sending = ui.mail.composeSending
     val current = { draft.copy(accountId = from, to = to, cc = cc, bcc = bcc, subject = subject, body = body) }
     // Autosave (the ViewModel debounces the writes).
-    LaunchedEffect(from, to, cc, bcc, subject, body) { ui.onDraftChange(current()) }
+    LaunchedEffect(from, to, cc, bcc, subject, body) { ui.mail.onDraftChange(current()) }
     // Start where typing is needed: To for a new mail, else the message (reply all, forward with To filled).
     val focus = remember { FocusRequester() }
     val bodyFocus = remember { FocusRequester() }
@@ -106,7 +106,7 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
 
     Column(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
         Row(Modifier.fillMaxWidth().background(BB.Header).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(BBIcons.left, "Close, keep draft", tint = BB.Accent, onClick = ui.onCloseCompose)
+            IconAction(BBIcons.left, "Close, keep draft", tint = BB.Accent, onClick = ui.mail.onCloseCompose)
             Text(
                 draft.title, color = BB.Text, fontSize = 20.sp, fontWeight = FontWeight.Light,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
@@ -162,11 +162,11 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
             val mod = Modifier.weight(1f)
             ActionItem(BBIcons.send, if (sending) "Sending…" else "Send", mod, tint = if (sending) BB.Muted else BB.Accent) {
                 if (sending) return@ActionItem
-                ui.onSendCompose(current()) { }
+                ui.mail.onSendCompose(current()) { }
             }
             // A mailto: hand-off can't carry the forwarded attachments, so it is only offered without them.
-            if (draft.forwardedFiles.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.onComposeInApp(current()) }
-            ActionItem(BBIcons.delete, "Discard", mod) { ui.onDiscardCompose() }
+            if (draft.forwardedFiles.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.mail.onComposeInApp(current()) }
+            ActionItem(BBIcons.delete, "Discard", mod) { ui.mail.onDiscardCompose() }
         }
     }
 }

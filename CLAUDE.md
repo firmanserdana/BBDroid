@@ -32,7 +32,7 @@ Arch Linux PC. Setup steps are in `docs/ARCH-SETUP.md`. AOSP/LineageOS builds ru
 ## Conventions
 - Kotlin, Jetpack Compose, Gradle Kotlin DSL, version catalog (`gradle/libs.versions.toml`).
 - minSdk 31 (Note 10 stock is Android 12), target/compile = current stable SDK at start of work (verify).
-- Package: `dev.example.bbdroid` (placeholder; ask user for the real id before publishing). App label: "BBDroid". Log tag: `BBDroid`.
+- Package (applicationId): `io.github.firmanserdana.bbdroid` (Kotlin namespace: `dev.example.bbdroid`). App label: "BBDroid". Log tag: `BBDroid`.
 - Small PRs/commits; each phase ends with a short entry in `docs/LOG.md` (date, what changed, what was verified on device).
 - Tests: unit tests for data/logic; instrumented tests where the device is attached via `adb`.
 
