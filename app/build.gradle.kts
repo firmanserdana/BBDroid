@@ -59,6 +59,9 @@ dependencies {
     implementation(libs.angus.mail)        // IMAP/SMTP mail accounts in the Hub
     implementation(libs.play.services.auth) // Google sign-in for the Gmail API
     implementation(libs.work.runtime)       // periodic mail sync
+    implementation(libs.shizuku.api)        // optional no-root live TaskSnapshot previews via Shizuku
+    implementation(libs.shizuku.provider)
+    implementation(libs.hidden.api.bypass)  // hidden ActivityTaskManager access on non-priv-app Shizuku installs
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)

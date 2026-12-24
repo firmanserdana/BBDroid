@@ -1,8 +1,19 @@
-# Runbook: Enabling Live Active Frame App Previews (`priv-app`)
+# Runbook: Enabling Live Active Frame App Previews (`priv-app` / Shizuku)
+
+> **Don't have root?** You do **not** need this module to get live previews or all-apps tracking! The exact same
+> BBDroid APK (`./scripts/build-apk.sh`) works without root:
+> - **Usage access (no root, no extra app):** open **Settings → Permissions → Allow Usage access** so Active Frames
+>   tracks all recently opened apps across the phone.
+> - **Shizuku (no root, locked bootloader OK):** install Shizuku, start it via Wireless Debugging (Android 11+), then
+>   tap **Settings → Permissions → Enable live app previews via Shizuku (no root)** to unlock real `TaskSnapshot`
+>   window previews, task resume, and task close without rooting.
+>
+> Use Option A or Option B below if you *also* want BBDroid's built-in `QuickstepService`, rising swipe-up overlay,
+> `EFFECT_TICK` haptics, and silent `BIND_APPWIDGET` without running Shizuku.
 
 Android restricts real recent-app screenshots (`TaskSnapshot` / `MANAGE_ACTIVITY_TASKS` / `READ_FRAME_BUFFER`) to
-**privileged system launchers**. When installed as a regular app, BBDroid safely falls back to Tier 1 icon/Hub cards
-and live widget frames.
+**privileged system launchers** (or shell UID via Shizuku). When installed as a regular app without Shizuku, BBDroid
+safely falls back to icon/Hub cards (plus Usage access when granted) and live widget frames.
 
 When installed as a `priv-app` with its allowlists, BBDroid automatically detects `MANAGE_ACTIVITY_TASKS` at runtime
 and switches Active Frames to real recent-app window previews.

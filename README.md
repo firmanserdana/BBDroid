@@ -67,9 +67,27 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 
-### Honest limits of a normal Android app (Tier 1)
-- Frames can't show live thumbnails of other apps' windows or the system's recent apps without privileged access. **Optional Tier 2 `priv-app` support is now built in:** install the generated Magisk/KernelSU/APatch module (or Soong prebuilt) to enable real `TaskSnapshot` previews — see [`docs/runbooks/privapp-install.md`](docs/runbooks/privapp-install.md).
-- With Android gesture navigation the system owns the bottom edge, so the full BB10 swipe-up needs 3-button navigation or the ROM tier.
+### Install modes (one APK — no root or root)
+The **exact same BBDroid APK** automatically enables the best backend available on your phone:
+
+| Feature | No Root (plain APK) | No Root + Shizuku | Root (`priv-app` module) / Custom ROM |
+|---|---|---|---|
+| Hub, Mail, Widgets, App Grid, Search, Quick Settings, Peek, Themes, Backup | Yes | Yes | Yes |
+| Active Frames for apps launched from BBDroid | Yes | Yes | Yes |
+| Active Frames for **all** recently opened apps | Optional (grant **Usage access**) | Yes | Yes |
+| Real **live `TaskSnapshot` window previews**, resume & close tasks | Icon/Hub cards | **Yes** (Wireless Debugging / ADB) | **Yes** |
+| Built-in `QuickstepService`, rising swipe-up overlay & `EFFECT_TICK` haptics | Stock system gestures | Stock system gestures | **Yes** |
+| Silent `BIND_APPWIDGET` | Prompted once per widget | Prompted once per widget | **Yes** |
+
+```sh
+./scripts/build-apk.sh              # standalone APK for no-root / Shizuku: build/outputs/apk/BBDroid-release.apk
+./scripts/privapp/build-module.sh   # optional Magisk/KernelSU/APatch module: build/outputs/privapp/bbdroid-privapp-module.zip
+```
+
+### Honest limits of Android
+- **Plain no-root install** shows icon/Hub frames (optionally tracking every app with **Usage access**).
+- **No-root + Shizuku** unlocks real live `TaskSnapshot` previews on locked-bootloader stock Android 12–16 (Shizuku runs via Wireless Debugging; no root or unlock needed).
+- **Root (`priv-app` module) / custom ROM** adds `QuickstepService` (custom bottom-edge swipe-up overlay, quick-switch, and haptics) — see [`docs/runbooks/privapp-install.md`](docs/runbooks/privapp-install.md).
 - System-wide Peek (over other apps) needs a SystemUI change (Tier 3).
 
 ## Status

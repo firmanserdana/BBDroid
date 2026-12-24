@@ -262,3 +262,20 @@
 - **Hub Notification Access & Mail readiness:** Enabled `HubListenerService` via `cmd notification allow_listener` (`Hub listener connected`); confirmed `Notification Access is on`, all 3 mail account choices, and `Add email account` form render cleanly on Android 15 `priv-app`.
 - **Battery soak baseline & screen lock:** Added `scripts/device/battery-soak-check.sh` and reset `batterystats`/`gfxinfo` baseline on Note 10 (`0%` CPU, `0` app wakelocks, `0` WebViews, `TOTAL PSS: 333 MB` while holding live `TaskSnapshot` bitmaps). Note: test `TOTAL PSS` was taken immediately after switching across Settings/Apps/Mail; re-run `./scripts/device/battery-soak-check.sh` after 24 h of normal use. Reset `svc power stayon false` and launched `SET_NEW_PASSWORD` for the user to set their own PIN/biometric lock.
 - **Tests & builds:** `./gradlew testDebugUnitTest lintDebug` (new `dragUpProgress` and `swipeUpTarget` tests in `BottomGestureDetectorTest`) and `assembleRelease` passed (`BUILD SUCCESSFUL`).
+
+## 2026-12-24: Universal single-APK support (No Root, Usage Access, Shizuku, Root priv-app)
+- Verified on Android 15 (`SM-N970F`) that `com.android.shell` (`uid=2000`, used by Shizuku via Wireless Debugging without root) holds `MANAGE_ACTIVITY_TASKS`, `READ_FRAME_BUFFER`, `START_TASKS_FROM_RECENTS`, `REMOVE_TASKS`, and `INTERNAL_SYSTEM_WINDOW` (`granted=true`).
+- Added `dev.rikka.shizuku:api:13.1.5`, `dev.rikka.shizuku:provider:13.1.5`, and `org.lsposed.hiddenapibypass:hiddenapibypass:6.1` with R8 keep/dontwarn rules in `app/proguard-rules.pro`.
+- Declared optional `PACKAGE_USAGE_STATS` in `AndroidManifest.xml` for non-root, non-Shizuku all-apps recent tracking.
+- Upgraded `RecentsRepository.kt` to auto-select between 4 modes (`PRIV_APP`, `SHIZUKU`, `USAGE_STATS`, `LAUNCHER_ONLY`):
+  - `PRIV_APP`: direct `ActivityTaskManager.getService()` (unchanged).
+  - `SHIZUKU`: `ShizukuBinderWrapper` + `HiddenApiBypass` around `activity_task` service for live `TaskSnapshot` previews, `startActivityFromRecents`, and `removeTask` completely without root.
+  - `USAGE_STATS`: `UsageStatsManager.queryUsageStats` (last 24 h) filtered by launchable packages and dismiss timestamps.
+  - `LAUNCHER_ONLY`: clean fallback to BBDroid-tracked frames + widgets.
+- Wired reactive `recentsMode`, `shizukuRunning`, and Shizuku binder/permission listeners into `HomeViewModel.kt`, and updated `SettingsScreen.kt` **Permissions** to show live status and one-tap **Shizuku** / **Usage access** setup.
+- Added `scripts/build-apk.sh` (builds, signs without `.idsig`, and verifies `build/outputs/apk/BBDroid-release.apk`). Updated `README.md` (No Root vs Shizuku vs Root comparison table) and `docs/runbooks/privapp-install.md`.
+- Added `resolveRecentsMode` and `selectUsagePackages` unit tests in `RecentsSelectionTest.kt`.
+- Verified:
+  - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease` passed; `scripts/build-apk.sh --skip-build` produced `BBDroid-release.apk` (`3.8 MB`, `apksigner verify` passed); `scripts/privapp/build-module.sh --skip-build` produced `bbdroid-privapp-module.zip` (`1.9 MB`, no `.idsig`).
+  - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated universal module via KernelSU-Next (`Flash success`), rebooted cleanly (`deviceLocked=0` throughout); all 9 priv-app permissions `granted=true`, `OverviewProxyService` `isConnected=true, mIsEnabled=true, mBound=true`, Settings reads `Live app frame previews (priv-app / root): active` and `Quickstep swipe-up overlay (priv-app): active`, Hub ingested Gmail notification in `228 ms`, zero crashes in `logcat`.
+  - Not yet verified on a separate unrooted device: live Shizuku Wireless Debugging runtime path and Usage access UI flow (unit-tested and build-verified; needs an unrooted install to test live).

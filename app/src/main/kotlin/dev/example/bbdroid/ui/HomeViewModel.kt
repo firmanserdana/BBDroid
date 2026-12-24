@@ -14,8 +14,10 @@ import dev.example.bbdroid.data.ContactsRepository
 import dev.example.bbdroid.data.LayoutBackup
 import dev.example.bbdroid.data.QuickSettings
 import dev.example.bbdroid.data.RecentFrame
+import dev.example.bbdroid.data.RecentsMode
 import dev.example.bbdroid.data.RecentsRepository
 import dev.example.bbdroid.data.WidgetRepository
+import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppSearch
@@ -76,12 +78,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         FrameStack(prefs.getString(KEY_FRAMES, "")!!.split('\n').filter { it.isNotBlank() }),
     )
 
-    /** Frames resolved against installed apps (uninstalled apps drop out). */
-    val frames: StateFlow<List<AppEntry>> = combine(apps, frameStack) { list, stack ->
-        val byKey = list.orEmpty().associateBy { it.key }
-        stack.keys.mapNotNull { byKey[it] }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
@@ -89,15 +85,82 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         AppSearch.filter(list.orEmpty(), q)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // --- Tier 2 privileged Recents / TaskSnapshot live app previews ---
+    // --- Multi-tier Recents / TaskSnapshot live app previews (priv-app, Shizuku no-root, UsageStats, or launcher-only) ---
     val recents = RecentsRepository(app)
-    val hasLivePreviews: Boolean = recents.isPrivileged()
+    private val _recentsMode = MutableStateFlow(recents.mode())
+    val recentsMode: StateFlow<RecentsMode> = _recentsMode.asStateFlow()
+    private val _shizukuRunning = MutableStateFlow(recents.isShizukuRunning())
+    val shizukuRunning: StateFlow<Boolean> = _shizukuRunning.asStateFlow()
+    private val _usagePackages = MutableStateFlow<List<String>>(emptyList())
     private val _recentFrames = MutableStateFlow<List<RecentFrame>>(emptyList())
     val recentFrames: StateFlow<List<RecentFrame>> = _recentFrames.asStateFlow()
 
+    val hasLivePreviews: Boolean
+        get() = _recentsMode.value == RecentsMode.PRIV_APP || _recentsMode.value == RecentsMode.SHIZUKU
+
+    /** Frames resolved against installed apps (merges UsageStats recent packages when no-root Usage access is on). */
+    val frames: StateFlow<List<AppEntry>> = combine(apps, frameStack, _usagePackages, _recentsMode) { list, stack, usagePkgs, mode ->
+        val entries = list.orEmpty()
+        val byKey = entries.associateBy { it.key }
+        val launcherFrames = stack.keys.mapNotNull { byKey[it] }
+        if (mode == RecentsMode.USAGE_STATS && usagePkgs.isNotEmpty()) {
+            val firstByPkg = entries.groupBy { it.packageName }.mapValues { it.value.first() }
+            val seen = mutableSetOf<String>()
+            val merged = mutableListOf<AppEntry>()
+            for (pkg in usagePkgs) {
+                val entry = firstByPkg[pkg] ?: continue
+                if (seen.add(entry.packageName)) merged += entry
+            }
+            for (entry in launcherFrames) {
+                if (seen.add(entry.packageName)) merged += entry
+            }
+            merged.take(FrameStack.MAX_FRAMES)
+        } else {
+            launcherFrames
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
+        refreshRecents()
+    }
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        refreshRecents()
+    }
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        refreshRecents()
+    }
+
+    init {
+        runCatching {
+            Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+            Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+            Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+        }
+    }
+
+    fun requestShizuku() = recents.requestShizukuPermission()
+
     fun refreshRecents() {
-        if (!hasLivePreviews) return
-        viewModelScope.launch { _recentFrames.value = recents.load() }
+        val running = recents.isShizukuRunning()
+        val mode = recents.mode()
+        _shizukuRunning.value = running
+        _recentsMode.value = mode
+        when (mode) {
+            RecentsMode.PRIV_APP, RecentsMode.SHIZUKU -> {
+                viewModelScope.launch { _recentFrames.value = recents.load() }
+            }
+            RecentsMode.USAGE_STATS -> {
+                _recentFrames.value = emptyList()
+                viewModelScope.launch {
+                    val launchable = apps.value.orEmpty().map { it.packageName }.toSet()
+                    _usagePackages.value = recents.loadUsagePackages(launchable)
+                }
+            }
+            RecentsMode.LAUNCHER_ONLY -> {
+                _recentFrames.value = emptyList()
+                _usagePackages.value = emptyList()
+            }
+        }
     }
 
     fun openRecent(frame: RecentFrame, options: Bundle? = null): Boolean = recents.openTask(frame, options)
@@ -108,7 +171,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Known synchronously at start (from saved state) so Home can open on the right page. */
-    val startsWithFrames: Boolean = frameStack.value.keys.isNotEmpty() || widgets.ids.value.isNotEmpty() || hasLivePreviews
+    val startsWithFrames: Boolean =
+        frameStack.value.keys.isNotEmpty() ||
+            widgets.ids.value.isNotEmpty() ||
+            _recentsMode.value != RecentsMode.LAUNCHER_ONLY
 
     fun setQuery(q: String) { _query.value = q }
 
@@ -193,14 +259,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return ok
     }
 
-    fun closeFrame(app: AppEntry) = updateFrames { it.closed(app.key) }
+    fun closeFrame(app: AppEntry) {
+        recents.dismissUsagePackage(app.packageName)
+        _usagePackages.update { list -> list.filterNot { it == app.packageName } }
+        updateFrames { it.closed(app.key) }
+    }
 
     private fun updateFrames(change: (FrameStack) -> FrameStack) {
         frameStack.update(change)
         prefs.edit { putString(KEY_FRAMES, frameStack.value.keys.joinToString("\n")) }
     }
 
-    override fun onCleared() = quickSettings.close()
+    override fun onCleared() {
+        runCatching {
+            Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+            Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+            Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        }
+        quickSettings.close()
+    }
 
     companion object {
         private const val KEY_FRAMES = "frames"

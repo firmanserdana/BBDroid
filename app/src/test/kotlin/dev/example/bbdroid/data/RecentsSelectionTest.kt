@@ -32,4 +32,43 @@ class RecentsSelectionTest {
         assertEquals(9, result[1].taskId)
         assertEquals(1, result.count { it.packageName == "com.example.a" })
     }
+
+    @Test fun resolvesRecentsModePriority() {
+        assertEquals(RecentsMode.PRIV_APP, resolveRecentsMode(isPrivileged = true, shizukuGranted = true, usageAccessGranted = true))
+        assertEquals(RecentsMode.PRIV_APP, resolveRecentsMode(isPrivileged = true, shizukuGranted = false, usageAccessGranted = false))
+        assertEquals(RecentsMode.SHIZUKU, resolveRecentsMode(isPrivileged = false, shizukuGranted = true, usageAccessGranted = true))
+        assertEquals(RecentsMode.USAGE_STATS, resolveRecentsMode(isPrivileged = false, shizukuGranted = false, usageAccessGranted = true))
+        assertEquals(RecentsMode.LAUNCHER_ONLY, resolveRecentsMode(isPrivileged = false, shizukuGranted = false, usageAccessGranted = false))
+    }
+
+    @Test fun selectsUsagePackagesSortedDedupedFilteredAndRespectsDismiss() {
+        val records = listOf(
+            UsageRecord("io.github.firmanserdana.bbdroid", 999),
+            UsageRecord("com.example.hidden", 950),
+            UsageRecord("com.example.old", 100),
+            UsageRecord("com.example.recent", 800),
+            UsageRecord("com.example.recent", 600),
+            UsageRecord("com.example.dismissed", 500),
+            UsageRecord("com.example.reopened", 700),
+            UsageRecord("com.example.zero", 0),
+        ) + (1..10).map { UsageRecord("com.example.extra$it", 200L + it) }
+        val launchable = setOf(
+            "io.github.firmanserdana.bbdroid",
+            "com.example.old",
+            "com.example.recent",
+            "com.example.dismissed",
+            "com.example.reopened",
+            "com.example.zero",
+        ) + (1..10).map { "com.example.extra$it" }.toSet()
+        val dismissedAt = mapOf(
+            "com.example.dismissed" to 550L,
+            "com.example.reopened" to 650L,
+        )
+
+        val result = selectUsagePackages(records, "io.github.firmanserdana.bbdroid", launchable, dismissedAt, max = 5)
+        assertEquals(
+            listOf("com.example.recent", "com.example.reopened", "com.example.extra10", "com.example.extra9", "com.example.extra8"),
+            result,
+        )
+    }
 }

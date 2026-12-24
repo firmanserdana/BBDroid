@@ -73,6 +73,8 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val hubAccess by hub.access.collectAsStateWithLifecycle()
     val contactsAccess by viewModel.contactsAccess.collectAsStateWithLifecycle()
     val qs by viewModel.quickSettings.state.collectAsStateWithLifecycle()
+    val recentsMode by viewModel.recentsMode.collectAsStateWithLifecycle()
+    val shizukuRunning by viewModel.shizukuRunning.collectAsStateWithLifecycle()
     val message by viewModel.backupMessage.collectAsStateWithLifecycle()
 
     val roleManager = remember { context.getSystemService(RoleManager::class.java) }
@@ -240,10 +242,31 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             }
 
             Section("Permissions")
-            Status(
-                if (viewModel.hasLivePreviews) "Live app frame previews (priv-app): active"
-                else "Live app frame previews: off (needs priv-app install; see docs/runbooks/privapp-install.md)",
-            )
+            when (recentsMode) {
+                dev.example.bbdroid.data.RecentsMode.PRIV_APP -> {
+                    Status("Live app frame previews (priv-app / root): active")
+                    Status("Quickstep swipe-up overlay (priv-app): active")
+                }
+                dev.example.bbdroid.data.RecentsMode.SHIZUKU -> {
+                    Status("Live app frame previews (Shizuku — no root): active")
+                }
+                dev.example.bbdroid.data.RecentsMode.USAGE_STATS,
+                dev.example.bbdroid.data.RecentsMode.LAUNCHER_ONLY,
+                -> {
+                    if (shizukuRunning) {
+                        Link("Enable live app previews via Shizuku (no root)") { viewModel.requestShizuku() }
+                    } else {
+                        Status("Live app frame previews: off (install Shizuku for no-root previews, or the priv-app root module)")
+                    }
+                    if (recentsMode == dev.example.bbdroid.data.RecentsMode.USAGE_STATS) {
+                        Status("All recent apps in Active Frames (Usage access): allowed")
+                    } else {
+                        Link("Allow Usage access (show all recent apps without root)") {
+                            context.startSafely(viewModel.recents.usageAccessSettingsIntent())
+                        }
+                    }
+                }
+            }
             Status(if (contactsAccess) "Contacts in Search: allowed" else "Contacts in Search: not allowed (Search asks when needed)")
             if (qs.canWriteSettings) Status("Brightness and auto-rotate: allowed")
             else Link("Allow brightness and auto-rotate control") { context.startSafely(viewModel.quickSettings.writeSettingsIntent()) }

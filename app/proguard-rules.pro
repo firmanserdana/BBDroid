@@ -19,3 +19,9 @@
 -dontwarn android.view.InputMonitor
 -dontwarn android.view.BatchedInputEventReceiver
 -dontwarn android.hardware.input.InputManagerGlobal
+
+# Optional no-root Shizuku + HiddenApiBypass support for live TaskSnapshot previews without root.
+-keep class rikka.shizuku.** { *; }
+-keep class org.lsposed.hiddenapibypass.** { *; }
+-dontwarn rikka.shizuku.**
+-dontwarn org.lsposed.hiddenapibypass.**

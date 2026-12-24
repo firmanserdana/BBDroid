@@ -1,6 +1,8 @@
 package dev.example.bbdroid.data
 
 import android.app.ActivityManager
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,7 +10,9 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.hardware.HardwareBuffer
 import android.os.Bundle
+import android.os.IBinder
 import android.os.Process
+import android.provider.Settings
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -16,6 +20,34 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.example.bbdroid.domain.FrameStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuBinderWrapper
+import rikka.shizuku.SystemServiceHelper
+import java.util.concurrent.ConcurrentHashMap
+
+/** Active backend tier for Active Frames, resolved automatically at runtime. */
+enum class RecentsMode {
+    /** Installed under `/system/priv-app/` (root module or custom ROM): full live previews + Quickstep. */
+    PRIV_APP,
+    /** No root, Shizuku running & granted (Wireless Debugging / ADB): full live previews via shell binder. */
+    SHIZUKU,
+    /** No root, no Shizuku, Usage access granted: tracks all recently opened apps across the phone. */
+    USAGE_STATS,
+    /** Plain user install: tracks apps launched from BBDroid (icon/Hub frames + widgets). */
+    LAUNCHER_ONLY,
+}
+
+internal fun resolveRecentsMode(
+    isPrivileged: Boolean,
+    shizukuGranted: Boolean,
+    usageAccessGranted: Boolean,
+): RecentsMode = when {
+    isPrivileged -> RecentsMode.PRIV_APP
+    shizukuGranted -> RecentsMode.SHIZUKU
+    usageAccessGranted -> RecentsMode.USAGE_STATS
+    else -> RecentsMode.LAUNCHER_ONLY
+}
 
 /** Plain-data recent task record so selection/dedup logic is unit-testable without Android stubs. */
 data class RawRecentTask(
@@ -23,6 +55,12 @@ data class RawRecentTask(
     val packageName: String,
     val activityName: String,
     val lastActiveTime: Long,
+)
+
+/** Plain-data usage record so UsageStats filtering/ranking is unit-testable without Android stubs. */
+data class UsageRecord(
+    val packageName: String,
+    val lastTimeUsed: Long,
 )
 
 /**
@@ -39,7 +77,35 @@ internal fun selectRecentTasks(
     }.take(max)
 }
 
-/** One live Active Frame backed by Android's privileged Recents + TaskSnapshot APIs. */
+/**
+ * Picks up to [max] most recently used launchable app packages (excluding BBDroid and dismissed entries
+ * that haven't been reopened since they were closed).
+ */
+internal fun selectUsagePackages(
+    records: List<UsageRecord>,
+    selfPackage: String,
+    launchablePackages: Set<String>,
+    dismissedAt: Map<String, Long>,
+    max: Int = FrameStack.MAX_FRAMES,
+): List<String> {
+    val seen = mutableSetOf<String>()
+    return records
+        .asSequence()
+        .filter { r ->
+            r.lastTimeUsed > 0L &&
+                r.packageName.isNotBlank() &&
+                r.packageName != selfPackage &&
+                r.packageName in launchablePackages &&
+                r.lastTimeUsed > (dismissedAt[r.packageName] ?: 0L)
+        }
+        .sortedByDescending { it.lastTimeUsed }
+        .map { it.packageName }
+        .filter { seen.add(it) }
+        .take(max)
+        .toList()
+}
+
+/** One live Active Frame backed by Android's Recents + TaskSnapshot APIs (`priv-app` or Shizuku). */
 data class RecentFrame(
     val taskId: Int,
     val packageName: String,
@@ -49,20 +115,60 @@ data class RecentFrame(
 )
 
 /**
- * Tier 2 (priv-app) recents provider. Reads real recent tasks and `TaskSnapshot` window previews when
- * `MANAGE_ACTIVITY_TASKS` (and `READ_FRAME_BUFFER`) are granted via `/system/priv-app/` + allowlist XML.
- * On normal user installs, [isPrivileged] is false and callers fall back cleanly to Tier 1 icon/Hub frames.
+ * Universal recents provider supporting all install tiers automatically in a single APK:
+ *  - [RecentsMode.PRIV_APP]: root/ROM `priv-app` direct `ActivityTaskManager.getService()`.
+ *  - [RecentsMode.SHIZUKU]: no-root `ShizukuBinderWrapper` + `HiddenApiBypass` around `activity_task`.
+ *  - [RecentsMode.USAGE_STATS]: no-root `UsageStatsManager` for all-apps recent tracking.
+ *  - [RecentsMode.LAUNCHER_ONLY]: clean fallback to BBDroid-tracked apps + widgets.
  */
 class RecentsRepository(context: Context) {
 
     private val ctx = context.applicationContext
     private val thumbnailCache = LruCache<Int, ImageBitmap>(16)
+    private val dismissedUsageAt = ConcurrentHashMap<String, Long>()
+    @Volatile private var hiddenApiUnlocked = false
 
     fun isPrivileged(): Boolean =
         ctx.checkSelfPermission(PERM_MANAGE_ACTIVITY_TASKS) == PackageManager.PERMISSION_GRANTED
 
+    fun isShizukuRunning(): Boolean =
+        runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+
+    fun isShizukuGranted(): Boolean =
+        isShizukuRunning() && runCatching {
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+
+    fun requestShizukuPermission(requestCode: Int = SHIZUKU_REQ_CODE) {
+        if (isShizukuRunning()) {
+            runCatching { Shizuku.requestPermission(requestCode) }
+                .onFailure { Log.w(TAG, "Shizuku requestPermission failed: ${it.message}") }
+        }
+    }
+
+    fun hasUsageAccess(): Boolean = runCatching {
+        val appOps = ctx.getSystemService(AppOpsManager::class.java) ?: return@runCatching false
+        val mode = appOps.unsafeCheckOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            ctx.packageName,
+        )
+        mode == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+
+    fun usageAccessSettingsIntent(): Intent =
+        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+
+    fun mode(): RecentsMode = resolveRecentsMode(
+        isPrivileged = isPrivileged(),
+        shizukuGranted = isShizukuGranted(),
+        usageAccessGranted = hasUsageAccess(),
+    )
+
+    fun hasLivePreviews(): Boolean = mode().let { it == RecentsMode.PRIV_APP || it == RecentsMode.SHIZUKU }
+
     suspend fun load(max: Int = FrameStack.MAX_FRAMES): List<RecentFrame> = withContext(Dispatchers.IO) {
-        if (!isPrivileged()) return@withContext emptyList()
+        if (!hasLivePreviews()) return@withContext emptyList()
         runCatching {
             val service = atmService() ?: return@withContext emptyList()
             val userId = Process.myUid() / 100_000 // UserHandle.PER_USER_RANGE
@@ -101,12 +207,33 @@ class RecentsRepository(context: Context) {
                 )
             }
         }.onFailure {
-            Log.w(TAG, "Recents load failed (priv-app/hidden-api allowlist missing?): ${it.message}")
+            Log.w(TAG, "Recents load failed (priv-app/Shizuku allowlist missing?): ${it.message}")
         }.getOrDefault(emptyList())
     }
 
+    suspend fun loadUsagePackages(
+        launchablePackages: Set<String>,
+        max: Int = FrameStack.MAX_FRAMES,
+    ): List<String> = withContext(Dispatchers.IO) {
+        if (!hasUsageAccess() || launchablePackages.isEmpty()) return@withContext emptyList()
+        runCatching {
+            val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return@withContext emptyList()
+            val end = System.currentTimeMillis()
+            val start = end - USAGE_WINDOW_MS
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).orEmpty()
+            val records = stats.map { UsageRecord(it.packageName, it.lastTimeUsed) }
+            selectUsagePackages(records, ctx.packageName, launchablePackages, dismissedUsageAt, max)
+        }.onFailure {
+            Log.w(TAG, "UsageStats load failed: ${it.message}")
+        }.getOrDefault(emptyList())
+    }
+
+    fun dismissUsagePackage(packageName: String) {
+        dismissedUsageAt[packageName] = System.currentTimeMillis()
+    }
+
     fun openTask(frame: RecentFrame, options: Bundle? = null): Boolean {
-        if (isPrivileged()) {
+        if (hasLivePreviews()) {
             val started = runCatching {
                 val service = atmService() ?: return@runCatching false
                 service.javaClass.getMethod(
@@ -131,7 +258,7 @@ class RecentsRepository(context: Context) {
 
     fun removeTask(taskId: Int): Boolean {
         thumbnailCache.remove(taskId)
-        if (!isPrivileged()) return false
+        if (!hasLivePreviews()) return false
         return runCatching {
             val service = atmService() ?: return@runCatching false
             service.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType).invoke(service, taskId) as? Boolean ?: false
@@ -140,8 +267,34 @@ class RecentsRepository(context: Context) {
         }.getOrDefault(false)
     }
 
-    private fun atmService(): Any? =
-        Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+    private fun unlockHiddenApisIfNeeded() {
+        if (hiddenApiUnlocked) return
+        runCatching {
+            HiddenApiBypass.addHiddenApiExemptions(
+                "Landroid/app/",
+                "Landroid/window/",
+                "Landroid/os/ServiceManager;",
+            )
+            hiddenApiUnlocked = true
+        }.onFailure {
+            Log.w(TAG, "HiddenApiBypass failed: ${it.message}")
+        }
+    }
+
+    private fun atmService(): Any? {
+        if (isPrivileged()) {
+            return Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+        }
+        if (isShizukuGranted()) {
+            unlockHiddenApisIfNeeded()
+            val rawBinder = SystemServiceHelper.getSystemService("activity_task") ?: return null
+            val wrapped = ShizukuBinderWrapper(rawBinder)
+            return Class.forName("android.app.IActivityTaskManager\$Stub")
+                .getMethod("asInterface", IBinder::class.java)
+                .invoke(null, wrapped)
+        }
+        return null
+    }
 
     private fun loadSnapshot(service: Any, taskId: Int): ImageBitmap? = runCatching {
         val snapshot = invokeGetTaskSnapshot(service, taskId, isLowResolution = true)
@@ -185,6 +338,8 @@ class RecentsRepository(context: Context) {
 
     companion object {
         private const val TAG = "BBDroid"
+        private const val USAGE_WINDOW_MS = 24L * 60L * 60L * 1000L
         const val PERM_MANAGE_ACTIVITY_TASKS = "android.permission.MANAGE_ACTIVITY_TASKS"
+        const val SHIZUKU_REQ_CODE = 0xBBD1
     }
 }
