@@ -89,11 +89,23 @@ fun FramesPage(
     onMoveWidget: (Int, Int) -> Unit,
     onOpenPicker: () -> Unit,
     onOpenSettings: () -> Unit,
+    onCloseAll: () -> Unit = {},
+    frameColumns: Int = 2,
+    frameAspectRatio: Float = 0.62f,
     hubSummary: (String) -> FrameHub?,
 ) {
     val enterEdit = { onEdit(true) }
+    val hasAppFrames = recentFrames.isNotEmpty() || frames.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
-        if (editMode) EditBar(onAdd = onOpenPicker, onSettings = onOpenSettings, onDone = { onEdit(false) })
+        if (editMode) {
+            EditBar(
+                showCloseAll = hasAppFrames,
+                onCloseAll = onCloseAll,
+                onAdd = onOpenPicker,
+                onSettings = onOpenSettings,
+                onDone = { onEdit(false) },
+            )
+        }
 
         if (widgetIds.isEmpty() && frames.isEmpty() && recentFrames.isEmpty() && !editMode) {
             Box(
@@ -110,7 +122,7 @@ fun FramesPage(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(frameColumns),
             modifier = Modifier.fillMaxSize()
                 .pointerInput(editMode) { if (!editMode) detectTapGestures(onLongPress = { enterEdit() }) }
                 .padding(10.dp),
@@ -120,20 +132,20 @@ fun FramesPage(
             items(
                 widgetIds,
                 key = { "w$it" },
-                span = { id -> GridItemSpan(if (isWide(widgets.info(id))) 2 else 1) },
+                span = { id -> GridItemSpan(if (isWide(widgets.info(id))) frameColumns else 1) },
             ) { id ->
                 WidgetFrame(id, widgets, editMode, enterEdit, onRemoveWidget, onMoveWidget)
             }
             if (recentFrames.isNotEmpty()) {
                 items(recentFrames, key = { "r${it.taskId}" }) { recent ->
                     Box(Modifier.animateItem()) {
-                        RecentFrameCard(recent, hubSummary(recent.packageName), editMode, onOpenRecent, onCloseRecent, enterEdit)
+                        RecentFrameCard(recent, hubSummary(recent.packageName), editMode, frameAspectRatio, onOpenRecent, onCloseRecent, enterEdit)
                     }
                 }
             } else {
                 items(frames, key = { "a${it.key}" }) { app ->
                     Box(Modifier.animateItem()) {
-                        AppFrameCard(app, apps, hubSummary(app.packageName), editMode, onOpen, onClose, enterEdit)
+                        AppFrameCard(app, apps, hubSummary(app.packageName), editMode, frameAspectRatio, onOpen, onClose, enterEdit)
                     }
                 }
             }
@@ -142,12 +154,19 @@ fun FramesPage(
 }
 
 @Composable
-private fun EditBar(onAdd: () -> Unit, onSettings: () -> Unit, onDone: () -> Unit) {
+private fun EditBar(
+    showCloseAll: Boolean,
+    onCloseAll: () -> Unit,
+    onAdd: () -> Unit,
+    onSettings: () -> Unit,
+    onDone: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().background(BB.Header).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Edit Frames", color = BB.Text, fontSize = 18.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+        if (showCloseAll) ActionItem(BBIcons.delete, "Close all", tint = BB.Danger, onClick = onCloseAll)
         ActionItem(BBIcons.settings, "Settings", onClick = onSettings)
         ActionItem(BBIcons.widget, "Add widget", tint = BB.Accent, onClick = onAdd)
         ActionItem(BBIcons.done, "Done", onClick = onDone)
@@ -289,6 +308,7 @@ private fun AppFrameCard(
     repository: AppRepository,
     hub: FrameHub?,
     editMode: Boolean,
+    aspectRatio: Float,
     onOpen: (AppEntry) -> Unit,
     onClose: (AppEntry) -> Unit,
     onLongPress: () -> Unit,
@@ -300,7 +320,7 @@ private fun AppFrameCard(
         badge = hub?.unread ?: 0,
         modifier = Modifier
             .then(tracker.modifier)
-            .aspectRatio(0.62f) // tall cards, roughly the screen's shape like BB10 frames
+            .aspectRatio(aspectRatio) // adapts for tall phones, square screens, and landscape
             .combinedClickable(
                 onClick = { if (!editMode) { tracker.mark(); onOpen(app) } },
                 onLongClick = onLongPress,
@@ -329,6 +349,7 @@ private fun RecentFrameCard(
     frame: RecentFrame,
     hub: FrameHub?,
     editMode: Boolean,
+    aspectRatio: Float,
     onOpen: (RecentFrame) -> Unit,
     onClose: (RecentFrame) -> Unit,
     onLongPress: () -> Unit,
@@ -340,7 +361,7 @@ private fun RecentFrameCard(
         badge = hub?.unread ?: 0,
         modifier = Modifier
             .then(tracker.modifier)
-            .aspectRatio(0.62f)
+            .aspectRatio(aspectRatio)
             .combinedClickable(
                 onClick = { if (!editMode) { tracker.mark(); onOpen(frame) } },
                 onLongClick = onLongPress,

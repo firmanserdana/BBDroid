@@ -146,6 +146,7 @@ class RecentsRepository(context: Context) {
         }
     }
 
+    @Suppress("DEPRECATION")
     fun hasUsageAccess(): Boolean = runCatching {
         val appOps = ctx.getSystemService(AppOpsManager::class.java) ?: return@runCatching false
         val mode = appOps.unsafeCheckOpNoThrow(

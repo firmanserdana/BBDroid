@@ -6,12 +6,15 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import dev.example.bbdroid.domain.HardwareKeyAction
+import dev.example.bbdroid.domain.HardwareKeyRouter
 import dev.example.bbdroid.ui.theme.BBDroidTheme
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,6 +35,11 @@ class HomeActivity : ComponentActivity() {
         extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
+    /** Hardware keyboard actions (BB10 type-to-search, Ctrl+H, Escape, DPAD page switching). */
+    private val hardwareKeys = MutableSharedFlow<HardwareKeyAction>(
+        extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
     /** System dialog asking the user to allow BBDroid to host a widget. */
     private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = viewModel.pendingWidgetId ?: return@registerForActivityResult
@@ -49,7 +57,12 @@ class HomeActivity : ComponentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             BBDroidTheme {
-                HomeScreen(viewModel = viewModel, homePressed = homePressed, onAddWidget = ::addWidget)
+                HomeScreen(
+                    viewModel = viewModel,
+                    homePressed = homePressed,
+                    hardwareKeys = hardwareKeys,
+                    onAddWidget = ::addWidget,
+                )
             }
         }
     }
@@ -77,6 +90,20 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         viewModel.widgets.host.stopListening()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0) {
+            val action = HardwareKeyRouter.route(
+                keyCode = keyCode,
+                unicodeChar = event.unicodeChar,
+                isCtrlPressed = event.isCtrlPressed,
+                isAltPressed = event.isAltPressed,
+                isMetaPressed = event.isMetaPressed,
+            )
+            if (action != null && hardwareKeys.tryEmit(action)) return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {

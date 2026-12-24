@@ -20,6 +20,7 @@ import dev.example.bbdroid.data.WidgetRepository
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import dev.example.bbdroid.domain.AppEntry
+import dev.example.bbdroid.domain.AppGridOrder
 import dev.example.bbdroid.domain.AppSearch
 import dev.example.bbdroid.domain.FrameStack
 import dev.example.bbdroid.ui.theme.BBShapes
@@ -73,6 +74,46 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     val apps: StateFlow<List<AppEntry>?> =
         repository.apps().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // --- App Grid pin/hide organization ---
+    private val _pinnedApps = MutableStateFlow(prefs.getString(KEY_PINNED_APPS, "").orEmpty().split('\n').filter { it.isNotBlank() })
+    val pinnedApps: StateFlow<List<String>> = _pinnedApps.asStateFlow()
+
+    private val _hiddenApps = MutableStateFlow(prefs.getString(KEY_HIDDEN_APPS, "").orEmpty().split('\n').filter { it.isNotBlank() }.toSet())
+    val hiddenApps: StateFlow<Set<String>> = _hiddenApps.asStateFlow()
+
+    val gridApps: StateFlow<List<AppEntry>> = combine(apps, _pinnedApps, _hiddenApps) { list, pinned, hidden ->
+        AppGridOrder.apply(list.orEmpty(), pinned, hidden)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun togglePinApp(app: AppEntry) {
+        _pinnedApps.update { list ->
+            val next = if (app.key in list) list.filterNot { it == app.key } else listOf(app.key) + list
+            prefs.edit { putString(KEY_PINNED_APPS, next.joinToString("\n")) }
+            next
+        }
+    }
+
+    fun hideApp(app: AppEntry) {
+        _hiddenApps.update { set ->
+            val next = set + app.key
+            prefs.edit { putString(KEY_HIDDEN_APPS, next.joinToString("\n")) }
+            next
+        }
+    }
+
+    fun unhideApp(key: String) {
+        _hiddenApps.update { set ->
+            val next = set - key
+            prefs.edit { putString(KEY_HIDDEN_APPS, next.joinToString("\n")) }
+            next
+        }
+    }
+
+    fun unhideAllApps() {
+        _hiddenApps.value = emptySet()
+        prefs.edit { putString(KEY_HIDDEN_APPS, "") }
+    }
 
     private val frameStack = MutableStateFlow(
         FrameStack(prefs.getString(KEY_FRAMES, "")!!.split('\n').filter { it.isNotBlank() }),
@@ -170,6 +211,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { recents.removeTask(frame.taskId) }
     }
 
+    fun closeAllFrames() {
+        val currentRecents = _recentFrames.value
+        _recentFrames.value = emptyList()
+        if (currentRecents.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                currentRecents.forEach { recents.removeTask(it.taskId) }
+            }
+        }
+        frames.value.forEach { recents.dismissUsagePackage(it.packageName) }
+        _usagePackages.value = emptyList()
+        updateFrames { FrameStack(emptyList()) }
+    }
+
     /** Known synchronously at start (from saved state) so Home can open on the right page. */
     val startsWithFrames: Boolean =
         frameStack.value.keys.isNotEmpty() ||
@@ -229,6 +283,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     KEY_MONO_ICONS to _monoIcons.value, KEY_WALLPAPER to _wallpaper.value,
                     KEY_CORNER_RADIUS to _cornerRadius.value.toDouble(), KEY_SHADOWS to _shadows.value,
                     KEY_SWIPE_UP_TO_APPS to _swipeUpToApps.value,
+                    KEY_PINNED_APPS to _pinnedApps.value.joinToString("\n"),
+                    KEY_HIDDEN_APPS to _hiddenApps.value.joinToString("\n"),
                 ),
             )
             "Layout saved"
@@ -244,6 +300,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             setCornerRadius(parsed.look.optDouble(KEY_CORNER_RADIUS, _cornerRadius.value.toDouble()).toFloat())
             setShadows(parsed.look.optBoolean(KEY_SHADOWS, _shadows.value))
             setSwipeUpToApps(parsed.look.optBoolean(KEY_SWIPE_UP_TO_APPS, _swipeUpToApps.value))
+            if (parsed.look.has(KEY_PINNED_APPS)) {
+                val pinned = parsed.look.optString(KEY_PINNED_APPS).split('\n').filter { it.isNotBlank() }
+                _pinnedApps.value = pinned
+                prefs.edit { putString(KEY_PINNED_APPS, pinned.joinToString("\n")) }
+            }
+            if (parsed.look.has(KEY_HIDDEN_APPS)) {
+                val hidden = parsed.look.optString(KEY_HIDDEN_APPS).split('\n').filter { it.isNotBlank() }.toSet()
+                _hiddenApps.value = hidden
+                prefs.edit { putString(KEY_HIDDEN_APPS, hidden.joinToString("\n")) }
+            }
             val (added, skipped) = backup.restoreWidgets(parsed.widgetProviders)
             "Restored ${parsed.frames.size} frames and $added widgets" +
                 if (skipped > 0) "; $skipped widgets need to be added again" else ""
@@ -286,5 +352,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_CORNER_RADIUS = "corner_radius"
         private const val KEY_SHADOWS = "shadows"
         private const val KEY_SWIPE_UP_TO_APPS = "swipe_up_to_apps"
+        private const val KEY_PINNED_APPS = "pinned_apps"
+        private const val KEY_HIDDEN_APPS = "hidden_apps"
     }
 }

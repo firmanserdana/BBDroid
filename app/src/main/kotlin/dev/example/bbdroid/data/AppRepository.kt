@@ -2,7 +2,11 @@ package dev.example.bbdroid.data
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.provider.Settings
+import androidx.core.net.toUri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -124,6 +128,17 @@ class AppRepository(context: Context) {
             true
         }.onFailure { Log.w(TAG, "Launch failed for ${app.key}", it) }.getOrDefault(false)
     }
+
+    fun canUninstall(app: AppEntry): Boolean = runCatching {
+        val flags = appContext.packageManager.getApplicationInfo(app.packageName, 0).flags
+        (flags and ApplicationInfo.FLAG_SYSTEM) == 0
+    }.getOrDefault(false)
+
+    fun appInfoIntent(app: AppEntry): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${app.packageName}".toUri())
+
+    fun uninstallIntent(app: AppEntry): Intent =
+        Intent(Intent.ACTION_DELETE, "package:${app.packageName}".toUri())
 
     private fun userFor(app: AppEntry): UserHandle? = userManager.getUserForSerialNumber(app.userSerial)
 

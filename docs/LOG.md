@@ -279,3 +279,15 @@
   - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease` passed; `scripts/build-apk.sh --skip-build` produced `BBDroid-release.apk` (`3.8 MB`, `apksigner verify` passed); `scripts/privapp/build-module.sh --skip-build` produced `bbdroid-privapp-module.zip` (`1.9 MB`, no `.idsig`).
   - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated universal module via KernelSU-Next (`Flash success`), rebooted cleanly (`deviceLocked=0` throughout); all 9 priv-app permissions `granted=true`, `OverviewProxyService` `isConnected=true, mIsEnabled=true, mBound=true`, Settings reads `Live app frame previews (priv-app / root): active` and `Quickstep swipe-up overlay (priv-app): active`, Hub ingested Gmail notification in `228 ms`, zero crashes in `logcat`.
   - Not yet verified on a separate unrooted device: live Shizuku Wireless Debugging runtime path and Usage access UI flow (unit-tested and build-verified; needs an unrooted install to test live).
+
+## 2026-12-24: App action sheet, hardware keyboard, adaptive grid, Hub badge & Close all
+- Added pure domain helpers + unit tests (`LauncherPolishTest`):
+  - `GridSpec.forScreen(widthDp, heightDp)`: adapts App Grid & Active Frames for tall phones (`4×5`, `0.62f`), compact/square displays like Unihertz Titan 2 Elite (`4×3`/`4×4`, `0.85f`), and wide landscape (`6×3`, `4` frame columns, `0.90f`).
+  - `AppGridOrder.apply`: pinned apps first (in pin order) and hidden apps excluded; persisted in prefs and `LayoutBackup`.
+  - `HardwareKeyRouter.route`: BB10-style hardware type-to-search (letters/digits), `Ctrl+H` (open Hub), `Escape` (dismiss overlays/return home), and `DPAD_LEFT`/`RIGHT` page navigation.
+- Added **App Grid long-press `AppActionSheet`** (`HomeComponents.kt` + `AppRepository` helpers): **Pin to top / Unpin from top** (with cyan border/dot indicator), **App info**, **Hide from App Grid** (with unhide manager in Settings > Look), and **Uninstall** for non-system apps.
+- Added **Hub unread dot** on the Hub mark in `PageIndicator` when unread items exist off-Hub, and **Close all** action in Active Frames `EditBar` (`HomeViewModel.closeAllFrames()`).
+- Added `@Suppress("DEPRECATION")` on `RecentsRepository.hasUsageAccess()` to silence the SDK 37 `unsafeCheckOpNoThrow` warning.
+- Verified:
+  - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`, `scripts/build-apk.sh --skip-build` (`3.8 MB`), and `scripts/privapp/build-module.sh --skip-build` (`1.9 MB`, no `.idsig`) all passed (`BUILD SUCCESSFUL`).
+  - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated module via KernelSU-Next (`Flash success`), rebooted cleanly; verified `KEYCODE_S` opened Search pre-filled with `"s"` showing Settings, `KEYCODE_ESCAPE` closed Search, **Edit Frames** showed red **Close all** button (`screencap` verified), App Grid long-press opened `AppActionSheet` (`screencap` verified), and **Pin to top / Unpin from top** moved `AetherSX2` to slot #1 and cleanly restored it.

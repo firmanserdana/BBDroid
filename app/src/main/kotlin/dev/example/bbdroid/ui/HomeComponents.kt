@@ -5,10 +5,12 @@ import dev.example.bbdroid.ui.components.BBTextField
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.components.BBIcons
 import dev.example.bbdroid.ui.components.BBIcon
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,13 +82,25 @@ fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: M
 }
 
 /** BB10-style icon tile: rounded dark gradient square with the app's icon inside, label below. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppTile(app: AppEntry, repository: AppRepository, onOpen: (AppEntry) -> Unit) {
+fun AppTile(
+    app: AppEntry,
+    repository: AppRepository,
+    isPinned: Boolean = false,
+    onOpen: (AppEntry) -> Unit,
+    onLongPress: () -> Unit = {},
+) {
     val tracker = rememberLaunchTracker()
     Column(
         Modifier
             .then(tracker.modifier)
-            .clickable { tracker.mark(); onOpen(app) }
+            .combinedClickable(
+                onClick = { tracker.mark(); onOpen(app) },
+                onLongClick = onLongPress,
+                onClickLabel = "Open ${app.label}",
+                onLongClickLabel = "App options for ${app.label}",
+            )
             .padding(vertical = 6.dp)
             .semantics { contentDescription = app.label },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -95,10 +109,19 @@ fun AppTile(app: AppEntry, repository: AppRepository, onOpen: (AppEntry) -> Unit
             Modifier
                 .size(58.dp)
                 .background(BB.iconBrush, LocalBBShapes.current.icon)
-                .border(1.dp, BB.IconBorder, LocalBBShapes.current.icon),
+                .border(1.dp, if (isPinned) BB.Accent.copy(alpha = 0.7f) else BB.IconBorder, LocalBBShapes.current.icon),
             contentAlignment = Alignment.Center,
         ) {
             AppIconImage(app, repository, 42.dp)
+            if (isPinned) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(7.dp)
+                        .background(BB.Accent, CircleShape),
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -119,7 +142,9 @@ fun AppGridPage(
     columns: Int,
     rows: Int,
     repository: AppRepository,
+    pinnedKeys: Set<String> = emptySet(),
     onOpen: (AppEntry) -> Unit,
+    onLongPressApp: (AppEntry) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().background(BB.GridBackground).padding(horizontal = 8.dp, vertical = 14.dp)) {
         if (loading) return@Column
@@ -127,7 +152,15 @@ fun AppGridPage(
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 for (c in 0 until columns) {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                        apps.getOrNull(r * columns + c)?.let { AppTile(it, repository, onOpen) }
+                        apps.getOrNull(r * columns + c)?.let { app ->
+                            AppTile(
+                                app = app,
+                                repository = repository,
+                                isPinned = app.key in pinnedKeys,
+                                onOpen = onOpen,
+                                onLongPress = { onLongPressApp(app) },
+                            )
+                        }
                     }
                 }
             }
@@ -136,7 +169,76 @@ fun AppGridPage(
 }
 
 @Composable
-fun PageIndicator(pageCount: Int, current: Int, onSelect: (Int) -> Unit) {
+fun AppActionSheet(
+    app: AppEntry,
+    repository: AppRepository,
+    isPinned: Boolean,
+    canUninstall: Boolean,
+    onTogglePin: () -> Unit,
+    onAppInfo: () -> Unit,
+    onHide: () -> Unit,
+    onUninstall: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
+            .clickable(interactionSource = null, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(BB.Header, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .border(1.dp, BB.FrameBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .clickable(interactionSource = null, indication = null) {}
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconImage(app, repository, 40.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(app.label, color = BB.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.packageName, color = BB.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconAction(BBIcons.close, "Close", tint = BB.Muted, size = 16.dp, onClick = onDismiss)
+            }
+            HorizontalDivider(color = BB.Accent, thickness = 1.dp)
+            ActionSheetRow(BBIcons.star, if (isPinned) "Unpin from top" else "Pin to top", tint = BB.Accent, onClick = onTogglePin)
+            ActionSheetRow(BBIcons.settings, "App info", onClick = onAppInfo)
+            ActionSheetRow(BBIcons.close, "Hide from App Grid", onClick = onHide)
+            if (canUninstall) {
+                ActionSheetRow(BBIcons.delete, "Uninstall", tint = BB.Danger, textColor = BB.Danger, onClick = onUninstall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionSheetRow(
+    icon: Int,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color = BB.TextIcon,
+    textColor: androidx.compose.ui.graphics.Color = BB.Text,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BBIcon(icon, null, tint = tint, size = 20.dp)
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = textColor, fontSize = 15.sp)
+    }
+    HorizontalDivider(color = BB.Divider)
+}
+
+@Composable
+fun PageIndicator(pageCount: Int, current: Int, hubUnread: Int = 0, onSelect: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(BB.GridBackground).padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
@@ -144,13 +246,34 @@ fun PageIndicator(pageCount: Int, current: Int, onSelect: (Int) -> Unit) {
     ) {
         for (i in 0 until pageCount) {
             val active = i == current
+            val showHubDot = i == 0 && hubUnread > 0 && !active
             Box(
                 Modifier
                     .padding(horizontal = 3.dp)
-                    .size(width = if (i < 2) 14.dp else 6.dp, height = 6.dp) // Hub and Frames get wider marks
-                    .background(if (active) BB.Accent else BB.PanelBorder, if (i < 2) PillShape else CircleShape)
                     .clickable { onSelect(i) },
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = if (i < 2) 14.dp else 6.dp, height = 6.dp) // Hub and Frames get wider marks
+                        .background(
+                            when {
+                                active -> BB.Accent
+                                showHubDot -> BB.Accent.copy(alpha = 0.55f)
+                                else -> BB.PanelBorder
+                            },
+                            if (i < 2) PillShape else CircleShape,
+                        ),
+                )
+                if (showHubDot) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(5.dp)
+                            .background(BB.Accent, CircleShape),
+                    )
+                }
+            }
         }
     }
 }

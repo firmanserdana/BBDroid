@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -78,26 +79,33 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.example.bbdroid.data.RecentFrame
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.GestureConfig
+import dev.example.bbdroid.domain.GridSpec
+import dev.example.bbdroid.domain.HardwareKeyAction
 import dev.example.bbdroid.domain.HomePages
 import dev.example.bbdroid.domain.paginate
 import dev.example.bbdroid.ui.theme.BB
 import dev.example.bbdroid.ui.widgets.LongPressWidgetHostView
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
-
-/** 4 columns like BB10; 5 rows fits the Note10's tall 19:9 screen. */
-private const val GRID_COLUMNS = 4
-private const val GRID_ROWS = 5
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     homePressed: Flow<Boolean>,
+    hardwareKeys: Flow<HardwareKeyAction> = emptyFlow(),
     onAddWidget: (AppWidgetProviderInfo) -> Unit,
 ) {
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val gridSpec = remember(config.screenWidthDp, config.screenHeightDp) {
+        GridSpec.forScreen(config.screenWidthDp, config.screenHeightDp)
+    }
     val scope = rememberCoroutineScope()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
+    val gridApps by viewModel.gridApps.collectAsStateWithLifecycle()
+    val pinnedKeys by viewModel.pinnedApps.collectAsStateWithLifecycle()
+    val pinnedKeySet = remember(pinnedKeys) { pinnedKeys.toSet() }
     val frames by viewModel.frames.collectAsStateWithLifecycle()
     val recentFrames by viewModel.recentFrames.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -239,14 +247,18 @@ fun HomeScreen(
             FrameHub(unread = items.count { it.unread }, title = latest.title, text = latest.text)
         }
     }
+    val hubUnread = remember(hubItems) { hubItems.count { it.unread } }
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
     val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty() || recentFrames.isNotEmpty()
 
-    val appPages = remember(apps) { paginate(apps.orEmpty(), GRID_COLUMNS * GRID_ROWS) }
+    val appPages = remember(gridApps, gridSpec.appColumns, gridSpec.appRows) {
+        paginate(gridApps, gridSpec.appColumns * gridSpec.appRows)
+    }
     val pager = rememberPagerState(initialPage = HomePages.landing(if (hasFrames) 1 else 0)) {
         HomePages.count(appPages.size)
     }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var actionApp by remember { mutableStateOf<AppEntry?>(null) }
 
     // Quick settings: 0 = hidden, 1 = fully pulled down. Driven by the top-edge pull.
     val qs = remember { Animatable(0f) }
@@ -258,7 +270,8 @@ fun HomeScreen(
     fun releaseQs() = setQs(qs.value >= GestureConfig.QS_OPEN_FRACTION)
 
     fun goHome(fromSwipeUp: Boolean = false) {
-        val hadOverlay = searchOpen || settingsOpen || editMode || pickerOpen || qs.value > 0f
+        val hadOverlay = searchOpen || settingsOpen || editMode || pickerOpen || actionApp != null || qs.value > 0f
+        actionApp = null
         searchOpen = false
         scope.launch { qs.snapTo(0f) }
         viewModel.setQuery("")
@@ -293,6 +306,42 @@ fun HomeScreen(
 
     val latestGoHome by rememberUpdatedState(::goHome)
     LaunchedEffect(homePressed) { homePressed.collect { latestGoHome(it) } }
+    val handleHardwareKey by rememberUpdatedState { action: HardwareKeyAction ->
+        val hubBusy = pager.currentPage == HomePages.HUB && (hubSearchOpen || hubReading != null || composeDraft != null)
+        when (action) {
+            HardwareKeyAction.Escape -> when {
+                actionApp != null -> actionApp = null
+                settingsOpen -> viewModel.setSettingsOpen(false)
+                qs.value > 0f -> setQs(false)
+                pickerOpen -> viewModel.setPickerOpen(false)
+                editMode -> viewModel.setEditMode(false)
+                searchOpen -> { searchOpen = false; viewModel.setQuery("") }
+                else -> latestGoHome(false)
+            }
+            is HardwareKeyAction.TypeChar -> {
+                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
+                    viewModel.setQuery(action.ch.toString())
+                    searchOpen = true
+                }
+            }
+            HardwareKeyAction.OpenHub -> {
+                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f) {
+                    scope.launch { pager.animateScrollToPage(HomePages.HUB) }
+                }
+            }
+            HardwareKeyAction.PrevPage -> {
+                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
+                    scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) }
+                }
+            }
+            HardwareKeyAction.NextPage -> {
+                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
+                    scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(pager.pageCount - 1)) }
+                }
+            }
+        }
+    }
+    LaunchedEffect(hardwareKeys) { hardwareKeys.collect { handleHardwareKey(it) } }
     // A new-mail notification was tapped: show the Hub (the reader is already pointed at the mail).
     LaunchedEffect(Unit) {
         hub.showRequests.collect {
@@ -302,6 +351,7 @@ fun HomeScreen(
     }
     BackHandler {
         when {
+            actionApp != null -> actionApp = null
             settingsOpen -> viewModel.setSettingsOpen(false)
             qs.value > 0f -> setQs(false)
             pickerOpen -> viewModel.setPickerOpen(false)
@@ -399,15 +449,20 @@ fun HomeScreen(
                         onMoveWidget = viewModel::moveWidget,
                         onOpenPicker = { viewModel.setPickerOpen(true) },
                         onOpenSettings = { viewModel.setSettingsOpen(true) },
+                        onCloseAll = viewModel::closeAllFrames,
+                        frameColumns = gridSpec.frameColumns,
+                        frameAspectRatio = gridSpec.frameAspectRatio,
                         hubSummary = { frameHub[it] },
                     )
                     else -> AppGridPage(
                         apps = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },
                         loading = apps == null,
-                        columns = GRID_COLUMNS,
-                        rows = GRID_ROWS,
+                        columns = gridSpec.appColumns,
+                        rows = gridSpec.appRows,
                         repository = viewModel.repository,
+                        pinnedKeys = pinnedKeySet,
                         onOpen = ::launch,
+                        onLongPressApp = { actionApp = it },
                     )
                 }
             }
@@ -450,6 +505,7 @@ fun HomeScreen(
                 PageIndicator(
                     pageCount = pager.pageCount,
                     current = pager.currentPage,
+                    hubUnread = hubUnread,
                     onSelect = { scope.launch { pager.animateScrollToPage(it) } },
                 )
                 BottomBar(
@@ -575,6 +631,20 @@ fun HomeScreen(
                 widgets = viewModel.widgets,
                 onPick = onAddWidget,
                 onClose = { viewModel.setPickerOpen(false) },
+            )
+        }
+
+        actionApp?.let { target ->
+            AppActionSheet(
+                app = target,
+                repository = viewModel.repository,
+                isPinned = target.key in pinnedKeySet,
+                canUninstall = remember(target.key) { viewModel.repository.canUninstall(target) },
+                onTogglePin = { viewModel.togglePinApp(target); actionApp = null },
+                onAppInfo = { context.startSafely(viewModel.repository.appInfoIntent(target)); actionApp = null },
+                onHide = { viewModel.hideApp(target); actionApp = null },
+                onUninstall = { context.startSafely(viewModel.repository.uninstallIntent(target)); actionApp = null },
+                onDismiss = { actionApp = null },
             )
         }
 

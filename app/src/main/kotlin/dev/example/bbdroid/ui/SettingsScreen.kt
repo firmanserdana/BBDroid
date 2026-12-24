@@ -67,6 +67,8 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
     val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
+    val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
+    val allApps by viewModel.apps.collectAsStateWithLifecycle()
     val hub = viewModel.hub
     val readInHub by hub.readInHub.collectAsStateWithLifecycle()
     val retention by hub.retentionDays.collectAsStateWithLifecycle()
@@ -191,6 +193,16 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Option("Soft shadows", "Depth under frames and the quick settings sheet.") {
                 Choice("On", shadows) { viewModel.setShadows(true) }
                 Choice("Off", !shadows) { viewModel.setShadows(false) }
+            }
+            if (hiddenApps.isNotEmpty()) {
+                val hiddenEntries = remember(allApps, hiddenApps) {
+                    allApps.orEmpty().filter { it.key in hiddenApps }
+                }
+                Option("Hidden apps (${hiddenApps.size})", "Tap an app below to show it in the App Grid again.") {}
+                hiddenEntries.forEach { entry ->
+                    Link("Show ${entry.label}") { viewModel.unhideApp(entry.key) }
+                }
+                Link("Show all hidden apps") { viewModel.unhideAllApps() }
             }
 
             Section("Hub")
