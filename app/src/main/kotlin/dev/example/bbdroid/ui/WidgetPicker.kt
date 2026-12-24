@@ -87,10 +87,11 @@ fun WidgetPicker(widgets: WidgetRepository, onPick: (AppWidgetProviderInfo) -> U
 @Composable
 private fun ProviderIcon(info: AppWidgetProviderInfo) {
     val context = LocalContext.current
-    val px = (36 * context.resources.displayMetrics.density).toInt()
-    val bitmap by produceState<ImageBitmap?>(null, info.provider) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.roundToPx() }
+    val densityDpi = androidx.compose.ui.platform.LocalConfiguration.current.densityDpi
+    val bitmap by produceState<ImageBitmap?>(null, info.provider, px, densityDpi) {
         value = withContext(Dispatchers.IO) {
-            runCatching { info.loadIcon(context, context.resources.displayMetrics.densityDpi)?.toBitmap(px, px)?.asImageBitmap() }
+            runCatching { info.loadIcon(context, densityDpi)?.toBitmap(px, px)?.asImageBitmap() }
                 .getOrNull()
         }
     }

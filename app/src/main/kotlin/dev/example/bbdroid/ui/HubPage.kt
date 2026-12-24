@@ -515,6 +515,7 @@ internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, start
 }
 
 private val packageIconCache = android.util.LruCache<String, ImageBitmap>(128)
+internal fun clearPackageIconCache() { packageIconCache.evictAll() }
 
 @Composable
 fun PackageIcon(pkg: String, sizeDp: Int) {
@@ -526,7 +527,7 @@ fun PackageIcon(pkg: String, sizeDp: Int) {
         return
     }
     val context = LocalContext.current
-    val px = (sizeDp * context.resources.displayMetrics.density).toInt()
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { sizeDp.dp.roundToPx() }
     val cacheKey = "$pkg@$px"
     val bitmap by produceState<ImageBitmap?>(packageIconCache.get(cacheKey), cacheKey) {
         if (value == null) {

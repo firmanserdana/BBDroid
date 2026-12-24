@@ -44,7 +44,9 @@ class AppRepository(context: Context) {
             override fun onPackageRemoved(packageName: String, user: UserHandle) = push()
             override fun onPackageAdded(packageName: String, user: UserHandle) = push()
             override fun onPackageChanged(packageName: String, user: UserHandle) {
-                iconCache.evictAll(); push()
+                iconCache.evictAll()
+                dev.example.bbdroid.ui.clearPackageIconCache()
+                push()
             }
             override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
             override fun onPackagesUnavailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()

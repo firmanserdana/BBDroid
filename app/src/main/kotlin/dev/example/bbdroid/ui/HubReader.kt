@@ -160,10 +160,11 @@ private fun Body(item: HubItem, mail: Boolean, onAttachment: (Int) -> Unit) {
         SelectionContainer {
             Text(item.body.ifBlank { item.text }, color = BB.Text, fontSize = 15.sp, lineHeight = 22.sp)
         }
-        if (!meta?.attachments.isNullOrEmpty()) {
+        val attachments = meta?.attachments.orEmpty()
+        if (attachments.isNotEmpty()) {
             Spacer(Modifier.padding(top = 14.dp))
             Text("ATTACHMENTS", color = BB.Accent, fontSize = 11.sp, letterSpacing = 1.sp)
-            meta!!.attachments.forEachIndexed { i, name ->
+            attachments.forEachIndexed { i, name ->
                 if (mail) {
                     // Tap downloads it and opens it with an app that handles the type.
                     Row(
@@ -259,9 +260,10 @@ private fun MailBody(item: HubItem, meta: dev.example.bbdroid.data.mail.MailMeta
             Text(item.body.ifBlank { item.text }, color = BB.Text, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
-    if (!meta?.attachments.isNullOrEmpty()) {
+    val attachments = meta?.attachments.orEmpty()
+    if (attachments.isNotEmpty()) {
         Text("ATTACHMENTS", color = BB.Accent, fontSize = 11.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
-        meta!!.attachments.forEachIndexed { i, name ->
+        attachments.forEachIndexed { i, name ->
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)
                     .background(BB.Header, LocalBBShapes.current.control)

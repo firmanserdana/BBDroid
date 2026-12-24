@@ -102,20 +102,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         hubMessage.value = if (key in next) "${item.title} is now in Priority" else "${item.title} removed from Priority"
     }
 
-    /** Mail conversations: key of the newest mail -> number of mails in its conversation (only when > 1). */
-    private data class Threads(val visible: List<HubItem>, val counts: Map<String, Int>)
+    /** Mail conversations: key of the newest mail -> number of mails in its conversation (only when > 1), plus precomputed priority item keys. */
+    private data class Threads(val visible: List<HubItem>, val counts: Map<String, Int>, val priorityKeys: Set<String>)
 
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     private val hubThreads: StateFlow<Threads> = combine(
         combine(hubItems, hubPackage, hubKind, ::Triple), hubPriorityOnly, hubQuery.debounce(150), _priority,
     ) { (items, pkg, kind), priorityOnly, query, priority ->
+        val priorityKeys = if (priority.isEmpty()) emptySet() else
+            items.asSequence().filter { HubSettings.priorityKey(it) in priority }.map { it.key }.toSet()
         val q = query.trim()
         val filtered = items.filter { item ->
             (pkg == null || item.packageName == pkg) && (kind == null || item.kind == kind.name) &&
-                (!priorityOnly || HubSettings.priorityKey(item) in priority) &&
+                (!priorityOnly || item.key in priorityKeys) &&
                 (q.isEmpty() || item.title.contains(q, true) || item.text.contains(q, true) || item.body.contains(q, true))
         }
-        if (q.isNotEmpty()) return@combine Threads(filtered, emptyMap()) // search shows every hit
+        if (q.isNotEmpty()) return@combine Threads(filtered, emptyMap(), priorityKeys) // search shows every hit
         // Collapse each mail conversation to its newest mail (items arrive newest first).
         val counts = mutableMapOf<String, Int>()
         val newestOf = mutableMapOf<String, String>()
@@ -127,12 +129,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (head == null) { newestOf[group] = item.key; counts[item.key] = 1; true }
             else { counts[head] = counts.getValue(head) + 1; false }
         }
-        Threads(visible, counts.filterValues { it > 1 })
+        Threads(visible, counts.filterValues { it > 1 }, priorityKeys)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default) // JSON-heavy; keep it off the main thread
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Threads(emptyList(), emptyMap()))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Threads(emptyList(), emptyMap(), emptySet()))
 
     val hubVisible: StateFlow<List<HubItem>> = hubThreads.map { it.visible }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val hubThreadCounts: StateFlow<Map<String, Int>> = hubThreads.map { it.counts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val hubPriorityKeys: StateFlow<Set<String>> = hubThreads.map { it.priorityKeys }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val hubUnread: StateFlow<Int> = hubItems.map { items -> items.count { it.unread } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
@@ -372,6 +375,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun sendCompose(draft: ComposeDraft, done: (Boolean) -> Unit) = viewModelScope.launch {
         if (composeSending.value) return@launch
         composeSending.value = true
+        val opened = composeDraft.value
         val account = mailAccounts.get(draft.accountId)
         var result = Outbox.Result.SENT
         val ok = try {
@@ -393,7 +397,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (ok) {
             hubMessage.value = sentMessage(result, if (draft.inReplyTo != null) "Reply" else "Mail")
-            if (savedDraft.value == draft) discardCompose()
+            if ((opened != null && composeDraft.value === opened) || (composeDraft.value == null && savedDraft.value == draft)) {
+                discardCompose()
+            }
         }
         done(ok)
     }

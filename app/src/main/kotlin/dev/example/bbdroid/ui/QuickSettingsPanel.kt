@@ -29,8 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -179,7 +179,7 @@ private fun BrightnessRow(ui: QsUi) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         BBIcon(BBIcons.brightness, "Brightness", tint = BB.TextIcon, size = 22.dp, modifier = Modifier.padding(end = 12.dp))
         if (s.canWriteSettings) {
-            var value by remember(s.brightness) { mutableStateOf(s.brightness) }
+            var value by remember(s.brightness) { mutableFloatStateOf(s.brightness) }
             BBSlider(
                 value = value,
                 onValueChange = { value = it; ui.onBrightness(it) },

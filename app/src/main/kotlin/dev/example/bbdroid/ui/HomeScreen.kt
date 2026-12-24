@@ -113,7 +113,7 @@ fun HomeScreen(
     val hubQuery by viewModel.hubQuery.collectAsStateWithLifecycle()
     val hubSearchOpen by viewModel.hubSearchOpen.collectAsStateWithLifecycle()
     val hubPriorityOnly by viewModel.hubPriorityOnly.collectAsStateWithLifecycle()
-    val priority by viewModel.priority.collectAsStateWithLifecycle()
+    val priorityKeys by viewModel.hubPriorityKeys.collectAsStateWithLifecycle()
     val threadCounts by viewModel.hubThreadCounts.collectAsStateWithLifecycle()
     val conversation by viewModel.hubConversation.collectAsStateWithLifecycle()
     val savedDraft by viewModel.savedDraft.collectAsStateWithLifecycle()
@@ -190,7 +190,7 @@ fun HomeScreen(
         onSearchOpen = { if (it) viewModel.hubSearchOpen.value = true else viewModel.closeHubSearch() },
         priorityOnly = hubPriorityOnly,
         onPriorityOnly = { viewModel.hubPriorityOnly.value = it },
-        isPriority = { dev.example.bbdroid.data.hub.HubSettings.priorityKey(it) in priority },
+        isPriority = { it.key in priorityKeys },
         onTogglePriority = viewModel::togglePriority,
         threadCounts = threadCounts,
         conversation = conversation,
