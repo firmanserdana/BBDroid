@@ -26,9 +26,17 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=~/Android/Sdk
 Output: `build/outputs/privapp/bbdroid-privapp-module.zip`
 
 Contents:
-- `system/priv-app/BBDroid/BBDroid.apk` (R8-minified release build, signed)
+- `system/priv-app/BBDroid/BBDroid.apk` (R8-minified release build, signed without v4 `.idsig` so fs-verity is not required on systemless mounts)
 - `system/etc/permissions/privapp-permissions-io.github.firmanserdana.bbdroid.xml`
 - `system/etc/sysconfig/hiddenapi-package-whitelist-io.github.firmanserdana.bbdroid.xml`
+- `system/product/overlay/BBDroidRecentsOverlay.apk` (static RRO overlay setting `config_recentsComponentName` to `io.github.firmanserdana.bbdroid/dev.example.bbdroid.ui.HomeActivity`)
+
+> **Why is `BBDroidRecentsOverlay.apk` included?** On Android 15, `MANAGE_ACTIVITY_TASKS` and `READ_FRAME_BUFFER`
+> have protection level `signature|recents` (and `REMOVE_TASKS` has `signature|recents|role`), not `privileged`.
+> Android grants them exclusively to the package named in `android:string/config_recentsComponentName`.
+> **Trade-off:** Overriding `config_recentsComponentName` replaces the ROM's Quickstep recents component
+> (`NexusLauncher` on `d1`), which can affect the system Overview/Recents gesture animation until the module is
+> disabled or removed.
 
 *(Optional)* For a personal release keystore instead of the debug keystore:
 ```sh
@@ -43,7 +51,10 @@ adb push build/outputs/privapp/bbdroid-privapp-module.zip /sdcard/Download/
 1. If you previously installed BBDroid signed with a **different** keystore, uninstall it first.
 2. Open **Magisk → Modules → Install from storage** (or **KernelSU / APatch → Modules → Install**).
 3. Select `Download/bbdroid-privapp-module.zip` and wait for *"Done. Reboot to activate live Active Frame previews."*
-4. **Reboot** the phone.
+4. **KernelSU / KernelSU-Next only:** Make sure **Umount modules** (Settings → global default, or BBDroid's App
+   Profile) is **disabled**; otherwise KernelSU unmounts `/system/priv-app/BBDroid/BBDroid.apk` from BBDroid's own
+   process and it crashes with `NullPointerException: Resources.getAssets()`.
+5. **Reboot** the phone.
 
 ### 3. Verify
 - Open BBDroid → long-press **Active Frames** → **Settings → Permissions**. It should read:
@@ -70,7 +81,8 @@ PRODUCT_PACKAGES += BBDroid
 ```
 
 `rom/privapp/Android.bp` installs `BBDroid.apk` into `/system_ext/priv-app/BBDroid/` alongside both XML allowlists
-(matching where LineageOS places `NexusLauncherRelease` and `com.android.launcher3.xml` on `d1`).
+and the `BBDroidRecentsOverlay` static RRO in `/product/overlay/` (matching where LineageOS places
+`NexusLauncherRelease`, `com.android.launcher3.xml`, and `PixelConfigOverlayCommon.apk` on `d1`).
 
 > **Why not direct recovery `/system` writes?** Modern Android 15 devices (including `d1`) use dynamic/logical
 > partitions (`dm-*`), which are read-only and overwritten by every ROM update. Use Option A or Option B instead.

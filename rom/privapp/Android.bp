@@ -8,7 +8,15 @@ android_app_import {
     required: [
         "privapp-permissions-io.github.firmanserdana.bbdroid.xml",
         "hiddenapi-package-whitelist-io.github.firmanserdana.bbdroid.xml",
+        "BBDroidRecentsOverlay",
     ],
+}
+
+runtime_resource_overlay {
+    name: "BBDroidRecentsOverlay",
+    product_specific: true,
+    manifest: "recents-overlay/AndroidManifest.xml",
+    resource_dirs: ["recents-overlay/res"],
 }
 
 prebuilt_etc {

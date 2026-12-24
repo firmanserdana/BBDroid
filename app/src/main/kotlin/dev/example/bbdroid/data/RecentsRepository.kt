@@ -79,7 +79,7 @@ class RecentsRepository(context: Context) {
             }
             val raw = tasksList.mapNotNull { entry ->
                 val info = entry as? ActivityManager.RecentTaskInfo ?: return@mapNotNull null
-                val component = info.topActivity ?: info.baseActivity ?: info.baseIntent?.component ?: return@mapNotNull null
+                val component = info.topActivity ?: info.baseActivity ?: info.baseIntent.component ?: return@mapNotNull null
                 RawRecentTask(
                     taskId = info.taskId,
                     packageName = component.packageName,
@@ -144,7 +144,9 @@ class RecentsRepository(context: Context) {
         Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
 
     private fun loadSnapshot(service: Any, taskId: Int): ImageBitmap? = runCatching {
-        val snapshot = invokeGetTaskSnapshot(service, taskId) ?: return@runCatching null
+        val snapshot = invokeGetTaskSnapshot(service, taskId, isLowResolution = true)
+            ?: invokeGetTaskSnapshot(service, taskId, isLowResolution = false)
+            ?: return@runCatching null
         val buffer = snapshot.javaClass.getMethod("getHardwareBuffer").invoke(snapshot) as? HardwareBuffer
             ?: return@runCatching null
         try {
@@ -159,10 +161,10 @@ class RecentsRepository(context: Context) {
             runCatching { buffer.close() }
         }
     }.onFailure {
-        Log.d(TAG, "TaskSnapshot unavailable for task $taskId: ${it.message}")
+        Log.w(TAG, "TaskSnapshot unavailable for task $taskId: ${it.message}")
     }.getOrNull()
 
-    private fun invokeGetTaskSnapshot(service: Any, taskId: Int): Any? {
+    private fun invokeGetTaskSnapshot(service: Any, taskId: Int, isLowResolution: Boolean): Any? {
         val twoArg = runCatching {
             service.javaClass.getMethod(
                 "getTaskSnapshot",
@@ -170,7 +172,7 @@ class RecentsRepository(context: Context) {
                 Boolean::class.javaPrimitiveType,
             )
         }.getOrNull()
-        if (twoArg != null) return twoArg.invoke(service, taskId, true)
+        if (twoArg != null) return twoArg.invoke(service, taskId, isLowResolution)
 
         val threeArg = service.javaClass.getMethod(
             "getTaskSnapshot",
@@ -178,7 +180,7 @@ class RecentsRepository(context: Context) {
             Boolean::class.javaPrimitiveType,
             Boolean::class.javaPrimitiveType,
         )
-        return threeArg.invoke(service, taskId, true, false)
+        return threeArg.invoke(service, taskId, isLowResolution, false)
     }
 
     companion object {

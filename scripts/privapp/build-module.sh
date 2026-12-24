@@ -37,6 +37,18 @@ if [[ -z "$APKSIGNER" || ! -x "$APKSIGNER" ]]; then
   echo "ERROR: apksigner not found under $ANDROID_SDK/build-tools/." >&2
   exit 1
 fi
+TOOLS_DIR="$(dirname "$APKSIGNER")"
+AAPT2="$TOOLS_DIR/aapt2"
+ZIPALIGN="$TOOLS_DIR/zipalign"
+if [[ ! -x "$AAPT2" || ! -x "$ZIPALIGN" ]]; then
+  echo "ERROR: aapt2 or zipalign not found under $TOOLS_DIR." >&2
+  exit 1
+fi
+ANDROID_JAR="$(ls "$ANDROID_SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1 || true)"
+if [[ -z "$ANDROID_JAR" || ! -f "$ANDROID_JAR" ]]; then
+  echo "ERROR: android.jar not found under $ANDROID_SDK/platforms/." >&2
+  exit 1
+fi
 
 if ! command -v zip >/dev/null 2>&1; then
   echo "ERROR: 'zip' command not found. Install it (e.g. sudo pacman -S zip)." >&2
@@ -63,22 +75,50 @@ VERSION_CODE="${VERSION_CODE:-1}"
 
 OUT_DIR="$ROOT/build/outputs/privapp"
 STAGE="$OUT_DIR/stage"
+OVERLAY_TMP="$OUT_DIR/overlay-tmp"
 OUT_ZIP="$OUT_DIR/bbdroid-privapp-module.zip"
 
-rm -rf "$STAGE" "$OUT_ZIP"
+rm -rf "$STAGE" "$OVERLAY_TMP" "$OUT_ZIP"
 mkdir -p \
   "$STAGE/META-INF/com/google/android" \
   "$STAGE/system/priv-app/BBDroid" \
   "$STAGE/system/etc/permissions" \
-  "$STAGE/system/etc/sysconfig"
+  "$STAGE/system/etc/sysconfig" \
+  "$STAGE/system/product/overlay" \
+  "$OVERLAY_TMP"
 
+# Disable v4 (.idsig) signing: systemless priv-app mounts don't support fs-verity, so Android rejects APKs with a .idsig next to them.
 "$APKSIGNER" sign \
+  --v4-signing-enabled false \
   --ks "$KS" \
   --ks-pass "pass:$KS_PASS" \
   --ks-key-alias "$KS_ALIAS" \
   --key-pass "pass:$KEY_PASS" \
   --out "$STAGE/system/priv-app/BBDroid/BBDroid.apk" \
   "$UNSIGNED_APK"
+rm -f "$STAGE/system/priv-app/BBDroid/BBDroid.apk.idsig"
+
+# Compile static RRO overlay so Android 15 grants signature|recents permissions to BBDroid via config_recentsComponentName.
+"$AAPT2" compile --dir "$ROOT/rom/privapp/recents-overlay/res" -o "$OVERLAY_TMP/res.zip"
+"$AAPT2" link \
+  -I "$ANDROID_JAR" \
+  --manifest "$ROOT/rom/privapp/recents-overlay/AndroidManifest.xml" \
+  --min-sdk-version 31 \
+  --target-sdk-version 35 \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION_NAME" \
+  -o "$OVERLAY_TMP/overlay-unaligned.apk" \
+  "$OVERLAY_TMP/res.zip"
+"$ZIPALIGN" -p -f 4 "$OVERLAY_TMP/overlay-unaligned.apk" "$OVERLAY_TMP/overlay-aligned.apk"
+"$APKSIGNER" sign \
+  --v4-signing-enabled false \
+  --ks "$KS" \
+  --ks-pass "pass:$KS_PASS" \
+  --ks-key-alias "$KS_ALIAS" \
+  --key-pass "pass:$KEY_PASS" \
+  --out "$STAGE/system/product/overlay/BBDroidRecentsOverlay.apk" \
+  "$OVERLAY_TMP/overlay-aligned.apk"
+rm -f "$STAGE/system/product/overlay/BBDroidRecentsOverlay.apk.idsig"
 
 cp "$ROOT/rom/privapp/privapp-permissions-io.github.firmanserdana.bbdroid.xml" \
   "$STAGE/system/etc/permissions/privapp-permissions-io.github.firmanserdana.bbdroid.xml"
@@ -102,6 +142,7 @@ ui_print "- Installing BBDroid privileged app and allowlists..."
 set_perm_recursive "$MODPATH/system/priv-app/BBDroid" 0 0 0755 0644
 set_perm "$MODPATH/system/etc/permissions/privapp-permissions-io.github.firmanserdana.bbdroid.xml" 0 0 0644
 set_perm "$MODPATH/system/etc/sysconfig/hiddenapi-package-whitelist-io.github.firmanserdana.bbdroid.xml" 0 0 0644
+set_perm_recursive "$MODPATH/system/product/overlay" 0 0 0755 0644
 ui_print "- Done. Reboot to activate live Active Frame previews."
 EOF
 
@@ -136,7 +177,7 @@ chmod 755 "$STAGE/META-INF/com/google/android/update-binary"
 echo "#MAGISK" > "$STAGE/META-INF/com/google/android/updater-script"
 
 (cd "$STAGE" && zip -r9 "$OUT_ZIP" . >/dev/null)
-rm -rf "$STAGE"
+rm -rf "$STAGE" "$OVERLAY_TMP"
 
 echo "Built: $OUT_ZIP ($(du -h "$OUT_ZIP" | cut -f1))"
 unzip -l "$OUT_ZIP"
