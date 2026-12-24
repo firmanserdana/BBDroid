@@ -42,6 +42,7 @@ android {
 }
 
 dependencies {
+    compileOnly(project(":hidden-stubs"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -235,3 +235,16 @@
   - `cmd overlay lookup android android:string/config_recentsComponentName` → `io.github.firmanserdana.bbdroid/dev.example.bbdroid.ui.HomeActivity` (`STATE_ENABLED`)
   - All 5 permissions `granted=true`: `MANAGE_ACTIVITY_TASKS`, `READ_FRAME_BUFFER`, `START_TASKS_FROM_RECENTS`, `REMOVE_TASKS`, `BIND_APPWIDGET`
   - Live `TaskSnapshot` previews visually confirmed via `screencap` in Active Frames (Google Play Store, Clock, Settings, Photos, etc.); tapping the Settings frame resumed `com.android.settings/.homepage.SettingsHomepageActivity` via `startActivityFromRecents`; `KEYCODE_HOME` returned to BBDroid; **Settings → Permissions** reads `Live app frame previews (priv-app): active`. Zero crashes or errors in `logcat -d -s BBDroid AndroidRuntime`.
+
+## 2026-12-24: Built-in QuickstepService restores swipe-up & quick-switch on Note 10
+- **Root cause:** With `navigation_mode=2` (gesture navigation) and `config_recentsComponentName` pointing to BBDroid, SystemUI's `OverviewProxyService` stayed `isConnected=false, mBound=false, mIsEnabled=false` because BBDroid did not expose `android.intent.action.QUICKSTEP_SERVICE`, disabling bottom-edge swipe-up.
+- **Fix:**
+  - Added compile-only `:hidden-stubs` module (`InputChannel`, `InputMonitor`, `BatchedInputEventReceiver`, `InputManagerGlobal`) wired via `compileOnly(project(":hidden-stubs"))` and R8 `-keep`/`-dontwarn` rules.
+  - Added `BottomGestureDetector` (pure, unit-tested; ignores `ACTION_DOWN`, respects `QuickStepContract` sysui blocking flags, keeps `homeResumed` bottom bar & Peek diagonal free) and `QuickstepService` (`IOverviewProxy` binder handling verified Android 15 transaction codes `7`/`8`/`13`/`17`, `monitorGestureInput`, `pilferPointers` only after threshold, `goHome`, and horizontal recent-task quick-switch).
+  - Declared `MONITOR_INPUT`, `STATUS_BAR_SERVICE`, and `START_ACTIVITIES_FROM_BACKGROUND` in `AndroidManifest.xml` and `rom/privapp/privapp-permissions-io.github.firmanserdana.bbdroid.xml`.
+  - Marked `QuickstepService` `android:directBootAware="true"` after discovering `OverviewProxyService.updateEnabledAndBinding()` queries `resolveServiceAsUser(..., MATCH_SYSTEM_ONLY, userId)` during early boot before unlock (without `directBootAware`, `mIsEnabled` stayed `false` until manually started).
+  - Added `BottomGestureDetectorTest` covering edge zones, thresholds, blocked sysui flags, horizontal quick-switch, and `homeResumed` BottomBar/Peek guards.
+- **Verified:**
+  - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease` passed; rebuilt & flashed module via KernelSU-Next (`Flash success`, no `.idsig` files).
+  - Note 10 (`SM-N970F`, Android 15): all 8 priv-app permissions `granted=true`; after reboot, `OverviewProxyService` reports **`isConnected=true, mIsEnabled=true, mBound=true, mCurrentBoundedUserId=0`** automatically.
+  - End-to-end gesture checks: bottom-edge swipe up from Settings → BBDroid `HomeActivity`; bottom-edge swipe right from Clock → resumed Settings; inside BBDroid, swipe left to App Grid → bottom-edge swipe up → returned to Active Frames with live `TaskSnapshot` previews (`screencap` verified). Zero BBDroid/OverviewProxyService errors in `logcat`.

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "BBDroid"
-include(":app")
+include(":app", ":hidden-stubs")

@@ -61,11 +61,17 @@ class HomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        dev.example.bbdroid.quickstep.QuickstepService.homeResumed = true
         // User may have just granted/revoked access in Settings.
         viewModel.hub.refreshAccess()
         viewModel.refreshContactsAccess()
         viewModel.refreshRecents()
         viewModel.quickSettings.refresh()
+    }
+
+    override fun onPause() {
+        dev.example.bbdroid.quickstep.QuickstepService.homeResumed = false
+        super.onPause()
     }
 
     override fun onStop() {

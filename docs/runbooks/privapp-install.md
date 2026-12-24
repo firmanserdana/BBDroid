@@ -34,9 +34,10 @@ Contents:
 > **Why is `BBDroidRecentsOverlay.apk` included?** On Android 15, `MANAGE_ACTIVITY_TASKS` and `READ_FRAME_BUFFER`
 > have protection level `signature|recents` (and `REMOVE_TASKS` has `signature|recents|role`), not `privileged`.
 > Android grants them exclusively to the package named in `android:string/config_recentsComponentName`.
-> **Trade-off:** Overriding `config_recentsComponentName` replaces the ROM's Quickstep recents component
-> (`NexusLauncher` on `d1`), which can affect the system Overview/Recents gesture animation until the module is
-> disabled or removed.
+> **Gesture navigation:** BBDroid ships a built-in `QuickstepService` (`android.intent.action.QUICKSTEP_SERVICE`,
+> `android:directBootAware="true"`) that connects automatically to SystemUI's `OverviewProxyService` on boot to
+> restore bottom-edge swipe-up to Active Frames and horizontal swipe quick-switching between recent apps (replacing
+> `NexusLauncher`'s Quickstep animations). Disabling or removing the module restores `NexusLauncher` in one reboot.
 
 *(Optional)* For a personal release keystore instead of the debug keystore:
 ```sh

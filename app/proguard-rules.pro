@@ -12,3 +12,10 @@
 -dontwarn java.awt.**
 -dontwarn javax.security.sasl.**
 -dontwarn javax.naming.**
+
+# Tier 2 priv-app Quickstep gesture service (hidden framework APIs supplied at runtime by Android).
+-keep class dev.example.bbdroid.quickstep.QuickstepService { *; }
+-dontwarn android.view.InputChannel
+-dontwarn android.view.InputMonitor
+-dontwarn android.view.BatchedInputEventReceiver
+-dontwarn android.hardware.input.InputManagerGlobal

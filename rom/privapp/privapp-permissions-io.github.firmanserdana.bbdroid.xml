@@ -6,5 +6,8 @@
         <permission name="android.permission.START_TASKS_FROM_RECENTS" />
         <permission name="android.permission.REMOVE_TASKS" />
         <permission name="android.permission.BIND_APPWIDGET" />
+        <permission name="android.permission.MONITOR_INPUT" />
+        <permission name="android.permission.STATUS_BAR_SERVICE" />
+        <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
     </privapp-permissions>
 </permissions>

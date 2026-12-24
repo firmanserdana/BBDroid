@@ -24,6 +24,9 @@
     <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REMOVE_TASKS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.MONITOR_INPUT" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" tools:ignore="ProtectedPermissions" />
 
     <!-- Package visibility (Android 11+): see launchable apps and the targets of the bottom bar. -->
     <queries>
@@ -63,6 +66,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Tier 2 priv-app Quickstep service: handles Android 15 gesture navigation swipe-up & quick-switch. -->
+        <service
+            android:name=".quickstep.QuickstepService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE">
+            <intent-filter>
+                <action android:name="android.intent.action.QUICKSTEP_SERVICE" />
+            </intent-filter>
+        </service>
         <!-- Hub: reads notifications after the user grants Notification Access. Data stays on device. -->
         <service
             android:name=".data.hub.HubListenerService"
