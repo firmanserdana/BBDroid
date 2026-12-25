@@ -306,3 +306,4 @@
 - Verified:
   - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`, `./scripts/build-apk.sh --skip-build` (`3.8M`, `apksigner verify` passed), and `./scripts/privapp/build-module.sh --skip-build` (`1.9M`, `0` `.idsig` files) all passed (`BUILD SUCCESSFUL`).
   - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated `bbdroid-privapp-module.zip` via KernelSU-Next UI (`Flash success`), rebooted normally (`OverviewProxyService`: `isConnected=true, mIsEnabled=true, mBound=true`, zero crashes in `logcat`), and visually inspected `screencap` screenshots of Active Frames, App Grid, and Hub — wallpaper shows clearly through Active Frames, App Grid, PageIndicator, and BottomBar with readable glass tiles and shadowed labels, while Hub remains opaque and high-contrast.
+- Bumped version to `0.10.2` (`versionCode = 2`) and published GitHub Release **`v0.10.2`** with `BBDroid-release.apk`, `bbdroid-privapp-module.zip`, and `SHA256SUMS.txt`.
