@@ -2,6 +2,8 @@ package dev.example.bbdroid.ui
 
 import dev.example.bbdroid.ui.theme.LocalBBShapes
 import dev.example.bbdroid.ui.theme.BBShapes
+import dev.example.bbdroid.ui.theme.BBTransparency
+import dev.example.bbdroid.ui.theme.LocalBBTransparency
 import android.app.SearchManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -149,11 +152,17 @@ fun HomeScreen(
     val qsState by viewModel.quickSettings.state.collectAsStateWithLifecycle()
     val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val launcherTransparency by viewModel.launcherTransparency.collectAsStateWithLifecycle()
+    val framesTransparency by viewModel.framesTransparency.collectAsStateWithLifecycle()
+    val hubTransparency by viewModel.hubTransparency.collectAsStateWithLifecycle()
     val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
     val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
     val shapes = remember(cornerRadius, shadows) { BBShapes(cornerRadius, shadows) }
+    val transparency = remember(wallpaper, launcherTransparency, framesTransparency, hubTransparency) {
+        BBTransparency(wallpaper, launcherTransparency, framesTransparency, hubTransparency)
+    }
     val launchSource = remember { LaunchSource() }
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
@@ -410,9 +419,12 @@ fun HomeScreen(
     )
 
     CompositionLocalProvider(
-        LocalMonoIcons provides monoIcons, LocalLaunchSource provides launchSource, LocalBBShapes provides shapes,
+        LocalMonoIcons provides monoIcons,
+        LocalLaunchSource provides launchSource,
+        LocalBBShapes provides shapes,
+        LocalBBTransparency provides transparency,
     ) {
-    Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Black.copy(alpha = 0.25f) else BB.Background)) {
+    Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Transparent else BB.Background)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .topEdgePull(
@@ -461,7 +473,6 @@ fun HomeScreen(
                         rows = gridSpec.appRows,
                         repository = viewModel.repository,
                         pinnedKeys = pinnedKeySet,
-                        transparent = wallpaper,
                         onOpen = ::launch,
                         onLongPressApp = { actionApp = it },
                     )
@@ -471,8 +482,20 @@ fun HomeScreen(
             // Detected on the bar itself so taps still reach the buttons. With Android gesture navigation
             // QuickstepService handles the very bottom edge from any app; this pill adds live visual feedback on Home.
             var bottomDragUpPx by remember { mutableFloatStateOf(0f) }
+            val bottomChromeBg = if (wallpaper) {
+                Modifier.background(
+                    Brush.verticalGradient(
+                        listOf(
+                            BB.GridBackground.copy(alpha = transparency.launcherBgAlpha),
+                            Color.Black.copy(alpha = transparency.bottomScrimBottomAlpha),
+                        ),
+                    ),
+                )
+            } else {
+                Modifier.background(BB.BarBackground)
+            }
             Column(
-                (if (wallpaper) Modifier.background(BB.bottomBarScrim) else Modifier.background(BB.BarBackground))
+                bottomChromeBg
                     .pointerInput(editMode) {
                     if (editMode) return@pointerInput
                     var dx = 0f
@@ -508,11 +531,9 @@ fun HomeScreen(
                     pageCount = pager.pageCount,
                     current = pager.currentPage,
                     hubUnread = hubUnread,
-                    transparent = wallpaper,
                     onSelect = { scope.launch { pager.animateScrollToPage(it) } },
                 )
                 BottomBar(
-                    transparent = wallpaper,
                     onPhone = { context.startSafely(Intent(Intent.ACTION_DIAL)) },
                     onSearch = { searchOpen = true },
                     onCamera = { context.startSafely(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },

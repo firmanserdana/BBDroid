@@ -1,6 +1,7 @@
 package dev.example.bbdroid.ui
 
 import dev.example.bbdroid.ui.theme.LocalBBShapes
+import dev.example.bbdroid.ui.theme.LocalBBTransparency
 import dev.example.bbdroid.ui.components.BBTextField
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.components.BBIcons
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
@@ -92,10 +94,16 @@ fun AppTile(
     app: AppEntry,
     repository: AppRepository,
     isPinned: Boolean = false,
-    transparent: Boolean = false,
     onOpen: (AppEntry) -> Unit,
     onLongPress: () -> Unit = {},
 ) {
+    val t = LocalBBTransparency.current
+    val translucent = t.launcherTranslucent
+    val tileBrush = if (translucent) {
+        Brush.linearGradient(listOf(BB.IconTop.copy(alpha = t.iconTileAlpha), BB.IconBottom.copy(alpha = t.iconTileAlpha)))
+    } else {
+        BB.iconBrush
+    }
     val tracker = rememberLaunchTracker()
     Column(
         Modifier
@@ -113,12 +121,12 @@ fun AppTile(
         Box(
             Modifier
                 .size(58.dp)
-                .background(if (transparent) BB.iconGlassBrush else BB.iconBrush, LocalBBShapes.current.icon)
+                .background(tileBrush, LocalBBShapes.current.icon)
                 .border(
                     1.dp,
                     when {
                         isPinned -> BB.Accent.copy(alpha = 0.85f)
-                        transparent -> BB.IconBorderGlass
+                        translucent -> BB.IconBorderGlass
                         else -> BB.IconBorder
                     },
                     LocalBBShapes.current.icon,
@@ -139,11 +147,11 @@ fun AppTile(
         Spacer(Modifier.height(6.dp))
         Text(
             app.label,
-            color = if (transparent) Color.White else BB.TextIcon,
+            color = if (translucent) Color.White else BB.TextIcon,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = if (transparent) {
+            style = if (translucent) {
                 TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 4f))
             } else {
                 TextStyle.Default
@@ -161,14 +169,14 @@ fun AppGridPage(
     rows: Int,
     repository: AppRepository,
     pinnedKeys: Set<String> = emptySet(),
-    transparent: Boolean = false,
     onOpen: (AppEntry) -> Unit,
     onLongPressApp: (AppEntry) -> Unit = {},
 ) {
+    val t = LocalBBTransparency.current
     Column(
         Modifier
             .fillMaxSize()
-            .background(if (transparent) Color.Transparent else BB.GridBackground)
+            .background(if (t.wallpaper) BB.GridBackground.copy(alpha = t.launcherBgAlpha) else BB.GridBackground)
             .padding(horizontal = 8.dp, vertical = 14.dp),
     ) {
         if (loading) return@Column
@@ -181,7 +189,6 @@ fun AppGridPage(
                                 app = app,
                                 repository = repository,
                                 isPinned = app.key in pinnedKeys,
-                                transparent = transparent,
                                 onOpen = onOpen,
                                 onLongPress = { onLongPressApp(app) },
                             )
@@ -267,13 +274,13 @@ fun PageIndicator(
     pageCount: Int,
     current: Int,
     hubUnread: Int = 0,
-    transparent: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
+    val t = LocalBBTransparency.current
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (transparent) Color.Transparent else BB.GridBackground)
+            .background(if (t.wallpaper) Color.Transparent else BB.GridBackground)
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +301,7 @@ fun PageIndicator(
                             when {
                                 active -> BB.Accent
                                 showHubDot -> BB.Accent.copy(alpha = 0.55f)
-                                transparent -> Color.White.copy(alpha = 0.38f)
+                                t.launcherTranslucent -> Color.White.copy(alpha = 0.42f)
                                 else -> BB.PanelBorder
                             },
                             if (i < 2) PillShape else CircleShape,
@@ -316,21 +323,21 @@ fun PageIndicator(
 /** BB10-style fixed bottom bar: Phone, Search, Camera. */
 @Composable
 fun BottomBar(
-    transparent: Boolean = false,
     onPhone: () -> Unit,
     onSearch: () -> Unit,
     onCamera: () -> Unit,
 ) {
+    val t = LocalBBTransparency.current
     Row(
         Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .background(if (transparent) Color.Transparent else BB.BarBackground),
+            .background(if (t.wallpaper) Color.Transparent else BB.BarBackground),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BarButton(BBIcons.phone, "Phone", onPhone, transparent = transparent)
-        BarButton(BBIcons.search, "Search", onSearch, accent = true, transparent = transparent)
-        BarButton(BBIcons.camera, "Camera", onCamera, transparent = transparent)
+        BarButton(BBIcons.phone, "Phone", onPhone, transparent = t.launcherTranslucent)
+        BarButton(BBIcons.search, "Search", onSearch, accent = true, transparent = t.launcherTranslucent)
+        BarButton(BBIcons.camera, "Camera", onCamera, transparent = t.launcherTranslucent)
     }
 }
 

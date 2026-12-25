@@ -47,6 +47,7 @@ import dev.example.bbdroid.ui.components.BBIcons
 import dev.example.bbdroid.ui.components.IconAction
 import dev.example.bbdroid.ui.theme.BB
 import dev.example.bbdroid.ui.theme.LocalBBShapes
+import dev.example.bbdroid.ui.theme.LocalBBTransparency
 
 /**
  * BB10-style message view inside the Hub: read the full text or the conversation, reply, and use the
@@ -65,9 +66,10 @@ fun HubReader(item: HubItem, ui: HubUi) {
     // Messages arriving while the conversation is open are read already.
     LaunchedEffect(item.unread) { if (item.unread) ui.reader.onSeen(item) }
     var composing by rememberSaveable(item.key) { mutableStateOf(chat) }
+    val t = LocalBBTransparency.current
 
-    Column(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
-        Row(Modifier.fillMaxWidth().background(BB.Header).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(BB.AppBackground.copy(alpha = t.hubBgAlpha)).keyboardOverlapPadding()) {
+        Row(Modifier.fillMaxWidth().background(BB.Header.copy(alpha = t.hubHeaderAlpha)).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(BBIcons.left, "Back to Hub", tint = BB.Accent, onClick = ui.reader.onCloseReader)
             PackageIcon(item.packageName, 28)
             Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {

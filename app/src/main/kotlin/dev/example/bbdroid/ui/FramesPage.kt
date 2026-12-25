@@ -1,7 +1,12 @@
 package dev.example.bbdroid.ui
 
 import dev.example.bbdroid.ui.theme.LocalBBShapes
+import dev.example.bbdroid.ui.theme.LocalBBTransparency
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -108,6 +113,7 @@ fun FramesPage(
         }
 
         if (widgetIds.isEmpty() && frames.isEmpty() && recentFrames.isEmpty() && !editMode) {
+            val t = LocalBBTransparency.current
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onLongPress = { enterEdit() }) }.padding(32.dp),
                 contentAlignment = Alignment.Center,
@@ -115,7 +121,13 @@ fun FramesPage(
                 Text(
                     "No Active Frames\n\nApps you open appear here.\nLong-press to add widget frames.\n" +
                         "Swipe left for apps, right for the Hub.",
-                    color = BB.Muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+                    color = if (t.wallpaper) Color.White else BB.Muted,
+                    fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+                    style = if (t.wallpaper) {
+                        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 4f))
+                    } else {
+                        TextStyle.Default
+                    },
                 )
             }
             return@Column
@@ -207,22 +219,42 @@ private fun FrameShell(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shapes = LocalBBShapes.current
+    val t = LocalBBTransparency.current
+    val frameBrush = Brush.verticalGradient(
+        listOf(BB.FrameTop.copy(alpha = t.frameBgAlpha), BB.FrameBottom.copy(alpha = t.frameBgAlpha)),
+    )
     Column(
         modifier
-            // Soft depth instead of hard outlines: a diffuse shadow, then a hairline edge that fades from a faint
-            // top highlight to nothing at the bottom, so corners read as rounded glass rather than a box.
-            .shadow(shapes.frameShadow, shapes.frame, ambientColor = Color.Black, spotColor = Color.Black)
+            // Skip elevation shadow when translucent so Android doesn't render a dark rectangle behind glass cards.
+            .then(
+                if (!t.framesTranslucent) {
+                    Modifier.shadow(shapes.frameShadow, shapes.frame, ambientColor = Color.Black, spotColor = Color.Black)
+                } else {
+                    Modifier
+                },
+            )
             .clip(shapes.frame)
-            .background(BB.frameBrush)
+            .background(frameBrush)
             .border(
                 width = if (editMode) 1.5.dp else 1.dp,
                 brush = if (editMode) SolidColor(BB.Accent) else BB.frameEdge,
                 shape = shapes.frame,
             ),
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), content = content)
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .then(if (t.framesTranslucent) Modifier.graphicsLayer { alpha = t.frameContentAlpha } else Modifier),
+            content = content,
+        )
         Row(
-            Modifier.fillMaxWidth().height(TitleStripHeight).background(BB.FrameStrip).padding(start = 14.dp, end = 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(TitleStripHeight)
+                .background(Color(0xFF0A0B0D).copy(alpha = t.frameStripAlpha))
+                .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -260,6 +292,7 @@ private fun WidgetFrame(
         }.getOrNull() ?: runCatching { info.loadLabel(context.packageManager) }.getOrNull() ?: "Widget"
     }
     val density = LocalDensity.current.density
+    val t = LocalBBTransparency.current
     FrameShell(
         title = label,
         editMode = editMode,
@@ -282,7 +315,10 @@ private fun WidgetFrame(
                     }
                 }
             },
-            update = { it.onLongPress = onLongPress },
+            update = {
+                it.onLongPress = onLongPress
+                it.alpha = t.frameContentAlpha
+            },
             modifier = Modifier.fillMaxSize().padding(6.dp),
         )
         if (editMode) {

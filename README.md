@@ -29,11 +29,14 @@ Icon set ([Subway](https://github.com/pixle/subway) by Mariusz Ostrowski, CC BY 
 ## How it works
 Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 
-- **Active Frames:** live widgets you pin, plus cards for the apps you opened from BBDroid (up to 8, most recent first).
+- **Active Frames:** live widgets you pin, plus cards for recently opened apps (with real `TaskSnapshot` window previews via Shizuku or the `priv-app` module, or icon/Hub cards on plain no-root installs).
   Every frame is a BB10-style card with a title strip; app frames show the app's latest Hub message and unread count.
   Widgets are drawn in a dark theme with BBDroid's cyan palette instead of stock Material You colours.
-  Long-press to edit: add widgets, reorder (◀ ▶), remove (✕).
-- **App grid:** 4 columns, paged, BB10-style tiles.
+  The grid adapts automatically for tall phones, compact/square screens (like the Unihertz Titan 2 Elite), and landscape.
+  Long-press to edit: add widgets, reorder (◀ ▶), remove (✕), or **Close all** app frames.
+- **App grid:** adaptive paged grid (4×5 on tall phones, 4×3/4×4 on compact/square displays, 6×3 in landscape) with BB10-style glass tiles.
+  Long-press any app to **Pin to top**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
+  Supports hardware keyboard shortcuts: type-to-search, `Ctrl+H` for Hub, `Escape` to dismiss/go home, and `DPAD` left/right to switch pages.
 - **Bottom bar:** Phone, Search, Camera. Search finds apps, then contacts (asks for permission), then offers a web search.
 - **Quick settings:** pull down from just below the status bar. Flashlight, Do not disturb, auto-rotate and brightness switch directly;
   Wi-Fi, Bluetooth and airplane mode open the system panel (Android doesn't let normal apps toggle them).
@@ -62,8 +65,10 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; credits.
 - **Corners** (Settings > Look): Square (classic BB10), Soft or Round presets, or any radius from 2 to 32 dp with the slider;
   frames, tiles, buttons, fields and icon tiles follow in proportion. Soft shadows can be turned off.
-- **Look** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
-  and the system wallpaper (dimmed) behind Active Frames. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
+- **Look & Transparency** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
+  and **Wallpaper behind Home** with independent **transparency controls** (0–100% sliders) for **App Grid & Bar**, **Active Frames**, and **Hub**,
+  plus one-tap **Solid / Glass / Clear** presets (saved in layout backups). Apps keep readable frosted glass tiles and shadowed labels over bright wallpapers,
+  and turning wallpaper off restores the classic opaque dark BB10 theme. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 
@@ -99,12 +104,12 @@ The **exact same BBDroid APK** automatically enables the best backend available 
 ## Status
 | Milestone | State |
 |---|---|
-| M1: skeleton, home app, app grid, search, theme | Done on emulator and Note10 (`SM-N970F`, `d1`, LineageOS Android 15) |
-| M2: widget frames, long-press edit mode | Done on emulator; Note10 UI smoke-tested (reboot check pending) |
-| M3: Hub (notification listener, unified list, reply, Peek) | Done on emulator; Note10 UI smoke-tested (Notification Access pending) |
-| M4: quick settings, contacts search, gestures | Done on emulator; Note10 Quick Settings smoke-tested |
-| M5: BB10 look and feel: icon set, uniform app icons, components, motion, wallpaper ([plan](docs/THEME-PLAN.md)) | Done on emulator and Note10 |
-| M6: settings, backup, accessibility, battery | Done on emulator; Note10 UI smoke-tested (24 h soak and battery pending) |
+| M1: skeleton, home app, adaptive app grid, search, hardware keyboard, theme | Done on emulator and Note10 (`SM-N970F`, `d1`, LineageOS Android 15) |
+| M2: widget frames, long-press edit mode, live `TaskSnapshot` previews (`priv-app` / Shizuku) | Done on emulator and Note10 (via KernelSU-Next `priv-app` module; Shizuku runtime unverified on unrooted phone) |
+| M3: Hub (notification listener, IMAP/Gmail/Microsoft mail, reply, Peek, unread dot) | Done on emulator and Note10 (Notification Access active; Gmail ingest ~228 ms) |
+| M4: quick settings, contacts search, Quickstep swipe-up overlay & haptics | Done on emulator and Note10 (`OverviewProxyService` connected on boot) |
+| M5: BB10 look and feel: icon set, uniform icons, corners, **per-surface transparency** (App Grid / Frames / Hub) | Done on emulator and Note10 ([plan](docs/THEME-PLAN.md)) |
+| M6: settings, backup, app pin/hide/uninstall, accessibility, battery | Done on emulator and Note10 (24 h soak check ready via `scripts/device/battery-soak-check.sh`) |
 
 Later tiers: LineageOS 23.2 integration (priv-app, recents, overlays), then an optional SystemUI fork. See `docs/PLAN.md`.
 

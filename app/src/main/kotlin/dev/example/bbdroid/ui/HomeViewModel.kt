@@ -24,6 +24,7 @@ import dev.example.bbdroid.domain.AppGridOrder
 import dev.example.bbdroid.domain.AppSearch
 import dev.example.bbdroid.domain.FrameStack
 import dev.example.bbdroid.ui.theme.BBShapes
+import dev.example.bbdroid.ui.theme.BBTransparency
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -250,9 +251,46 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setMonoIcons(on: Boolean) { _monoIcons.value = on; prefs.edit { putBoolean(KEY_MONO_ICONS, on) } }
 
     private val _wallpaper = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER, true))
-    /** Show the system wallpaper (dimmed) behind Active Frames, App Grid, and bottom chrome. */
+    /** Show the system wallpaper behind Home, Active Frames, and the Hub. */
     val wallpaper: StateFlow<Boolean> = _wallpaper.asStateFlow()
     fun setWallpaper(on: Boolean) { _wallpaper.value = on; prefs.edit { putBoolean(KEY_WALLPAPER, on) } }
+
+    // Per-surface transparency (0f = solid, 1f = fully transparent) when wallpaper is enabled.
+    private val _launcherTransparency = MutableStateFlow(
+        BBTransparency.clamp(prefs.getFloat(KEY_LAUNCHER_TRANSPARENCY, BBTransparency.DEFAULT_LAUNCHER)),
+    )
+    val launcherTransparency: StateFlow<Float> = _launcherTransparency.asStateFlow()
+    fun setLauncherTransparency(v: Float) {
+        val c = BBTransparency.clamp(v)
+        _launcherTransparency.value = c
+        prefs.edit { putFloat(KEY_LAUNCHER_TRANSPARENCY, c) }
+    }
+
+    private val _framesTransparency = MutableStateFlow(
+        BBTransparency.clamp(prefs.getFloat(KEY_FRAMES_TRANSPARENCY, BBTransparency.DEFAULT_FRAMES)),
+    )
+    val framesTransparency: StateFlow<Float> = _framesTransparency.asStateFlow()
+    fun setFramesTransparency(v: Float) {
+        val c = BBTransparency.clamp(v)
+        _framesTransparency.value = c
+        prefs.edit { putFloat(KEY_FRAMES_TRANSPARENCY, c) }
+    }
+
+    private val _hubTransparency = MutableStateFlow(
+        BBTransparency.clamp(prefs.getFloat(KEY_HUB_TRANSPARENCY, BBTransparency.DEFAULT_HUB)),
+    )
+    val hubTransparency: StateFlow<Float> = _hubTransparency.asStateFlow()
+    fun setHubTransparency(v: Float) {
+        val c = BBTransparency.clamp(v)
+        _hubTransparency.value = c
+        prefs.edit { putFloat(KEY_HUB_TRANSPARENCY, c) }
+    }
+
+    fun applyTransparencyPreset(preset: BBTransparency.Preset) {
+        setLauncherTransparency(preset.launcher)
+        setFramesTransparency(preset.frames)
+        setHubTransparency(preset.hub)
+    }
 
     // Corner style (Settings > Look > Corners): frame radius in dp drives every adjustable shape.
     private val _cornerRadius = MutableStateFlow(prefs.getFloat(KEY_CORNER_RADIUS, BBShapes.DEFAULT_RADIUS))
@@ -281,6 +319,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 uri, frameStack.value.keys,
                 mapOf(
                     KEY_MONO_ICONS to _monoIcons.value, KEY_WALLPAPER to _wallpaper.value,
+                    KEY_LAUNCHER_TRANSPARENCY to _launcherTransparency.value.toDouble(),
+                    KEY_FRAMES_TRANSPARENCY to _framesTransparency.value.toDouble(),
+                    KEY_HUB_TRANSPARENCY to _hubTransparency.value.toDouble(),
                     KEY_CORNER_RADIUS to _cornerRadius.value.toDouble(), KEY_SHADOWS to _shadows.value,
                     KEY_SWIPE_UP_TO_APPS to _swipeUpToApps.value,
                     KEY_PINNED_APPS to _pinnedApps.value.joinToString("\n"),
@@ -297,6 +338,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             updateFrames { FrameStack(parsed.frames) }
             setMonoIcons(parsed.look.optBoolean(KEY_MONO_ICONS, _monoIcons.value))
             setWallpaper(parsed.look.optBoolean(KEY_WALLPAPER, _wallpaper.value))
+            setLauncherTransparency(parsed.look.optDouble(KEY_LAUNCHER_TRANSPARENCY, _launcherTransparency.value.toDouble()).toFloat())
+            setFramesTransparency(parsed.look.optDouble(KEY_FRAMES_TRANSPARENCY, _framesTransparency.value.toDouble()).toFloat())
+            setHubTransparency(parsed.look.optDouble(KEY_HUB_TRANSPARENCY, _hubTransparency.value.toDouble()).toFloat())
             setCornerRadius(parsed.look.optDouble(KEY_CORNER_RADIUS, _cornerRadius.value.toDouble()).toFloat())
             setShadows(parsed.look.optBoolean(KEY_SHADOWS, _shadows.value))
             setSwipeUpToApps(parsed.look.optBoolean(KEY_SWIPE_UP_TO_APPS, _swipeUpToApps.value))
@@ -349,6 +393,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_FRAMES = "frames"
         private const val KEY_MONO_ICONS = "mono_icons"
         private const val KEY_WALLPAPER = "wallpaper"
+        private const val KEY_LAUNCHER_TRANSPARENCY = "launcher_transparency"
+        private const val KEY_FRAMES_TRANSPARENCY = "frames_transparency"
+        private const val KEY_HUB_TRANSPARENCY = "hub_transparency"
         private const val KEY_CORNER_RADIUS = "corner_radius"
         private const val KEY_SHADOWS = "shadows"
         private const val KEY_SWIPE_UP_TO_APPS = "swipe_up_to_apps"

@@ -1,6 +1,11 @@
 package dev.example.bbdroid.ui
 
 import dev.example.bbdroid.ui.theme.LocalBBShapes
+import dev.example.bbdroid.ui.theme.LocalBBTransparency
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import dev.example.bbdroid.ui.components.BBTextField
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.customActions
@@ -177,15 +182,28 @@ internal fun HubMessage(ui: HubUi) {
  */
 @Composable
 fun HubPage(ui: HubUi) {
+    val t = LocalBBTransparency.current
+    val translucent = t.hubTranslucent
+    val highContrastText = t.hubBgAlpha < 0.70f
+    val secondaryColor = if (highContrastText) Color(0xFFD2D8DC) else BB.Muted
+    val titleStyle = if (highContrastText) {
+        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1f), blurRadius = 3f))
+    } else {
+        TextStyle.Default
+    }
     ui.mail.compose?.let { androidx.compose.runtime.key(it) { MailCompose(it, ui) }; return }
     ui.reader.reading?.let { HubReader(it, ui); return }
-    Row(Modifier.fillMaxSize().background(BB.AppBackground).keyboardOverlapPadding()) {
+    Row(Modifier.fillMaxSize().background(BB.AppBackground.copy(alpha = t.hubBgAlpha)).keyboardOverlapPadding()) {
         AccountRail(ui)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth().background(BB.Header).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().background(BB.Header.copy(alpha = t.hubHeaderAlpha)).padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     ui.filters.selectedPackage?.let { appLabel(LocalContext.current, it) } ?: "Hub",
                     color = BB.Text, fontSize = 22.sp, fontWeight = FontWeight.Light,
+                    style = titleStyle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 ActionItem(BBIcons.search, "Search", tint = if (ui.filters.searchOpen || ui.filters.query.isNotEmpty()) BB.Accent else BB.Text) {
@@ -215,7 +233,14 @@ fun HubPage(ui: HubUi) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { if (ui.filters.query.isEmpty()) runCatching { searchFocus.requestFocus() } }
             }
             OutboxBanner(ui)
-            KindFilter(ui.filters.selectedKind, ui.filters.priorityOnly, ui.filters.onSelectKind, ui.filters.onPriorityOnly)
+            KindFilter(
+                ui.filters.selectedKind,
+                ui.filters.priorityOnly,
+                ui.filters.onSelectKind,
+                ui.filters.onPriorityOnly,
+                dividerColor = if (translucent) Color.White.copy(alpha = 0.14f) else BB.Divider,
+                inactiveColor = secondaryColor,
+            )
             if (!ui.access) AccessPrompt(ui.onGrantAccess)
             if (ui.items.isEmpty()) {
                 Text(
@@ -225,7 +250,7 @@ fun HubPage(ui: HubUi) {
                         ui.filters.priorityOnly -> "No Priority items yet. Long-press a message and choose Priority to see that sender here."
                         else -> "Nothing here yet. New messages and notifications will collect here."
                     },
-                    color = BB.Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp),
+                    color = secondaryColor, fontSize = 13.sp, modifier = Modifier.padding(16.dp),
                 )
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -243,7 +268,13 @@ fun HubPage(ui: HubUi) {
                     if (header != lastHeader) {
                         lastHeader = header
                         item(key = "h$header") {
-                            Text(header, color = BB.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp))
+                            Text(
+                                header,
+                                color = secondaryColor,
+                                fontSize = 12.sp,
+                                style = titleStyle,
+                                modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp),
+                            )
                         }
                     }
                     item(key = item.key) { HubRow(item, ui) }
@@ -268,12 +299,16 @@ fun HubPage(ui: HubUi) {
 
 @Composable
 private fun AccountRail(ui: HubUi) {
+    val t = LocalBBTransparency.current
     val packages = remember(ui.allItems) {
         ui.allItems.groupBy { it.packageName }
             .map { (pkg, list) -> Triple(pkg, list.count { it.unread }, list.maxOf { it.postedAt }) }
             .sortedByDescending { it.third }
     }
-    LazyColumn(Modifier.width(60.dp).fillMaxHeight().background(BB.Background), horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(
+        Modifier.width(60.dp).fillMaxHeight().background(BB.Background.copy(alpha = t.hubRailAlpha)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         item {
             RailEntry(selected = ui.filters.selectedPackage == null, unread = ui.allItems.count { it.unread }, onClick = { ui.filters.onSelectPackage(null) }, label = "All") {
                 BBIcon(BBIcons.hub, null, tint = if (ui.filters.selectedPackage == null) BB.Accent else BB.TextIcon, size = 24.dp)
@@ -289,8 +324,9 @@ private fun AccountRail(ui: HubUi) {
 
 @Composable
 private fun RailEntry(selected: Boolean, unread: Int, onClick: () -> Unit, label: String, content: @Composable () -> Unit) {
+    val t = LocalBBTransparency.current
     Box(
-        Modifier.size(60.dp).background(if (selected) BB.Header else BB.Background).clickable(onClick = onClick)
+        Modifier.size(60.dp).background(if (selected) BB.Header.copy(alpha = t.hubHeaderAlpha) else Color.Transparent).clickable(onClick = onClick)
             .semantics { contentDescription = "$label, $unread unread" },
         contentAlignment = Alignment.Center,
     ) {
@@ -308,14 +344,21 @@ private fun RailEntry(selected: Boolean, unread: Int, onClick: () -> Unit, label
 }
 
 @Composable
-private fun KindFilter(selected: HubKind?, priorityOnly: Boolean, onSelect: (HubKind?) -> Unit, onPriority: (Boolean) -> Unit) {
+private fun KindFilter(
+    selected: HubKind?,
+    priorityOnly: Boolean,
+    onSelect: (HubKind?) -> Unit,
+    onPriority: (Boolean) -> Unit,
+    dividerColor: Color = BB.Divider,
+    inactiveColor: Color = BB.Muted,
+) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         @Composable fun tab(label: String, on: Boolean, click: () -> Unit) = Text(
             label, fontSize = 13.sp,
-            color = if (on) BB.Accent else BB.Muted,
+            color = if (on) BB.Accent else inactiveColor,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 10.dp),
         )
@@ -325,7 +368,7 @@ private fun KindFilter(selected: HubKind?, priorityOnly: Boolean, onSelect: (Hub
             tab(label, !priorityOnly && kind == selected) { onPriority(false); onSelect(kind) }
         }
     }
-    HorizontalDivider(color = BB.Divider)
+    HorizontalDivider(color = dividerColor)
 }
 
 
@@ -333,8 +376,9 @@ private fun KindFilter(selected: HubKind?, priorityOnly: Boolean, onSelect: (Hub
 @Composable
 private fun OutboxBanner(ui: HubUi) {
     if (ui.mail.outboxCount == 0) return
+    val t = LocalBBTransparency.current
     Row(
-        Modifier.fillMaxWidth().background(BB.Header).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().background(BB.Header.copy(alpha = t.hubHeaderAlpha)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -364,7 +408,9 @@ private fun AgendaStrip(ui: HubUi) {
         return
     }
     if (ui.agenda.events.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).background(BB.Header, LocalBBShapes.current.tile).padding(vertical = 4.dp)) {
+    val t = LocalBBTransparency.current
+    val secondaryColor = if (t.hubBgAlpha < 0.70f) Color(0xFFD2D8DC) else BB.Muted
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).background(BB.Header.copy(alpha = t.hubHeaderAlpha), LocalBBShapes.current.tile).padding(vertical = 4.dp)) {
         Text("UPCOMING", color = BB.Accent, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
         ui.agenda.events.forEach { e ->
             val now = System.currentTimeMillis()
@@ -378,10 +424,10 @@ private fun AgendaStrip(ui: HubUi) {
                 Modifier.fillMaxWidth().clickable { ui.agenda.onOpenEvent(e) }.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(time, color = if (e.begin <= now && !e.allDay) BB.Accent else BB.Muted, fontSize = 12.sp, modifier = Modifier.width(78.dp))
+                Text(time, color = if (e.begin <= now && !e.allDay) BB.Accent else secondaryColor, fontSize = 12.sp, modifier = Modifier.width(78.dp))
                 Column(Modifier.weight(1f)) {
                     Text(e.title, color = BB.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (e.location.isNotBlank()) Text(e.location, color = BB.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (e.location.isNotBlank()) Text(e.location, color = secondaryColor, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -410,7 +456,12 @@ internal fun SenderAvatar(item: HubItem, sizeDp: Int) {
 
 @Composable
 private fun AccessPrompt(onGrant: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(12.dp).background(BB.panelBrush, LocalBBShapes.current.tile).padding(14.dp)) {
+    val t = LocalBBTransparency.current
+    Column(
+        Modifier.fillMaxWidth().padding(12.dp)
+            .background(BB.Header.copy(alpha = maxOf(t.hubHeaderAlpha, 0.55f)), LocalBBShapes.current.tile)
+            .padding(14.dp),
+    ) {
         Text("Turn on Notification Access", color = BB.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
@@ -428,9 +479,17 @@ private fun AccessPrompt(onGrant: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HubRow(item: HubItem, ui: HubUi) {
+    val t = LocalBBTransparency.current
+    val highContrastText = t.hubBgAlpha < 0.70f
+    val secondaryColor = if (highContrastText) Color(0xFFD2D8DC) else BB.Muted
+    val titleStyle = if (highContrastText) {
+        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1f), blurRadius = 3f))
+    } else {
+        TextStyle.Default
+    }
     var replying by rememberSaveable(item.key) { mutableStateOf(false) }
     var actions by rememberSaveable(item.key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(if (actions) BB.Header else BB.AppBackground)) {
+    Column(Modifier.fillMaxWidth().background(if (actions) BB.Header.copy(alpha = t.hubHeaderAlpha) else Color.Transparent)) {
         Row(
             Modifier.fillMaxWidth()
                 .combinedClickable(
@@ -451,7 +510,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                 }
                 .padding(end = 12.dp),
         ) {
-            Box(Modifier.width(4.dp).height(64.dp).background(if (item.unread) BB.Accent else BB.AppBackground))
+            Box(Modifier.width(4.dp).height(64.dp).background(if (item.unread) BB.Accent else Color.Transparent))
             Spacer(Modifier.width(10.dp))
             Box(Modifier.padding(top = 12.dp)) { SenderAvatar(item, 30) }
             Spacer(Modifier.width(12.dp))
@@ -466,21 +525,29 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                         Text(
                             item.title, color = BB.Text, fontSize = 14.sp,
                             fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
+                            style = titleStyle,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                         )
-                        ui.threadCounts[item.key]?.let { n -> Text("  ($n)", color = BB.Muted, fontSize = 13.sp) }
+                        ui.threadCounts[item.key]?.let { n -> Text("  ($n)", color = secondaryColor, fontSize = 13.sp) }
                         val hasFiles = remember(item.meta) {
                             MailAccount.isMailPackage(item.packageName) && MailMeta.decode(item.meta)?.attachments?.isNotEmpty() == true
                         }
-                        if (hasFiles) { Spacer(Modifier.width(4.dp)); BBIcon(BBIcons.attach, "Has attachments", tint = BB.Muted, size = 13.dp) }
+                        if (hasFiles) { Spacer(Modifier.width(4.dp)); BBIcon(BBIcons.attach, "Has attachments", tint = secondaryColor, size = 13.dp) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         DateUtils.formatDateTime(LocalContext.current, item.postedAt, DateUtils.FORMAT_SHOW_TIME),
-                        color = BB.Muted, fontSize = 11.sp,
+                        color = secondaryColor, fontSize = 11.sp, style = titleStyle,
                     )
                 }
-                Text(item.text, color = if (item.unread) BB.TextIcon else BB.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    item.text,
+                    color = if (item.unread) BB.TextIcon else secondaryColor,
+                    fontSize = 13.sp,
+                    style = titleStyle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow {
                     if (ui.canReply(item) && !replying) RowAction(BBIcons.reply, "Reply") { replying = true; actions = false }
@@ -494,7 +561,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
             }
         }
         if (replying) ReplyField(onSend = { text -> ui.onReply(item, text) { ok -> if (ok) replying = false } }, onCancel = { replying = false })
-        HorizontalDivider(color = BB.Divider)
+        HorizontalDivider(color = if (t.hubTranslucent) Color.White.copy(alpha = 0.14f) else BB.Divider)
     }
 }
 

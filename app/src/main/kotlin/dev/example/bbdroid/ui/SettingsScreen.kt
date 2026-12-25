@@ -64,6 +64,12 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
     val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val launcherTransparency by viewModel.launcherTransparency.collectAsStateWithLifecycle()
+    val framesTransparency by viewModel.framesTransparency.collectAsStateWithLifecycle()
+    val hubTransparency by viewModel.hubTransparency.collectAsStateWithLifecycle()
+    val currentTransparency = remember(wallpaper, launcherTransparency, framesTransparency, hubTransparency) {
+        dev.example.bbdroid.ui.theme.BBTransparency(wallpaper, launcherTransparency, framesTransparency, hubTransparency)
+    }
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
     val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
@@ -170,9 +176,19 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                 Choice("Colour", !monoIcons) { viewModel.setMonoIcons(false) }
                 Choice("Monochrome", monoIcons) { viewModel.setMonoIcons(true) }
             }
-            Option("Wallpaper behind Home", "Shows your system wallpaper behind Active Frames and the App Grid.") {
+            Option("Wallpaper behind Home", "Shows your system wallpaper behind Home, Active Frames, and the Hub.") {
                 Choice("On", wallpaper) { viewModel.setWallpaper(true) }
                 Choice("Off", !wallpaper) { viewModel.setWallpaper(false) }
+            }
+            if (wallpaper) {
+                Option("Transparency", "Choose a preset or tune App Grid, Active Frames, and Hub individually.") {
+                    dev.example.bbdroid.ui.theme.BBTransparency.PRESETS.forEach { preset ->
+                        Choice(preset.name, currentTransparency.matches(preset)) { viewModel.applyTransparencyPreset(preset) }
+                    }
+                }
+                TransparencySliderRow("App Grid", launcherTransparency, viewModel::setLauncherTransparency)
+                TransparencySliderRow("Frames", framesTransparency, viewModel::setFramesTransparency)
+                TransparencySliderRow("Hub", hubTransparency, viewModel::setHubTransparency)
             }
 
             Option("Corners", "Square is classic BB10; Soft and Round are more modern. Frames, tiles, buttons and icons follow.") {
@@ -400,5 +416,23 @@ private fun CornerPreview() {
         contentAlignment = Alignment.BottomCenter,
     ) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(12.dp).background(BB.FrameStrip))
+    }
+}
+
+@Composable
+private fun TransparencySliderRow(label: String, value: Float, onValueChange: (Float) -> Unit) {
+    val pct = Math.round(value.coerceIn(0f, 1f) * 100f)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = BB.TextIcon, fontSize = 13.sp, modifier = Modifier.width(68.dp))
+        BBSlider(
+            value = value.coerceIn(0f, 1f),
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            description = "$label transparency",
+        )
+        Text("$pct%", color = BB.Muted, fontSize = 12.sp, modifier = Modifier.width(40.dp))
     }
 }
