@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -53,7 +54,7 @@ val LocalLaunchSource = staticCompositionLocalOf { LaunchSource() }
 /** Tracks one element's bounds; call [mark] from its click handler before launching. */
 class LaunchTracker(private val source: LaunchSource) {
     private var coords: LayoutCoordinates? = null
-    val modifier: Modifier = Modifier.onGloballyPositioned { coords = it }
+    val modifier: Modifier = Modifier.onPlaced { coords = it }
     fun mark() { source.bounds = coords?.takeIf { it.isAttached }?.boundsInWindow() }
 }
 

@@ -184,13 +184,9 @@ internal fun HubMessage(ui: HubUi) {
 fun HubPage(ui: HubUi) {
     val t = LocalBBTransparency.current
     val translucent = t.hubTranslucent
-    val highContrastText = t.hubBgAlpha < 0.70f
+    val highContrastText = t.hubHighContrastText
     val secondaryColor = if (highContrastText) Color(0xFFD2D8DC) else BB.Muted
-    val titleStyle = if (highContrastText) {
-        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1f), blurRadius = 3f))
-    } else {
-        TextStyle.Default
-    }
+    val titleStyle = t.hubTitleStyle
     ui.mail.compose?.let { androidx.compose.runtime.key(it) { MailCompose(it, ui) }; return }
     ui.reader.reading?.let { HubReader(it, ui); return }
     Row(Modifier.fillMaxSize().background(BB.AppBackground.copy(alpha = t.hubBgAlpha)).keyboardOverlapPadding()) {
@@ -259,15 +255,29 @@ fun HubPage(ui: HubUi) {
             androidx.compose.runtime.LaunchedEffect(hasAgenda) {
                 if (hasAgenda && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
             }
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
-                // Always the first slot (empty until events load), so the list stays anchored at the top when it fills.
-                item(key = "agenda") { if (ui.agenda.show && ui.filters.query.isEmpty() && ui.filters.selectedPackage == null) AgendaStrip(ui) }
+            val groupedItems = remember(ui.items) {
+                val dateFmt = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                val out = ArrayList<Pair<String?, HubItem>>(ui.items.size)
                 var lastHeader: String? = null
-                ui.items.forEach { item ->
-                    val header = dayHeader(item.postedAt)
+                for (item in ui.items) {
+                    val header = dayHeader(item.postedAt, dateFmt)
                     if (header != lastHeader) {
                         lastHeader = header
-                        item(key = "h$header") {
+                        out.add(header to item)
+                    } else {
+                        out.add(null to item)
+                    }
+                }
+                out
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                // Always the first slot (empty until events load), so the list stays anchored at the top when it fills.
+                item(key = "agenda", contentType = "agenda") {
+                    if (ui.agenda.show && ui.filters.query.isEmpty() && ui.filters.selectedPackage == null) AgendaStrip(ui)
+                }
+                groupedItems.forEach { (header, item) ->
+                    if (header != null) {
+                        item(key = "h$header", contentType = "header") {
                             Text(
                                 header,
                                 color = secondaryColor,
@@ -277,13 +287,13 @@ fun HubPage(ui: HubUi) {
                             )
                         }
                     }
-                    item(key = item.key) { HubRow(item, ui) }
+                    item(key = item.key, contentType = "item") { HubRow(item, ui) }
                 }
                 // Mailboxes hold the newest N mails; offer more where mail is being shown.
                 val showsMail = ui.filters.selectedKind == null || ui.filters.selectedKind == HubKind.MAIL
                 val accountSelected = ui.filters.selectedPackage == null || ui.mail.accounts.any { it.hubPackage == ui.filters.selectedPackage }
                 if (ui.mail.accounts.any { it.hasOlder && it.window < dev.example.bbdroid.data.mail.MailAccount.MAX_WINDOW } && showsMail && accountSelected) {
-                    item(key = "load-older") {
+                    item(key = "load-older", contentType = "load-older") {
                         Text(
                             if (ui.mail.loadingOlder) "Loading older mail…" else "Load older mail",
                             color = if (ui.mail.loadingOlder) BB.Muted else BB.Accent, fontSize = 14.sp,
@@ -480,12 +490,12 @@ private fun AccessPrompt(onGrant: () -> Unit) {
 @Composable
 private fun HubRow(item: HubItem, ui: HubUi) {
     val t = LocalBBTransparency.current
-    val highContrastText = t.hubBgAlpha < 0.70f
+    val highContrastText = t.hubHighContrastText
     val secondaryColor = if (highContrastText) Color(0xFFD2D8DC) else BB.Muted
-    val titleStyle = if (highContrastText) {
-        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1f), blurRadius = 3f))
-    } else {
-        TextStyle.Default
+    val titleStyle = t.hubTitleStyle
+    val context = LocalContext.current
+    val formattedTime = remember(item.postedAt) {
+        DateUtils.formatDateTime(context, item.postedAt, DateUtils.FORMAT_SHOW_TIME)
     }
     var replying by rememberSaveable(item.key) { mutableStateOf(false) }
     var actions by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -536,7 +546,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        DateUtils.formatDateTime(LocalContext.current, item.postedAt, DateUtils.FORMAT_SHOW_TIME),
+                        formattedTime,
                         color = secondaryColor, fontSize = 11.sp, style = titleStyle,
                     )
                 }
@@ -601,7 +611,16 @@ internal fun ReplyField(onSend: (String) -> Unit, onCancel: (() -> Unit)?, start
 }
 
 private val packageIconCache = android.util.LruCache<String, ImageBitmap>(128)
-internal fun clearPackageIconCache() { packageIconCache.evictAll() }
+internal fun clearPackageIconCache(packageName: String? = null) {
+    if (packageName == null) {
+        packageIconCache.evictAll()
+    } else {
+        val prefix = "$packageName@"
+        packageIconCache.snapshot().keys.forEach { key ->
+            if (key.startsWith(prefix)) packageIconCache.remove(key)
+        }
+    }
+}
 
 @Composable
 fun PackageIcon(pkg: String, sizeDp: Int) {
@@ -633,8 +652,8 @@ internal fun appLabel(context: Context, pkg: String): String =
     context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
 
-private fun dayHeader(time: Long): String = when {
+private fun dayHeader(time: Long, dateFmt: java.text.DateFormat): String = when {
     DateUtils.isToday(time) -> "Today"
     DateUtils.isToday(time + DateUtils.DAY_IN_MILLIS) -> "Yesterday"
-    else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(time))
+    else -> dateFmt.format(java.util.Date(time))
 }

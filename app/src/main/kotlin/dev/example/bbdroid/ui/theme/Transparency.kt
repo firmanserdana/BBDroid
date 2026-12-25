@@ -1,6 +1,11 @@
 package dev.example.bbdroid.ui.theme
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import kotlin.math.abs
 
 /**
@@ -33,6 +38,35 @@ data class BBTransparency(
     val hubBgAlpha: Float get() = 1f - h
     val hubHeaderAlpha: Float get() = (1f - h * 0.85f).coerceIn(0.15f, 1f)
     val hubRailAlpha: Float get() = (1f - h * 0.90f).coerceIn(0.10f, 1f)
+
+    // Precomputed reusable drawing objects so tiles, frames, and Hub rows avoid per-recomposition allocations.
+    val iconTileBrush: Brush = if (launcherTranslucent) {
+        Brush.linearGradient(listOf(BB.IconTop.copy(alpha = iconTileAlpha), BB.IconBottom.copy(alpha = iconTileAlpha)))
+    } else {
+        BB.iconBrush
+    }
+
+    val frameBrush: Brush = Brush.verticalGradient(
+        listOf(BB.FrameTop.copy(alpha = frameBgAlpha), BB.FrameBottom.copy(alpha = frameBgAlpha)),
+    )
+
+    val bottomChromeBrush: Brush = Brush.verticalGradient(
+        listOf(BB.GridBackground.copy(alpha = launcherBgAlpha), Color.Black.copy(alpha = bottomScrimBottomAlpha)),
+    )
+
+    val labelShadowStyle: TextStyle = if (launcherTranslucent) {
+        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 4f))
+    } else {
+        TextStyle.Default
+    }
+
+    val hubHighContrastText: Boolean = hubBgAlpha < 0.70f
+
+    val hubTitleStyle: TextStyle = if (hubHighContrastText) {
+        TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 1f), blurRadius = 3f))
+    } else {
+        TextStyle.Default
+    }
 
     fun matches(preset: Preset): Boolean =
         abs(launcher.coerceIn(0f, 1f) - preset.launcher) < 0.02f &&

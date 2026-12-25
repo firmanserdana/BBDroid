@@ -323,3 +323,20 @@
   - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease` (**48/48 unit tests passed**, 0 lint errors), `./scripts/build-apk.sh --skip-build` (`3.8M`), and `./scripts/privapp/build-module.sh --skip-build` (`1.9M`, `0` `.idsig` files) all passed.
   - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated `bbdroid-privapp-module.zip` via KernelSU-Next UI (`Flash success`), rebooted normally (`OverviewProxyService`: `isConnected=true, mIsEnabled=true, mBound=true`, zero crashes in `logcat`), and visually inspected `screencap` screenshots across **Glass** (`Active Frames`, `App Grid`, `Hub`), **Settings → Look → Transparency**, **Clear** (`Active Frames`, `App Grid`, `Hub`), and **Solid** (`App Grid`), then restored **Glass**. Every surface visibly updates transparency with crisp, readable text and zero artifacts.
 - Bumped version to `0.10.3` (`versionCode = 3`) and published GitHub Release **`v0.10.3`** with `BBDroid-release.apk`, `bbdroid-privapp-module.zip`, and `SHA256SUMS.txt`.
+
+## 2026-12-25: Memory, TaskSnapshot, Binder IPC & Compose performance optimizations
+- **`RecentsRepository.kt`:** Downscaled `TaskSnapshot` bitmaps to max `900 px` long edge (`computeScaledSize` + immediate `recycle()` of full-res intermediate copy), shrunk `thumbnailCache` (`16` → `8` `CachedSnapshot`), reused unchanged snapshots when `index > 0` and `lastActiveTime` matches, evicted dropped tasks, parallelized dirty snapshot fetches via `async`/`awaitAll`, cached reflected `Method` handles, and marked `RecentFrame` `@Immutable`.
+- **`AppRepository.kt` & `HubPage.kt`:** Changed `onPackageChanged` to targeted per-package cache eviction (`evictPackage`, `clearPackageIconCache(pkg)`) instead of `evictAll()`. Added background `prewarmIcons` (`Dispatchers.IO.limitedParallelism(2)`, triggered from `HomeScreen` after initial composition) for the first 40 grid icons.
+- **Binder IPC & ViewModel:** Removed redundant `quickSettings.refresh()` from `HomeActivity.onResume()`, added `recentsJob?.cancel()` coalescing in `HomeViewModel.refreshRecents()`, and moved `frameHub` grouping off the main thread into `HubController` (`Dispatchers.Default`, `@Immutable FrameHub`).
+- **Compose allocations & recomposition scopes:** Switched `LaunchTracker.modifier` from `onGloballyPositioned` to `onPlaced`; cached `iconTileBrush`, `frameBrush`, `bottomChromeBrush`, `labelShadowStyle`, and `hubTitleStyle` directly on `BBTransparency`; `remember`ed `HubFilterState`/`HubReaderState`/`HubMailState`/`HubAgendaState`/`HubUi`/`QsUi`; collected `hub.unread` & `hub.frameHub`; extracted `HomeBottomChrome` so bottom-bar drag ticks never recompose `HomeScreen`/`HorizontalPager`; cached `groupedItems` day headers & `formattedTime` in `HubPage`; added `contentType` to `FramesPage` and `HubPage` lazy lists.
+- **Tests:** Added `computeScaledSizeDownscalesOnlyWhenNeeded` in `RecentsSelectionTest.kt`.
+- **Verified:**
+  - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease` (all tests passed, 0 lint errors), `./scripts/build-apk.sh --skip-build` (`3.8M`), and `./scripts/privapp/build-module.sh --skip-build` (`1.9M`, `0` `.idsig` files) all passed.
+  - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed via KernelSU-Next UI (`Flash success`), rebooted cleanly (`OverviewProxyService`: `isConnected=true, mIsEnabled=true, mBound=true`, zero BBDroid crashes in `logcat`), visually inspected `screencap` screenshots (`Frames`, `App Grid`, `Hub` — zero regressions/blurriness).
+  - Benchmark (10 horizontal swipes + 2 QS pulls + 2 Active Frame launches/returns):
+    - `TOTAL PSS`: `325.6 MB` → **`181.7 MB`** (`−44.2%`)
+    - `Native Heap`: `109.2 MB` → **`66.1 MB`** (`−39.5%`)
+    - `Janky frames`: `12.23% (92/752)` → **`4.74% (22/464)`** (`−61.2%`)
+    - `Janky frames (legacy)`: `31.12%` → **`23.49%`**
+    - Frame percentiles: `p50` `17→10 ms`, `p90` `34→32 ms`, `p95` `57→34 ms`, `p99` `150→42 ms`
+    - `Slow UI thread`: `89` → **`16`** (`−82.0%`), `Missed Vsync`: `11` → **`4`** (`−63.6%`)

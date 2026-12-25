@@ -99,7 +99,7 @@ fun FramesPage(
     frameAspectRatio: Float = 0.62f,
     hubSummary: (String) -> FrameHub?,
 ) {
-    val enterEdit = { onEdit(true) }
+    val enterEdit = remember(onEdit) { { onEdit(true) } }
     val hasAppFrames = recentFrames.isNotEmpty() || frames.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         if (editMode) {
@@ -145,17 +145,18 @@ fun FramesPage(
                 widgetIds,
                 key = { "w$it" },
                 span = { id -> GridItemSpan(if (isWide(widgets.info(id))) frameColumns else 1) },
+                contentType = { "widget" },
             ) { id ->
                 WidgetFrame(id, widgets, editMode, enterEdit, onRemoveWidget, onMoveWidget)
             }
             if (recentFrames.isNotEmpty()) {
-                items(recentFrames, key = { "r${it.taskId}" }) { recent ->
+                items(recentFrames, key = { "r${it.taskId}" }, contentType = { "recent" }) { recent ->
                     Box(Modifier.animateItem()) {
                         RecentFrameCard(recent, hubSummary(recent.packageName), editMode, frameAspectRatio, onOpenRecent, onCloseRecent, enterEdit)
                     }
                 }
             } else {
-                items(frames, key = { "a${it.key}" }) { app ->
+                items(frames, key = { "a${it.key}" }, contentType = { "app" }) { app ->
                     Box(Modifier.animateItem()) {
                         AppFrameCard(app, apps, hubSummary(app.packageName), editMode, frameAspectRatio, onOpen, onClose, enterEdit)
                     }
@@ -201,6 +202,7 @@ private fun frameHeight(info: AppWidgetProviderInfo, density: Float): Dp {
 }
 
 /** Latest Hub activity for an app, shown live on its frame (BB10 frames showed the app's current content). */
+@androidx.compose.runtime.Immutable
 data class FrameHub(val unread: Int, val title: String, val text: String)
 
 private val TitleStripHeight = 32.dp
@@ -220,9 +222,6 @@ private fun FrameShell(
 ) {
     val shapes = LocalBBShapes.current
     val t = LocalBBTransparency.current
-    val frameBrush = Brush.verticalGradient(
-        listOf(BB.FrameTop.copy(alpha = t.frameBgAlpha), BB.FrameBottom.copy(alpha = t.frameBgAlpha)),
-    )
     Column(
         modifier
             // Skip elevation shadow when translucent so Android doesn't render a dark rectangle behind glass cards.
@@ -234,7 +233,7 @@ private fun FrameShell(
                 },
             )
             .clip(shapes.frame)
-            .background(frameBrush)
+            .background(t.frameBrush)
             .border(
                 width = if (editMode) 1.5.dp else 1.dp,
                 brush = if (editMode) SolidColor(BB.Accent) else BB.frameEdge,

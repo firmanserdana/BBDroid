@@ -17,14 +17,20 @@ import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.Immutable
 import dev.example.bbdroid.domain.FrameStack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
+
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuBinderWrapper
 import rikka.shizuku.SystemServiceHelper
-import java.util.concurrent.ConcurrentHashMap
 
 /** Active backend tier for Active Frames, resolved automatically at runtime. */
 enum class RecentsMode {
@@ -105,7 +111,23 @@ internal fun selectUsagePackages(
         .toList()
 }
 
+/** Scales ([width], [height]) down so the longer edge is at most [maxLongEdgePx], never upscaling. */
+internal fun computeScaledSize(
+    width: Int,
+    height: Int,
+    maxLongEdgePx: Int = RecentsRepository.MAX_SNAPSHOT_LONG_EDGE_PX,
+): Pair<Int, Int> {
+    if (width <= 0 || height <= 0 || maxLongEdgePx <= 0) return width to height
+    val longEdge = maxOf(width, height)
+    if (longEdge <= maxLongEdgePx) return width to height
+    val scale = maxLongEdgePx.toFloat() / longEdge.toFloat()
+    val dstW = (width * scale).toInt().coerceAtLeast(1)
+    val dstH = (height * scale).toInt().coerceAtLeast(1)
+    return dstW to dstH
+}
+
 /** One live Active Frame backed by Android's Recents + TaskSnapshot APIs (`priv-app` or Shizuku). */
+@Immutable
 data class RecentFrame(
     val taskId: Int,
     val packageName: String,
@@ -113,6 +135,8 @@ data class RecentFrame(
     val label: String,
     val thumbnail: ImageBitmap?,
 )
+
+private data class CachedSnapshot(val lastActiveTime: Long, val bitmap: ImageBitmap)
 
 /**
  * Universal recents provider supporting all install tiers automatically in a single APK:
@@ -124,8 +148,10 @@ data class RecentFrame(
 class RecentsRepository(context: Context) {
 
     private val ctx = context.applicationContext
-    private val thumbnailCache = LruCache<Int, ImageBitmap>(16)
+    private val thumbnailCache = LruCache<Int, CachedSnapshot>(FrameStack.MAX_FRAMES)
     private val dismissedUsageAt = ConcurrentHashMap<String, Long>()
+    private val methodCache = ConcurrentHashMap<String, Method>()
+    private val missingMethods = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var hiddenApiUnlocked = false
 
     fun isPrivileged(): Boolean =
@@ -173,16 +199,18 @@ class RecentsRepository(context: Context) {
         runCatching {
             val service = atmService() ?: return@withContext emptyList()
             val userId = Process.myUid() / 100_000 // UserHandle.PER_USER_RANGE
-            val slice = service.javaClass.getMethod(
+            val getRecentTasks = cachedMethod(
+                service.javaClass,
                 "getRecentTasks",
                 Int::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
-            ).invoke(service, max * 3, 0, userId)
+            ) ?: return@withContext emptyList()
+            val slice = getRecentTasks.invoke(service, max * 3, 0, userId)
             val tasksList: List<*> = when (slice) {
                 is List<*> -> slice
                 null -> emptyList<Any>()
-                else -> (slice.javaClass.getMethod("getList").invoke(slice) as? List<*>).orEmpty()
+                else -> (cachedMethod(slice.javaClass, "getList")?.invoke(slice) as? List<*>).orEmpty()
             }
             val raw = tasksList.mapNotNull { entry ->
                 val info = entry as? ActivityManager.RecentTaskInfo ?: return@mapNotNull null
@@ -194,18 +222,34 @@ class RecentsRepository(context: Context) {
                     lastActiveTime = runCatching { info.javaClass.getField("lastActiveTime").getLong(info) }.getOrDefault(0L),
                 )
             }
+            val selected = selectRecentTasks(raw, ctx.packageName, max)
+            val activeIds = selected.map { it.taskId }.toSet()
+            // Evict cached snapshots for tasks that dropped out of the visible recent list.
+            thumbnailCache.snapshot().keys.forEach { id -> if (id !in activeIds) thumbnailCache.remove(id) }
+
             val pm = ctx.packageManager
-            selectRecentTasks(raw, ctx.packageName, max).map { t ->
-                val label = runCatching {
-                    pm.getApplicationLabel(pm.getApplicationInfo(t.packageName, 0)).toString()
-                }.getOrDefault(t.packageName)
-                RecentFrame(
-                    taskId = t.taskId,
-                    packageName = t.packageName,
-                    activityName = t.activityName,
-                    label = label,
-                    thumbnail = loadSnapshot(service, t.taskId) ?: thumbnailCache.get(t.taskId),
-                )
+            coroutineScope {
+                selected.mapIndexed { index, t ->
+                    async {
+                        val label = runCatching {
+                            pm.getApplicationLabel(pm.getApplicationInfo(t.packageName, 0)).toString()
+                        }.getOrDefault(t.packageName)
+                        val cached = thumbnailCache.get(t.taskId)
+                        // Always refresh index 0 (most recently used app); reuse unchanged lower-ranked snapshots.
+                        val bitmap = if (index > 0 && cached != null && t.lastActiveTime > 0L && cached.lastActiveTime == t.lastActiveTime) {
+                            cached.bitmap
+                        } else {
+                            loadSnapshot(service, t.taskId, t.lastActiveTime) ?: cached?.bitmap
+                        }
+                        RecentFrame(
+                            taskId = t.taskId,
+                            packageName = t.packageName,
+                            activityName = t.activityName,
+                            label = label,
+                            thumbnail = bitmap,
+                        )
+                    }
+                }.awaitAll()
             }
         }.onFailure {
             Log.w(TAG, "Recents load failed (priv-app/Shizuku allowlist missing?): ${it.message}")
@@ -237,11 +281,13 @@ class RecentsRepository(context: Context) {
         if (hasLivePreviews()) {
             val started = runCatching {
                 val service = atmService() ?: return@runCatching false
-                service.javaClass.getMethod(
+                val method = cachedMethod(
+                    service.javaClass,
                     "startActivityFromRecents",
                     Int::class.javaPrimitiveType,
                     Bundle::class.java,
-                ).invoke(service, frame.taskId, options)
+                ) ?: return@runCatching false
+                method.invoke(service, frame.taskId, options)
                 true
             }.onFailure {
                 Log.w(TAG, "startActivityFromRecents failed for ${frame.taskId}: ${it.message}")
@@ -262,7 +308,9 @@ class RecentsRepository(context: Context) {
         if (!hasLivePreviews()) return false
         return runCatching {
             val service = atmService() ?: return@runCatching false
-            service.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType).invoke(service, taskId) as? Boolean ?: false
+            val method = cachedMethod(service.javaClass, "removeTask", Int::class.javaPrimitiveType)
+                ?: return@runCatching false
+            method.invoke(service, taskId) as? Boolean ?: false
         }.onFailure {
             Log.w(TAG, "removeTask failed for $taskId: ${it.message}")
         }.getOrDefault(false)
@@ -297,20 +345,38 @@ class RecentsRepository(context: Context) {
         return null
     }
 
-    private fun loadSnapshot(service: Any, taskId: Int): ImageBitmap? = runCatching {
+    private fun cachedMethod(clazz: Class<*>, name: String, vararg paramTypes: Class<*>?): Method? {
+        val key = "${clazz.name}#$name(${paramTypes.joinToString(",") { it?.name ?: "null" }})"
+        methodCache[key]?.let { return it }
+        if (key in missingMethods) return null
+        val found = runCatching { clazz.getMethod(name, *paramTypes) }.getOrNull()
+        if (found != null) methodCache[key] = found else missingMethods.add(key)
+        return found
+    }
+
+    private fun loadSnapshot(service: Any, taskId: Int, lastActiveTime: Long): ImageBitmap? = runCatching {
         val snapshot = invokeGetTaskSnapshot(service, taskId, isLowResolution = true)
             ?: invokeGetTaskSnapshot(service, taskId, isLowResolution = false)
             ?: return@runCatching null
-        val buffer = snapshot.javaClass.getMethod("getHardwareBuffer").invoke(snapshot) as? HardwareBuffer
+        val buffer = cachedMethod(snapshot.javaClass, "getHardwareBuffer")?.invoke(snapshot) as? HardwareBuffer
             ?: return@runCatching null
         try {
             val colorSpace = runCatching {
-                snapshot.javaClass.getMethod("getColorSpace").invoke(snapshot) as? ColorSpace
+                cachedMethod(snapshot.javaClass, "getColorSpace")?.invoke(snapshot) as? ColorSpace
             }.getOrNull()
-            Bitmap.wrapHardwareBuffer(buffer, colorSpace)
+            val copied = Bitmap.wrapHardwareBuffer(buffer, colorSpace)
                 ?.copy(Bitmap.Config.ARGB_8888, false)
-                ?.asImageBitmap()
-                ?.also { thumbnailCache.put(taskId, it) }
+                ?: return@runCatching null
+            val (dstW, dstH) = computeScaledSize(copied.width, copied.height)
+            val finalBitmap = if (dstW != copied.width || dstH != copied.height) {
+                Bitmap.createScaledBitmap(copied, dstW, dstH, true).also {
+                    if (it !== copied) copied.recycle()
+                }
+            } else {
+                copied
+            }
+            finalBitmap.asImageBitmap()
+                .also { thumbnailCache.put(taskId, CachedSnapshot(lastActiveTime, it)) }
         } finally {
             runCatching { buffer.close() }
         }
@@ -319,27 +385,28 @@ class RecentsRepository(context: Context) {
     }.getOrNull()
 
     private fun invokeGetTaskSnapshot(service: Any, taskId: Int, isLowResolution: Boolean): Any? {
-        val twoArg = runCatching {
-            service.javaClass.getMethod(
-                "getTaskSnapshot",
-                Int::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-            )
-        }.getOrNull()
+        val twoArg = cachedMethod(
+            service.javaClass,
+            "getTaskSnapshot",
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
         if (twoArg != null) return twoArg.invoke(service, taskId, isLowResolution)
 
-        val threeArg = service.javaClass.getMethod(
+        val threeArg = cachedMethod(
+            service.javaClass,
             "getTaskSnapshot",
             Int::class.javaPrimitiveType,
             Boolean::class.javaPrimitiveType,
             Boolean::class.javaPrimitiveType,
-        )
+        ) ?: return null
         return threeArg.invoke(service, taskId, isLowResolution, false)
     }
 
     companion object {
         private const val TAG = "BBDroid"
         private const val USAGE_WINDOW_MS = 24L * 60L * 60L * 1000L
+        internal const val MAX_SNAPSHOT_LONG_EDGE_PX = 900
         const val PERM_MANAGE_ACTIVITY_TASKS = "android.permission.MANAGE_ACTIVITY_TASKS"
         const val SHIZUKU_REQ_CODE = 0xBBD1
     }

@@ -79,7 +79,6 @@ class HomeActivity : ComponentActivity() {
         viewModel.hub.refreshAccess()
         viewModel.refreshContactsAccess()
         viewModel.refreshRecents()
-        viewModel.quickSettings.refresh()
     }
 
     override fun onPause() {

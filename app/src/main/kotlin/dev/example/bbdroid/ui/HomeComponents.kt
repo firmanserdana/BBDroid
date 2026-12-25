@@ -99,11 +99,6 @@ fun AppTile(
 ) {
     val t = LocalBBTransparency.current
     val translucent = t.launcherTranslucent
-    val tileBrush = if (translucent) {
-        Brush.linearGradient(listOf(BB.IconTop.copy(alpha = t.iconTileAlpha), BB.IconBottom.copy(alpha = t.iconTileAlpha)))
-    } else {
-        BB.iconBrush
-    }
     val tracker = rememberLaunchTracker()
     Column(
         Modifier
@@ -121,7 +116,7 @@ fun AppTile(
         Box(
             Modifier
                 .size(58.dp)
-                .background(tileBrush, LocalBBShapes.current.icon)
+                .background(t.iconTileBrush, LocalBBShapes.current.icon)
                 .border(
                     1.dp,
                     when {
@@ -151,11 +146,7 @@ fun AppTile(
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = if (translucent) {
-                TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 4f))
-            } else {
-                TextStyle.Default
-            },
+            style = t.labelShadowStyle,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
     }

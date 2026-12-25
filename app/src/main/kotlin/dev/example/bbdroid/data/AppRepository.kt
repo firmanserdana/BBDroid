@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "BBDroid"
 
@@ -43,9 +44,35 @@ class AppRepository(context: Context) {
     private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
     private val userManager = appContext.getSystemService(UserManager::class.java)
     private val iconCache = LruCache<String, ImageBitmap>(256)
+    private val prewarmDispatcher = Dispatchers.IO.limitedParallelism(2)
 
     private fun iconKey(app: AppEntry, sizePx: Int, monochrome: Boolean) =
         "${app.key}@$sizePx${if (monochrome) "m" else ""}"
+
+    /** Evicts only cached icons belonging to [packageName] instead of blowing away the entire cache. */
+    fun evictPackage(packageName: String) {
+        val prefix = "$packageName/"
+        iconCache.snapshot().keys.forEach { key ->
+            if (key.startsWith(prefix)) iconCache.remove(key)
+        }
+    }
+
+    /** Pre-decodes up to [maxCount] icons in the background so initial App Grid swipes don't hitch. */
+    suspend fun prewarmIcons(
+        apps: List<AppEntry>,
+        sizePx: Int,
+        monochrome: Boolean = false,
+        maxCount: Int = 40,
+    ) = withContext(prewarmDispatcher) {
+        if (sizePx <= 0) return@withContext
+        apps.asSequence()
+            .take(maxCount)
+            .forEach { app ->
+                if (iconCache.get(iconKey(app, sizePx, monochrome)) == null) {
+                    icon(app, sizePx, monochrome)
+                }
+            }
+    }
 
     /** Synchronous in-memory lookup so cached grid tiles render immediately without flashing or launching a coroutine. */
     fun cachedIcon(app: AppEntry, sizePx: Int, monochrome: Boolean = false): ImageBitmap? =
@@ -58,8 +85,8 @@ class AppRepository(context: Context) {
             override fun onPackageRemoved(packageName: String, user: UserHandle) = push()
             override fun onPackageAdded(packageName: String, user: UserHandle) = push()
             override fun onPackageChanged(packageName: String, user: UserHandle) {
-                iconCache.evictAll()
-                dev.example.bbdroid.ui.clearPackageIconCache()
+                evictPackage(packageName)
+                dev.example.bbdroid.ui.clearPackageIconCache(packageName)
                 push()
             }
             override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()

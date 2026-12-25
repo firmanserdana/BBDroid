@@ -27,6 +27,7 @@ import dev.example.bbdroid.ui.theme.BBShapes
 import dev.example.bbdroid.ui.theme.BBTransparency
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -136,6 +137,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _usagePackages = MutableStateFlow<List<String>>(emptyList())
     private val _recentFrames = MutableStateFlow<List<RecentFrame>>(emptyList())
     val recentFrames: StateFlow<List<RecentFrame>> = _recentFrames.asStateFlow()
+    private var recentsJob: Job? = null
 
     val hasLivePreviews: Boolean
         get() = _recentsMode.value == RecentsMode.PRIV_APP || _recentsMode.value == RecentsMode.SHIZUKU
@@ -187,13 +189,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val mode = recents.mode()
         _shizukuRunning.value = running
         _recentsMode.value = mode
+        recentsJob?.cancel()
         when (mode) {
             RecentsMode.PRIV_APP, RecentsMode.SHIZUKU -> {
-                viewModelScope.launch { _recentFrames.value = recents.load() }
+                recentsJob = viewModelScope.launch { _recentFrames.value = recents.load() }
             }
             RecentsMode.USAGE_STATS -> {
                 _recentFrames.value = emptyList()
-                viewModelScope.launch {
+                recentsJob = viewModelScope.launch {
                     val launchable = apps.value.orEmpty().map { it.packageName }.toSet()
                     _usagePackages.value = recents.loadUsagePackages(launchable)
                 }

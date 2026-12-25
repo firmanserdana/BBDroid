@@ -119,6 +119,8 @@ fun HomeScreen(
     val hub = viewModel.hub
     val hubItems by hub.items.collectAsStateWithLifecycle()
     val hubVisible by hub.visible.collectAsStateWithLifecycle()
+    val hubUnread by hub.unread.collectAsStateWithLifecycle()
+    val frameHub by hub.frameHub.collectAsStateWithLifecycle()
     val hubAccess by hub.access.collectAsStateWithLifecycle()
     val hubPackage by hub.selectedPackage.collectAsStateWithLifecycle()
     val hubKind by hub.selectedKind.collectAsStateWithLifecycle()
@@ -171,27 +173,21 @@ fun HomeScreen(
         val flag = android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
         (context as? android.app.Activity)?.window?.let { if (wallpaper) it.addFlags(flag) else it.clearFlags(flag) }
     }
+    val density = LocalDensity.current
+    val prewarmIconPx = with(density) { 42.dp.roundToPx() }
+    LaunchedEffect(gridApps, monoIcons, prewarmIconPx) {
+        if (gridApps.isNotEmpty()) {
+            viewModel.repository.prewarmIcons(gridApps, prewarmIconPx, monoIcons)
+        }
+    }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.refreshContactsAccess()
     }
     val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hub.refreshAgenda()
     }
-    val hubUi = HubUi(
-        items = hubVisible,
-        allItems = hubItems,
-        threadCounts = threadCounts,
-        access = hubAccess,
-        canReply = hub.repository::canReply,
-        onOpen = { hub.tapItem(it, context) },
-        onSetRead = hub::setRead,
-        onDelete = hub::deleteItem,
-        onMarkAllRead = { hub.markAllRead() },
-        onReply = hub::reply,
-        onGrantAccess = { context.startSafely(hub.repository.accessSettingsIntent()) },
-        message = hubMessage,
-        onDismissMessage = { hub.message.value = null },
-        filters = HubFilterState(
+    val hubFilters = remember(hubPackage, hubKind, hubPriorityOnly, hubQuery, hubSearchOpen, priorityKeys) {
+        HubFilterState(
             selectedPackage = hubPackage,
             selectedKind = hubKind,
             priorityOnly = hubPriorityOnly,
@@ -204,8 +200,10 @@ fun HomeScreen(
             onQuery = { hub.query.value = it },
             onSearchOpen = { if (it) hub.searchOpen.value = true else hub.closeSearch() },
             onTogglePriority = hub::togglePriority,
-        ),
-        reader = HubReaderState(
+        )
+    }
+    val hubReader = remember(hubReading, conversation) {
+        HubReaderState(
             reading = hubReading,
             conversation = conversation,
             appActions = hub.repository::appActions,
@@ -221,8 +219,10 @@ fun HomeScreen(
             onReplyAll = hub::replyAll,
             onOpenAttachment = hub::openAttachment,
             onForward = hub::forward,
-        ),
-        mail = HubMailState(
+        )
+    }
+    val hubMail = remember(mailAccountList, composeDraft, savedDraft, composeSending, loadingOlder, outboxCount, outboxProblem) {
+        HubMailState(
             accounts = mailAccountList,
             compose = composeDraft,
             hasDraft = savedDraft != null,
@@ -239,24 +239,39 @@ fun HomeScreen(
             outboxProblem = outboxProblem,
             onRetryOutbox = { hub.retryOutbox() },
             onDiscardOutbox = { hub.discardOutbox() },
-        ),
-        agenda = HubAgendaState(
+        )
+    }
+    val hubAgenda = remember(agenda, agendaAccess, showAgenda) {
+        HubAgendaState(
             events = agenda,
             access = agendaAccess,
             show = showAgenda,
             onRequestAccess = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
             onHide = { hub.setShowAgenda(false) },
             onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
-        ),
-    )
-    // Newest Hub item and unread count per app, shown on that app's Active Frame.
-    val frameHub = remember(hubItems) {
-        hubItems.groupBy { it.packageName }.mapValues { (_, items) ->
-            val latest = items.maxBy { it.postedAt }
-            FrameHub(unread = items.count { it.unread }, title = latest.title, text = latest.text)
-        }
+        )
     }
-    val hubUnread = remember(hubItems) { hubItems.count { it.unread } }
+    val hubUi = remember(hubVisible, hubItems, threadCounts, hubAccess, hubMessage, hubFilters, hubReader, hubMail, hubAgenda) {
+        HubUi(
+            items = hubVisible,
+            allItems = hubItems,
+            threadCounts = threadCounts,
+            access = hubAccess,
+            canReply = hub.repository::canReply,
+            onOpen = { hub.tapItem(it, context) },
+            onSetRead = hub::setRead,
+            onDelete = hub::deleteItem,
+            onMarkAllRead = { hub.markAllRead() },
+            onReply = hub::reply,
+            onGrantAccess = { context.startSafely(hub.repository.accessSettingsIntent()) },
+            message = hubMessage,
+            onDismissMessage = { hub.message.value = null },
+            filters = hubFilters,
+            reader = hubReader,
+            mail = hubMail,
+            agenda = hubAgenda,
+        )
+    }
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
     val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty() || recentFrames.isNotEmpty()
 
@@ -402,21 +417,22 @@ fun HomeScreen(
         if ((peek.value < t) != (f < t)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         scope.launch { peek.snapTo(f) }
     }
-    val density = LocalDensity.current
     val swipeThresholdPx = with(density) { GestureConfig.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
     val qsZonePx = with(density) { GestureConfig.TOP_EDGE_ZONE_DP.dp.toPx() }
     val qsTravelPx = with(density) { GestureConfig.QS_PULL_DISTANCE_DP.dp.toPx() }
-    val qsUi = QsUi(
-        state = qsState,
-        onTorch = viewModel.quickSettings::setTorch,
-        onAutoRotate = { viewModel.quickSettings.setAutoRotate(it) },
-        onDnd = { viewModel.quickSettings.setDnd(it) },
-        onBrightness = { viewModel.quickSettings.setBrightness(it) },
-        onAutoBrightness = { viewModel.quickSettings.setAutoBrightness(it) },
-        onOpen = { intent -> scope.launch { qs.snapTo(0f) }; context.startSafely(intent) },
-        onGrantWriteSettings = { scope.launch { qs.snapTo(0f) }; context.startSafely(viewModel.quickSettings.writeSettingsIntent()) },
-        onClose = { setQs(false) },
-    )
+    val qsUi = remember(qsState) {
+        QsUi(
+            state = qsState,
+            onTorch = viewModel.quickSettings::setTorch,
+            onAutoRotate = { viewModel.quickSettings.setAutoRotate(it) },
+            onDnd = { viewModel.quickSettings.setDnd(it) },
+            onBrightness = { viewModel.quickSettings.setBrightness(it) },
+            onAutoBrightness = { viewModel.quickSettings.setAutoBrightness(it) },
+            onOpen = { intent -> scope.launch { qs.snapTo(0f) }; context.startSafely(intent) },
+            onGrantWriteSettings = { scope.launch { qs.snapTo(0f) }; context.startSafely(viewModel.quickSettings.writeSettingsIntent()) },
+            onClose = { setQs(false) },
+        )
+    }
 
     CompositionLocalProvider(
         LocalMonoIcons provides monoIcons,
@@ -478,87 +494,23 @@ fun HomeScreen(
                     )
                 }
             }
-            // Bottom swipe-up on the indicator + bar returns to Frames (BB10 "swipe up to minimise").
-            // Detected on the bar itself so taps still reach the buttons. With Android gesture navigation
-            // QuickstepService handles the very bottom edge from any app; this pill adds live visual feedback on Home.
-            var bottomDragUpPx by remember { mutableFloatStateOf(0f) }
-            val bottomChromeBg = if (wallpaper) {
-                Modifier.background(
-                    Brush.verticalGradient(
-                        listOf(
-                            BB.GridBackground.copy(alpha = transparency.launcherBgAlpha),
-                            Color.Black.copy(alpha = transparency.bottomScrimBottomAlpha),
-                        ),
-                    ),
-                )
-            } else {
-                Modifier.background(BB.BarBackground)
-            }
-            Column(
-                bottomChromeBg
-                    .pointerInput(editMode) {
-                    if (editMode) return@pointerInput
-                    var dx = 0f
-                    var dy = 0f
-                    var peeking = false
-                    val width = size.width.toFloat()
-                    detectDragGestures(
-                        onDragStart = { dx = 0f; dy = 0f; peeking = false; bottomDragUpPx = 0f },
-                        onDragEnd = {
-                            val triggered = !peeking && -dy > swipeThresholdPx
-                            bottomDragUpPx = 0f
-                            when {
-                                peeking -> releasePeek()
-                                triggered -> goHome(fromSwipeUp = true)
-                            }
-                        },
-                        onDragCancel = {
-                            bottomDragUpPx = 0f
-                            if (peeking) releasePeek()
-                        },
-                        onDrag = { _, d ->
-                            dx += d.x; dy += d.y
-                            bottomDragUpPx = (-dy).coerceAtLeast(0f)
-                            if (!peeking && -dy > swipeThresholdPx && dx > swipeThresholdPx * 0.45f && pager.currentPage != HomePages.HUB) {
-                                peeking = true
-                            }
-                            if (peeking) setPeek(dx / width)
-                        },
-                    )
-                },
-            ) {
-                PageIndicator(
-                    pageCount = pager.pageCount,
-                    current = pager.currentPage,
-                    hubUnread = hubUnread,
-                    onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-                )
-                BottomBar(
-                    onPhone = { context.startSafely(Intent(Intent.ACTION_DIAL)) },
-                    onSearch = { searchOpen = true },
-                    onCamera = { context.startSafely(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
-                )
-                // Subtle white gesture handle pill with live upward lift & accent tint while dragging.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val active = bottomDragUpPx > swipeThresholdPx * 0.35f
-                    val liftPx = (bottomDragUpPx * 0.12f).coerceIn(0f, with(density) { 8.dp.toPx() })
-                    Box(
-                        Modifier
-                            .graphicsLayer { translationY = -liftPx }
-                            .width(108.dp)
-                            .height(4.dp)
-                            .background(
-                                color = if (active) BB.Accent else Color.White.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(2.dp),
-                            ),
-                    )
-                }
-            }
+            // Bottom swipe-up on the indicator + bar returns to Frames (isolated scope so drag ticks don't recompose HomeScreen).
+            HomeBottomChrome(
+                wallpaper = wallpaper,
+                bottomChromeBrush = transparency.bottomChromeBrush,
+                editMode = editMode,
+                pageCount = pager.pageCount,
+                currentPage = pager.currentPage,
+                hubUnread = hubUnread,
+                swipeThresholdPx = swipeThresholdPx,
+                onSelectPage = { scope.launch { pager.animateScrollToPage(it) } },
+                onPhone = { context.startSafely(Intent(Intent.ACTION_DIAL)) },
+                onSearch = { searchOpen = true },
+                onCamera = { context.startSafely(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
+                onGoHomeFromSwipe = { goHome(fromSwipeUp = true) },
+                onPeekDrag = ::setPeek,
+                onPeekRelease = { releasePeek() },
+            )
         }
 
         // Left-edge Peek zone (Tier 1 fallback). Part of it is excluded from Android's back gesture.
@@ -677,6 +629,98 @@ fun HomeScreen(
             SettingsScreen(viewModel, onClose = { viewModel.setSettingsOpen(false) })
         }
     }
+    }
+}
+
+@Composable
+private fun HomeBottomChrome(
+    wallpaper: Boolean,
+    bottomChromeBrush: Brush,
+    editMode: Boolean,
+    pageCount: Int,
+    currentPage: Int,
+    hubUnread: Int,
+    swipeThresholdPx: Float,
+    onSelectPage: (Int) -> Unit,
+    onPhone: () -> Unit,
+    onSearch: () -> Unit,
+    onCamera: () -> Unit,
+    onGoHomeFromSwipe: () -> Unit,
+    onPeekDrag: (Float) -> Unit,
+    onPeekRelease: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val maxLiftPx = remember(density) { with(density) { 8.dp.toPx() } }
+    var bottomDragUpPx by remember { mutableFloatStateOf(0f) }
+    val latestCurrentPage by rememberUpdatedState(currentPage)
+    val latestGoHome by rememberUpdatedState(onGoHomeFromSwipe)
+    val latestPeekDrag by rememberUpdatedState(onPeekDrag)
+    val latestPeekRelease by rememberUpdatedState(onPeekRelease)
+    val bottomChromeBg = if (wallpaper) {
+        Modifier.background(bottomChromeBrush)
+    } else {
+        Modifier.background(BB.BarBackground)
+    }
+    Column(
+        bottomChromeBg.pointerInput(editMode, swipeThresholdPx) {
+            if (editMode) return@pointerInput
+            var dx = 0f
+            var dy = 0f
+            var peeking = false
+            val width = size.width.toFloat()
+            detectDragGestures(
+                onDragStart = { dx = 0f; dy = 0f; peeking = false; bottomDragUpPx = 0f },
+                onDragEnd = {
+                    val triggered = !peeking && -dy > swipeThresholdPx
+                    bottomDragUpPx = 0f
+                    when {
+                        peeking -> latestPeekRelease()
+                        triggered -> latestGoHome()
+                    }
+                },
+                onDragCancel = {
+                    bottomDragUpPx = 0f
+                    if (peeking) latestPeekRelease()
+                },
+                onDrag = { _, d ->
+                    dx += d.x; dy += d.y
+                    bottomDragUpPx = (-dy).coerceAtLeast(0f)
+                    if (!peeking && -dy > swipeThresholdPx && dx > swipeThresholdPx * 0.45f && latestCurrentPage != HomePages.HUB) {
+                        peeking = true
+                    }
+                    if (peeking) latestPeekDrag(dx / width)
+                },
+            )
+        },
+    ) {
+        PageIndicator(
+            pageCount = pageCount,
+            current = currentPage,
+            hubUnread = hubUnread,
+            onSelect = onSelectPage,
+        )
+        BottomBar(
+            onPhone = onPhone,
+            onSearch = onSearch,
+            onCamera = onCamera,
+        )
+        Box(
+            Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val active = bottomDragUpPx > swipeThresholdPx * 0.35f
+            val liftPx = (bottomDragUpPx * 0.12f).coerceIn(0f, maxLiftPx)
+            Box(
+                Modifier
+                    .graphicsLayer { translationY = -liftPx }
+                    .width(108.dp)
+                    .height(4.dp)
+                    .background(
+                        color = if (active) BB.Accent else Color.White.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(2.dp),
+                    ),
+            )
+        }
     }
 }
 

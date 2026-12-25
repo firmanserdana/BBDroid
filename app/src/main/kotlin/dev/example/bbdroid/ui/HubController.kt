@@ -137,7 +137,18 @@ class HubController(
     val threadCounts: StateFlow<Map<String, Int>> = threads.map { it.counts }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
     val priorityKeys: StateFlow<Set<String>> = threads.map { it.priorityKeys }.stateIn(scope, SharingStarted.Eagerly, emptySet())
     val unread: StateFlow<Int> = items.map { list -> list.count { it.unread } }
+        .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, 0)
+
+    /** Newest Hub item and unread count per package, precomputed off the main thread for Active Frames. */
+    val frameHub: StateFlow<Map<String, FrameHub>> = items.map { list ->
+        if (list.isEmpty()) emptyMap()
+        else list.groupBy { it.packageName }.mapValues { (_, group) ->
+            val latest = group.maxBy { it.postedAt }
+            FrameHub(unread = group.count { it.unread }, title = latest.title, text = latest.text)
+        }
+    }.flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     fun openItem(item: HubItem, activityContext: android.content.Context) =
         scope.launch { repository.open(item, activityContext) }

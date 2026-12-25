@@ -71,4 +71,18 @@ class RecentsSelectionTest {
             result,
         )
     }
+
+    @Test fun computeScaledSizeDownscalesOnlyWhenNeeded() {
+        // Portrait 1080x2280 -> long edge 900, aspect preserved.
+        assertEquals(426 to 900, computeScaledSize(1080, 2280, maxLongEdgePx = 900))
+        // Landscape 2280x1080 -> long edge 900.
+        assertEquals(900 to 426, computeScaledSize(2280, 1080, maxLongEdgePx = 900))
+        // Already smaller -> never upscaled.
+        assertEquals(540 to 800, computeScaledSize(540, 800, maxLongEdgePx = 900))
+        // Exact match -> unchanged.
+        assertEquals(900 to 450, computeScaledSize(900, 450, maxLongEdgePx = 900))
+        // Invalid dimensions -> returned untouched.
+        assertEquals(0 to 0, computeScaledSize(0, 0, maxLongEdgePx = 900))
+        assertEquals(-10 to 500, computeScaledSize(-10, 500, maxLongEdgePx = 900))
+    }
 }
