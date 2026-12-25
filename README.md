@@ -67,6 +67,12 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 
+### Downloads (GitHub Releases)
+Prebuilt binaries are published on [**GitHub Releases**](https://github.com/firmanserdana/BBDroid/releases):
+- **`BBDroid-release.apk`** — standalone APK for **no-root** installs (with optional Usage access and Shizuku live previews).
+- **`bbdroid-privapp-module.zip`** — Magisk / KernelSU / APatch systemless module for **root** installs (adds `QuickstepService`, rising swipe-up overlay, and haptics).
+- **`SHA256SUMS.txt`** — SHA-256 checksums for verifying downloads.
+
 ### Install modes (one APK — no root or root)
 The **exact same BBDroid APK** automatically enables the best backend available on your phone:
 

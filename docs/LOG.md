@@ -291,3 +291,8 @@
 - Verified:
   - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`, `scripts/build-apk.sh --skip-build` (`3.8 MB`), and `scripts/privapp/build-module.sh --skip-build` (`1.9 MB`, no `.idsig`) all passed (`BUILD SUCCESSFUL`).
   - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated module via KernelSU-Next (`Flash success`), rebooted cleanly; verified `KEYCODE_S` opened Search pre-filled with `"s"` showing Settings, `KEYCODE_ESCAPE` closed Search, **Edit Frames** showed red **Close all** button (`screencap` verified), App Grid long-press opened `AppActionSheet` (`screencap` verified), and **Pin to top / Unpin from top** moved `AetherSX2` to slot #1 and cleanly restored it.
+
+## 2026-12-25: GitHub Release v0.10.1 & release workflow
+- Added `.github/workflows/release.yml` to run `./gradlew testDebugUnitTest lintDebug assembleRelease`, package both `BBDroid-release.apk` and `bbdroid-privapp-module.zip` plus `SHA256SUMS.txt`, and publish a GitHub Release automatically on any `v*` tag (supports optional `BBDROID_KEYSTORE_BASE64` secrets, falling back to a generated debug keystore when unset).
+- Added a **Downloads (GitHub Releases)** section in `README.md`.
+- Published GitHub Release **`v0.10.1`** with `BBDroid-release.apk`, `bbdroid-privapp-module.zip`, and `SHA256SUMS.txt` (built from `5eab0e8`).
