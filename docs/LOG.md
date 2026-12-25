@@ -296,3 +296,13 @@
 - Added `.github/workflows/release.yml` to run `./gradlew testDebugUnitTest lintDebug assembleRelease`, package both `BBDroid-release.apk` and `bbdroid-privapp-module.zip` plus `SHA256SUMS.txt`, and publish a GitHub Release automatically on any `v*` tag (supports optional `BBDROID_KEYSTORE_BASE64` secrets, falling back to a generated debug keystore when unset).
 - Added a **Downloads (GitHub Releases)** section in `README.md`.
 - Published GitHub Release **`v0.10.1`** with `BBDroid-release.apk`, `bbdroid-privapp-module.zip`, and `SHA256SUMS.txt` (built from `5eab0e8`).
+
+## 2026-12-25: Transparent App Grid, PageIndicator & BottomBar (wallpaper behind Home)
+- Enabled `android:windowShowWallpaper="true"` in `themes.xml` so the system wallpaper attaches immediately from cold start (dynamically cleared when **Wallpaper behind Home** is turned off).
+- Added translucent glass tokens (`IconTopGlass`, `IconBottomGlass`, `IconBorderGlass`, `iconGlassBrush`, `bottomBarScrim`) in `Theme.kt`.
+- Updated `AppGridPage`, `AppTile`, `PageIndicator`, and `BottomBar` in `HomeComponents.kt` to accept `transparent: Boolean`: transparent backgrounds, dark-glass icon tiles with faint hairline borders, crisp shadowed white app labels over bright wallpapers, and translucent white bar icons/inactive dots. Turning **Wallpaper behind Home** off restores the classic opaque dark BB10 colors (`BB.Background`, `BB.GridBackground`, `BB.BarBackground`).
+- Lightened the root wallpaper scrim in `HomeScreen.kt` from `0.45f` to `0.25f`, applied `BB.bottomBarScrim` behind the bottom chrome when wallpaper is enabled, and kept `HubPage`, `SearchPanel`, `SettingsScreen`, and `AppActionSheet` opaque for readability.
+- Updated Settings label/description in `SettingsScreen.kt` to **Wallpaper behind Home** (same `KEY_WALLPAPER` pref/backup key).
+- Verified:
+  - Host: `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`, `./scripts/build-apk.sh --skip-build` (`3.8M`, `apksigner verify` passed), and `./scripts/privapp/build-module.sh --skip-build` (`1.9M`, `0` `.idsig` files) all passed (`BUILD SUCCESSFUL`).
+  - Note 10 (`SM-N970F`, `lineage_d1`, Android 15): flashed updated `bbdroid-privapp-module.zip` via KernelSU-Next UI (`Flash success`), rebooted normally (`OverviewProxyService`: `isConnected=true, mIsEnabled=true, mBound=true`, zero crashes in `logcat`), and visually inspected `screencap` screenshots of Active Frames, App Grid, and Hub — wallpaper shows clearly through Active Frames, App Grid, PageIndicator, and BottomBar with readable glass tiles and shadowed labels, while Hub remains opaque and high-contrast.

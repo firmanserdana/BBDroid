@@ -170,7 +170,7 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                 Choice("Colour", !monoIcons) { viewModel.setMonoIcons(false) }
                 Choice("Monochrome", monoIcons) { viewModel.setMonoIcons(true) }
             }
-            Option("Wallpaper behind Active Frames", "Shows your system wallpaper, dimmed.") {
+            Option("Wallpaper behind Home", "Shows your system wallpaper behind Active Frames and the App Grid.") {
                 Choice("On", wallpaper) { viewModel.setWallpaper(true) }
                 Choice("Off", !wallpaper) { viewModel.setWallpaper(false) }
             }

@@ -250,7 +250,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setMonoIcons(on: Boolean) { _monoIcons.value = on; prefs.edit { putBoolean(KEY_MONO_ICONS, on) } }
 
     private val _wallpaper = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER, true))
-    /** Show the system wallpaper (dimmed) behind Active Frames. */
+    /** Show the system wallpaper (dimmed) behind Active Frames, App Grid, and bottom chrome. */
     val wallpaper: StateFlow<Boolean> = _wallpaper.asStateFlow()
     fun setWallpaper(on: Boolean) { _wallpaper.value = on; prefs.edit { putBoolean(KEY_WALLPAPER, on) } }
 

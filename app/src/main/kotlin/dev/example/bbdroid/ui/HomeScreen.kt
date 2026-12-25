@@ -157,7 +157,7 @@ fun HomeScreen(
     val launchSource = remember { LaunchSource() }
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
-    // Wallpaper shows through the (transparent) window only where pages don't paint their own background: Active Frames.
+    // Wallpaper shows through the (transparent) window on Active Frames, App Grid, and bottom chrome.
     LaunchedEffect(wallpaper) {
         val flag = android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
         (context as? android.app.Activity)?.window?.let { if (wallpaper) it.addFlags(flag) else it.clearFlags(flag) }
@@ -412,7 +412,7 @@ fun HomeScreen(
     CompositionLocalProvider(
         LocalMonoIcons provides monoIcons, LocalLaunchSource provides launchSource, LocalBBShapes provides shapes,
     ) {
-    Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Black.copy(alpha = 0.45f) else BB.Background)) {
+    Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Black.copy(alpha = 0.25f) else BB.Background)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .topEdgePull(
@@ -461,6 +461,7 @@ fun HomeScreen(
                         rows = gridSpec.appRows,
                         repository = viewModel.repository,
                         pinnedKeys = pinnedKeySet,
+                        transparent = wallpaper,
                         onOpen = ::launch,
                         onLongPressApp = { actionApp = it },
                     )
@@ -471,7 +472,8 @@ fun HomeScreen(
             // QuickstepService handles the very bottom edge from any app; this pill adds live visual feedback on Home.
             var bottomDragUpPx by remember { mutableFloatStateOf(0f) }
             Column(
-                Modifier.pointerInput(editMode) {
+                (if (wallpaper) Modifier.background(BB.bottomBarScrim) else Modifier.background(BB.BarBackground))
+                    .pointerInput(editMode) {
                     if (editMode) return@pointerInput
                     var dx = 0f
                     var dy = 0f
@@ -506,9 +508,11 @@ fun HomeScreen(
                     pageCount = pager.pageCount,
                     current = pager.currentPage,
                     hubUnread = hubUnread,
+                    transparent = wallpaper,
                     onSelect = { scope.launch { pager.animateScrollToPage(it) } },
                 )
                 BottomBar(
+                    transparent = wallpaper,
                     onPhone = { context.startSafely(Intent(Intent.ACTION_DIAL)) },
                     onSearch = { searchOpen = true },
                     onCamera = { context.startSafely(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },

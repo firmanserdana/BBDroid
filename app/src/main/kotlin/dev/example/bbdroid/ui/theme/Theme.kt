@@ -29,6 +29,9 @@ object BB {
     val IconTop = Color(0xFF3A3F48)
     val IconBottom = Color(0xFF1C1F24)
     val IconBorder = Color(0xFF444A54)
+    val IconTopGlass = Color(0x993A3F48)
+    val IconBottomGlass = Color(0x991C1F24)
+    val IconBorderGlass = Color(0x4DFFFFFF)
     val BarBackground = Color(0xFF000000)
     val Danger = Color(0xFFE5484D)
 
@@ -40,6 +43,8 @@ object BB {
 
     val panelBrush = Brush.linearGradient(listOf(PanelTop, PanelBottom))
     val iconBrush = Brush.linearGradient(listOf(IconTop, IconBottom))
+    val iconGlassBrush = Brush.linearGradient(listOf(IconTopGlass, IconBottomGlass))
+    val bottomBarScrim = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.42f)))
     val frameBrush = Brush.verticalGradient(listOf(FrameTop, FrameBottom))
     /** Hairline frame edge: faint light at the top fading out towards the bottom (soft, not boxy). */
     val frameEdge = Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF), Color(0x00FFFFFF)))

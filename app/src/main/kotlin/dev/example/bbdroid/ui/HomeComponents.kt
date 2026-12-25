@@ -47,11 +47,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +92,7 @@ fun AppTile(
     app: AppEntry,
     repository: AppRepository,
     isPinned: Boolean = false,
+    transparent: Boolean = false,
     onOpen: (AppEntry) -> Unit,
     onLongPress: () -> Unit = {},
 ) {
@@ -108,8 +113,16 @@ fun AppTile(
         Box(
             Modifier
                 .size(58.dp)
-                .background(BB.iconBrush, LocalBBShapes.current.icon)
-                .border(1.dp, if (isPinned) BB.Accent.copy(alpha = 0.7f) else BB.IconBorder, LocalBBShapes.current.icon),
+                .background(if (transparent) BB.iconGlassBrush else BB.iconBrush, LocalBBShapes.current.icon)
+                .border(
+                    1.dp,
+                    when {
+                        isPinned -> BB.Accent.copy(alpha = 0.85f)
+                        transparent -> BB.IconBorderGlass
+                        else -> BB.IconBorder
+                    },
+                    LocalBBShapes.current.icon,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             AppIconImage(app, repository, 42.dp)
@@ -126,10 +139,15 @@ fun AppTile(
         Spacer(Modifier.height(6.dp))
         Text(
             app.label,
-            color = BB.TextIcon,
+            color = if (transparent) Color.White else BB.TextIcon,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            style = if (transparent) {
+                TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1.5f), blurRadius = 4f))
+            } else {
+                TextStyle.Default
+            },
             modifier = Modifier.padding(horizontal = 4.dp),
         )
     }
@@ -143,10 +161,16 @@ fun AppGridPage(
     rows: Int,
     repository: AppRepository,
     pinnedKeys: Set<String> = emptySet(),
+    transparent: Boolean = false,
     onOpen: (AppEntry) -> Unit,
     onLongPressApp: (AppEntry) -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(BB.GridBackground).padding(horizontal = 8.dp, vertical = 14.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(if (transparent) Color.Transparent else BB.GridBackground)
+            .padding(horizontal = 8.dp, vertical = 14.dp),
+    ) {
         if (loading) return@Column
         for (r in 0 until rows) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -157,6 +181,7 @@ fun AppGridPage(
                                 app = app,
                                 repository = repository,
                                 isPinned = app.key in pinnedKeys,
+                                transparent = transparent,
                                 onOpen = onOpen,
                                 onLongPress = { onLongPressApp(app) },
                             )
@@ -183,7 +208,7 @@ fun AppActionSheet(
     Box(
         Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
+            .background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = null, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -222,8 +247,8 @@ fun AppActionSheet(
 private fun ActionSheetRow(
     icon: Int,
     label: String,
-    tint: androidx.compose.ui.graphics.Color = BB.TextIcon,
-    textColor: androidx.compose.ui.graphics.Color = BB.Text,
+    tint: Color = BB.TextIcon,
+    textColor: Color = BB.Text,
     onClick: () -> Unit,
 ) {
     Row(
@@ -238,9 +263,18 @@ private fun ActionSheetRow(
 }
 
 @Composable
-fun PageIndicator(pageCount: Int, current: Int, hubUnread: Int = 0, onSelect: (Int) -> Unit) {
+fun PageIndicator(
+    pageCount: Int,
+    current: Int,
+    hubUnread: Int = 0,
+    transparent: Boolean = false,
+    onSelect: (Int) -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().background(BB.GridBackground).padding(vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .background(if (transparent) Color.Transparent else BB.GridBackground)
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -260,6 +294,7 @@ fun PageIndicator(pageCount: Int, current: Int, hubUnread: Int = 0, onSelect: (I
                             when {
                                 active -> BB.Accent
                                 showHubDot -> BB.Accent.copy(alpha = 0.55f)
+                                transparent -> Color.White.copy(alpha = 0.38f)
                                 else -> BB.PanelBorder
                             },
                             if (i < 2) PillShape else CircleShape,
@@ -280,23 +315,40 @@ fun PageIndicator(pageCount: Int, current: Int, hubUnread: Int = 0, onSelect: (I
 
 /** BB10-style fixed bottom bar: Phone, Search, Camera. */
 @Composable
-fun BottomBar(onPhone: () -> Unit, onSearch: () -> Unit, onCamera: () -> Unit) {
+fun BottomBar(
+    transparent: Boolean = false,
+    onPhone: () -> Unit,
+    onSearch: () -> Unit,
+    onCamera: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().height(52.dp).background(BB.BarBackground),
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .background(if (transparent) Color.Transparent else BB.BarBackground),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BarButton(BBIcons.phone, "Phone", onPhone)
-        BarButton(BBIcons.search, "Search", onSearch, accent = true)
-        BarButton(BBIcons.camera, "Camera", onCamera)
+        BarButton(BBIcons.phone, "Phone", onPhone, transparent = transparent)
+        BarButton(BBIcons.search, "Search", onSearch, accent = true, transparent = transparent)
+        BarButton(BBIcons.camera, "Camera", onCamera, transparent = transparent)
     }
 }
 
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.BarButton(
-    icon: Int, label: String, onClick: () -> Unit, accent: Boolean = false,
+    icon: Int, label: String, onClick: () -> Unit, accent: Boolean = false, transparent: Boolean = false,
 ) {
     Box(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        BBIcon(icon, label, tint = if (accent) BB.Accent else BB.TextIcon, size = 24.dp)
+        BBIcon(
+            icon,
+            label,
+            tint = when {
+                accent -> BB.Accent
+                transparent -> Color.White.copy(alpha = 0.92f)
+                else -> BB.TextIcon
+            },
+            size = 24.dp,
+        )
     }
 }
 
