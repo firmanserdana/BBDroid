@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.firmanserdana.bbdroid"
         minSdk = 31
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.12.0"
+        versionCode = 8
+        versionName = "0.12.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Microsoft (Outlook) mail sign-in: your Entra app's client id, from ~/.gradle/gradle.properties or
         // -Pbbdroid.msClientId=... (docs/runbooks/microsoft-mail-setup.md). Empty = the option shows as not set up.

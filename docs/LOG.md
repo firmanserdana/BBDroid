@@ -401,7 +401,7 @@
 - New `scripts/device/ui.sh` drives the app over adb and stops when the phone is locked. No app code changed.
 - **Verified on the Note 10 with v0.12.0:** module install, reboot, `health`, `gestures`, `undo`, `notify` and `unnotify`. Not run on the emulator.
 
-## 2026-12-26: Review hardening, denser App Grid, and stale-icon fix
+## 2026-12-26: v0.12.1
 - **Review fixes & cleanup:**
   - `HubSnooze`: collision-free SHA-256 WorkManager unique work names, `activeSnoozedCount` ignoring expired snoozes, and `purgeExpired` called in `HubController.startMailWatch()`.
   - `MailCompose`: guarded **Use mail app** and **Discard** while sending and muted disabled bottom actions.

@@ -17,7 +17,7 @@ Read this file first. Then, as needed:
   3. `USAGE_STATS` — no root, no Shizuku: `UsageStatsManager` for all-apps recent tracking.
   4. `LAUNCHER_ONLY` — plain user install: BBDroid-tracked frames + live dark-themed widgets.
 - **Test device:** Samsung Galaxy Note 10 (`SM-N970F`, Exynos, codename `d1`, `lineage_d1-user`, Android 15 / API 35, `1080×2280` at `356` dpi override).
-- **Version:** `0.12.0` (`versionCode = 7`).
+- **Version:** `0.12.1` (`versionCode = 8`).
 - **Reference design:** `docs/reference/retro-shell.html` (visual prototype).
 
 ## 2. Hard Safety & Privacy Rules

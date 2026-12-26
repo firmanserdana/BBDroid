@@ -22,7 +22,7 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME="$HOME/Android/Sdk"
 ./gradlew --parallel testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 ./gradlew assembleRelease && ./scripts/build-apk.sh --skip-build
 ```
-Expect 0 failed tests and 0 lint errors. As of v0.12.0 there are 81 unit tests, 7 instrumented tests and 21 lint warnings.
+Expect 0 failed tests and 0 lint errors. As of v0.12.1 there are 86 unit tests, 10 instrumented tests and 10 lint warnings.
 
 ## 2. Emulator
 
