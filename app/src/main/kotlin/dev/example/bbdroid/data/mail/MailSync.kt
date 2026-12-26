@@ -91,7 +91,7 @@ object MailSync {
             for (m in inbox.messages) {
                 val previous = existing[m.ref]
                 val item = toItem(current, m, previous)
-                dao.upsert(item)
+                if (item != previous) dao.upsert(item) // every write makes the whole Hub reload
                 if (m.html != null) dao.upsertHtml(MailHtml(item.key, m.html))
                 if (previous == null && !m.seen) fresh += item
             }

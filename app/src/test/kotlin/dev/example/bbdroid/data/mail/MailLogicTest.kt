@@ -130,4 +130,17 @@ class MailLogicTest {
         assertFalse(isNetwork(FileNotFoundException("missing")))
         assertFalse(isNetwork(IllegalStateException("bad")))
     }
+
+    @Test fun unusableAddressIsAMailErrorNotACrash() {
+        val account = MailAccount(type = MailType.GMAIL, email = "me@example.com")
+        val session = jakarta.mail.Session.getInstance(java.util.Properties())
+        val error = org.junit.Assert.assertThrows(MailException::class.java) {
+            composeMessage(session, account, OutgoingMail(to = "bad address@@", subject = "s", body = "b"))
+        }
+        org.junit.Assert.assertFalse(error.retryable)
+    }
+
+    @Test fun onlyTemporaryHttpErrorsAreRetried() {
+        assertEquals(listOf(429, 503), listOf(400, 401, 403, 404, 429, 500, 503).filter(::isRetryableHttp))
+    }
 }

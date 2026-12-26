@@ -70,9 +70,16 @@ object GmailAuth {
 
 internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { cont.resume(it) }
-    addOnFailureListener { cont.resumeWithException(MailException(gmailError(it), it)) }
+    addOnFailureListener { cont.resumeWithException(MailException(gmailError(it), it, retryable = isGoogleOffline(it))) }
     addOnCanceledListener { cont.cancel() }
 }
+
+/** Play services couldn't reach Google: worth trying again later (so the mail waits in the outbox). */
+internal fun isGoogleOffline(e: Exception): Boolean = (e as? com.google.android.gms.common.api.ApiException)?.statusCode in
+    setOf(com.google.android.gms.common.api.CommonStatusCodes.NETWORK_ERROR, com.google.android.gms.common.api.CommonStatusCodes.TIMEOUT)
+
+/** Google asks to slow down, or has a problem of its own. */
+internal fun isRetryableHttp(code: Int): Boolean = code == 429 || code == 503
 
 internal fun gmailError(e: Exception): String {
     val text = e.message.orEmpty()
@@ -91,7 +98,9 @@ class GmailProvider(private val context: Context, private val account: MailAccou
         try { callOnce(method, path, body) } catch (e: TokenRejected) {
             // A cached token can go bad before it expires: clear it and ask again (Google's documented recovery).
             runCatching { Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(e.token).build()).await() }
-            callOnce(method, path, body)
+            try { callOnce(method, path, body) } catch (again: TokenRejected) {
+                throw MailException("Google needs you to sign in again: Settings > Mail accounts.", again)
+            }
         }
 
     private class TokenRejected(val token: String) : Exception()
@@ -114,7 +123,7 @@ class GmailProvider(private val context: Context, private val account: MailAccou
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrDefault("HTTP $code")
-                throw MailException("Gmail: $message")
+                throw MailException("Gmail: $message", retryable = isRetryableHttp(code))
             }
             if (text.isBlank()) JSONObject() else JSONObject(text)
         } catch (e: java.io.IOException) {
@@ -221,8 +230,10 @@ class GmailProvider(private val context: Context, private val account: MailAccou
     override suspend fun delete(ref: String) { call("POST", "messages/$ref/trash") }
 
     override suspend fun send(mail: OutgoingMail) {
-        val message = buildMessage(Session.getInstance(Properties()), account, mail)
-        val raw = ByteArrayOutputStream().also { message.writeTo(it) }.toByteArray()
+        val message = composeMessage(Session.getInstance(Properties()), account, mail)
+        val raw = try { ByteArrayOutputStream().also { message.writeTo(it) }.toByteArray() } catch (e: Exception) {
+            throw MailException("Not sent: couldn't read an attachment (${e.message?.take(100)})", e)
+        }
         if (raw.size < SIMPLE_SEND_LIMIT) {
             val json = JSONObject().put("raw", Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_WRAP))
             if (mail.threadId != null) json.put("threadId", mail.threadId)
@@ -259,7 +270,7 @@ class GmailProvider(private val context: Context, private val account: MailAccou
             if (code !in 200..299) {
                 val text = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val message = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrDefault("HTTP $code")
-                throw MailException("Gmail: $message")
+                throw MailException("Gmail: $message", retryable = isRetryableHttp(code))
             }
         } catch (e: java.io.IOException) {
             throw MailException("Can't reach Gmail (${e.message?.take(80)})", e, retryable = true)

@@ -180,7 +180,7 @@ class ImapProvider(
     }
 
     override suspend fun send(mail: OutgoingMail) = withContext(Dispatchers.IO) {
-            val message = buildMessage(session, account, mail)
+            val message = composeMessage(session, account, mail)
             val transport = session.getTransport(smtpProtocol)
             try {
                 transport.connect(account.smtpHost, account.smtpPort, account.username, password())
@@ -292,6 +292,14 @@ class ImapProvider(
 /** True when [e] comes from the network (unreachable, timed out, dropped): worth retrying later. */
 internal fun isNetwork(e: Throwable): Boolean =
     generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException && it !is java.io.FileNotFoundException }
+
+/** [buildMessage], with unusable addresses or files reported like any other sending problem. */
+internal fun composeMessage(session: Session, account: MailAccount, mail: OutgoingMail): MimeMessage =
+    try { buildMessage(session, account, mail) } catch (e: MessagingException) {
+        throw MailException("Not sent: check the addresses (${e.message?.take(100)})", e)
+    } catch (e: java.io.IOException) {
+        throw MailException("Not sent: couldn't prepare the mail (${e.message?.take(100)})", e)
+    }
 
 internal fun buildMessage(session: Session, account: MailAccount, mail: OutgoingMail): MimeMessage = object : MimeMessage(session) {
     // Default ids end in "@localhost" on Android, which spam filters dislike; use the sender's domain.
