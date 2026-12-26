@@ -12,7 +12,7 @@ Read this file first, then [`docs/PLAN.md`](docs/PLAN.md) (current status + v0.1
   3. `USAGE_STATS` — no root, no Shizuku: `UsageStatsManager` for all-apps recent tracking.
   4. `LAUNCHER_ONLY` — plain user install: BBDroid-tracked frames + live dark-themed widgets.
 - **Test device:** Samsung Galaxy Note 10 (`SM-N970F`, Exynos, codename `d1`, `lineage_d1-user`, Android 15 / API 35, `1080×2280` at `356` dpi override).
-- **Version:** `0.10.4` (`versionCode = 4`).
+- **Version:** `0.11.0` (`versionCode = 5`).
 - **Reference design:** `docs/reference/retro-shell.html` (visual prototype).
 
 ## 2. Hard Safety & Privacy Rules
@@ -121,4 +121,10 @@ Release checklist:
   - Keep `HomeBottomChrome` isolated so bottom-bar drag ticks never recompose `HomeScreen` or `HorizontalPager`.
   - Reuse cached brushes/`TextStyle`s on `BBTransparency` and `remember` `HubUi` sub-states.
 - **Keystore & backup safety:** Secrets are AES-GCM Keystore encrypted and `android:allowBackup="false"` excludes all backup/transfer domains. Do not weaken `isSafeMailUrl` or WebView restrictions in `MailHtmlView`.
+- **v0.11 invariants:**
+  - Keep `BB.Accent` initialized to a pure default `Color(0xFF00A8DF)` (safe for unit tests with no Android `Context`).
+  - Keep `HubRow` swipe strictly left-to-right (`dx > 0`) on page 0 so right-to-left paging back to Active Frames never stutters.
+  - Wrap `MediaSessionManager.getActiveSessions` in `runCatching` (throws `SecurityException` when Notification Access is off).
+  - Keep `EdgePeekOverlay` using `TYPE_NAVIGATION_BAR_PANEL = 2024` (not unresolved public SDK symbol) and guarded by `INTERNAL_SYSTEM_WINDOW`.
+  - Keep `app/src/main/baseline-prof.txt` valid for AGP 9.5 `profgen` (verify `compileReleaseArtProfile` passes on release builds).
 - **Git hygiene:** Keep commits small and focused; never commit scratch screenshots or `build/` outputs.
