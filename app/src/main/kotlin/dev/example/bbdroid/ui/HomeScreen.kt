@@ -721,7 +721,7 @@ fun HomeScreen(
                 onAddToFolder = { fId -> viewModel.addAppToFolder(fId, target.key); actionApp = null },
                 onCreateFolder = { name -> viewModel.createFolder(name, target); actionApp = null },
                 onAssignShortcut = { ch -> viewModel.setSpeedDial(ch, target.key); actionApp = null },
-                onAppInfo = { context.startSafely(viewModel.repository.appInfoIntent(target)); actionApp = null },
+                onAppInfo = { viewModel.repository.showAppInfo(target); actionApp = null },
                 onHide = { viewModel.hideApp(target); actionApp = null },
                 onUninstall = { context.startSafely(viewModel.repository.uninstallIntent(target)); actionApp = null },
                 onDismiss = { actionApp = null },

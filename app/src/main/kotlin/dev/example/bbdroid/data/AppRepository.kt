@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
-import android.provider.Settings
 import androidx.core.net.toUri
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -159,12 +158,17 @@ class AppRepository(context: Context) {
     }
 
     fun canUninstall(app: AppEntry): Boolean = runCatching {
-        val flags = appContext.packageManager.getApplicationInfo(app.packageName, 0).flags
+        // Through LauncherApps: the package manager only knows the personal profile, not work apps.
+        val flags = launcherApps.getApplicationInfo(app.packageName, 0, userFor(app) ?: return false).flags
         (flags and ApplicationInfo.FLAG_SYSTEM) == 0
     }.getOrDefault(false)
 
-    fun appInfoIntent(app: AppEntry): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${app.packageName}".toUri())
+    /** Opens the system's App info for this copy of the app (personal or work). */
+    fun showAppInfo(app: AppEntry) {
+        val user = userFor(app) ?: return
+        runCatching { launcherApps.startAppDetailsActivity(ComponentName(app.packageName, app.activityName), user, null, null) }
+            .onFailure { Log.w(TAG, "App info failed for ${app.key}", it) }
+    }
 
     fun uninstallIntent(app: AppEntry): Intent =
         Intent(Intent.ACTION_DELETE, "package:${app.packageName}".toUri())
