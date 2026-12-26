@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.example.bbdroid.data.AppRepository
+import dev.example.bbdroid.data.AppShortcut
 import dev.example.bbdroid.data.ContactEntry
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppFolder
@@ -386,11 +389,14 @@ fun AppActionSheet(
     onAddToFolder: (String) -> Unit = {},
     onCreateFolder: (String) -> Unit = {},
     onAssignShortcut: (Char?) -> Unit = {},
+    onShortcut: (AppShortcut) -> Unit = {},
     onAppInfo: () -> Unit,
     onHide: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val shortcutIconPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
+    val shortcuts by produceState(emptyList<AppShortcut>(), app.key) { value = repository.shortcuts(app, shortcutIconPx) }
     var folderMode by remember(app.key) { mutableStateOf(false) }
     var newFolderName by remember(app.key) { mutableStateOf("") }
     var shortcutMode by remember(app.key) { mutableStateOf(false) }
@@ -404,6 +410,7 @@ fun AppActionSheet(
     ) {
         Column(
             Modifier
+                .statusBarsPadding()
                 .fillMaxWidth()
                 .background(BB.Header, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .border(1.dp, BB.FrameBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
@@ -486,7 +493,19 @@ fun AppActionSheet(
                         }
                     }
                 }
-                else -> {
+                // Scrolls on short screens (landscape, square phones), where shortcuts plus actions don't fit.
+                else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    shortcuts.forEach { s ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onShortcut(s) }.padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(24.dp)) { s.icon?.let { Image(it, null, Modifier.fillMaxSize()) } }
+                            Spacer(Modifier.width(14.dp))
+                            Text(s.label, color = BB.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (shortcuts.isNotEmpty()) HorizontalDivider(color = BB.Accent, thickness = 1.dp)
                     ActionSheetRow(BBIcons.star, if (isPinned) "Unpin from top" else "Pin to top", tint = BB.Accent, onClick = onTogglePin)
                     ActionSheetRow(BBIcons.widget, "Add to folder…", onClick = { folderMode = true })
                     ActionSheetRow(

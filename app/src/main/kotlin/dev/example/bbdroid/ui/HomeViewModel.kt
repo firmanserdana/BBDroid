@@ -608,15 +608,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun launch(app: AppEntry, sourceBounds: Rect? = null, options: Bundle? = null): Boolean {
         val ok = repository.launch(app, sourceBounds, options)
-        if (ok) {
-            updateFrames { it.opened(app.key) }
-            _launchCounts.update { map ->
-                val next = map + (app.key to ((map[app.key] ?: 0) + 1))
-                prefs.edit { putString(KEY_LAUNCH_COUNTS, serializeLaunchCounts(next)) }
-                next
-            }
-        }
+        if (ok) noteOpened(app)
         return ok
+    }
+
+    fun launchShortcut(app: AppEntry, shortcut: dev.example.bbdroid.data.AppShortcut): Boolean {
+        val ok = repository.launchShortcut(shortcut)
+        if (ok) noteOpened(app)
+        return ok
+    }
+
+    private fun noteOpened(app: AppEntry) {
+        updateFrames { it.opened(app.key) }
+        _launchCounts.update { map ->
+            val next = map + (app.key to ((map[app.key] ?: 0) + 1))
+            prefs.edit { putString(KEY_LAUNCH_COUNTS, serializeLaunchCounts(next)) }
+            next
+        }
     }
 
     fun closeFrame(app: AppEntry) {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import androidx.core.net.toUri
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -36,6 +37,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 private const val TAG = "BBDroid"
+
+/** One of an app's own shortcuts ("New message", "Search"), shown when its icon is long-pressed. */
+class AppShortcut(val label: String, val icon: ImageBitmap?, internal val info: ShortcutInfo)
 
 /** Installed launchable apps across the user's profiles, via [LauncherApps]. */
 class AppRepository(context: Context) {
@@ -157,6 +161,31 @@ class AppRepository(context: Context) {
         }.onFailure { Log.w(TAG, "Launch failed for ${app.key}", it) }.getOrDefault(false)
     }
 
+    /** The app's shortcuts, its fixed ones first. Empty unless BBDroid is the home app: Android gives them to nobody else. */
+    suspend fun shortcuts(app: AppEntry, iconPx: Int): List<AppShortcut> = withContext(Dispatchers.IO) {
+        val user = userFor(app) ?: return@withContext emptyList()
+        runCatching {
+            if (!launcherApps.hasShortcutHostPermission()) return@runCatching emptyList()
+            val query = LauncherApps.ShortcutQuery().setPackage(app.packageName)
+                .setActivity(ComponentName(app.packageName, app.activityName))
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+            val density = appContext.resources.displayMetrics.densityDpi
+            launcherApps.getShortcuts(query, user).orEmpty()
+                .filter { it.isEnabled }
+                .sortedWith(compareBy({ !it.isDeclaredInManifest }, { it.rank }))
+                .take(MAX_SHORTCUTS)
+                .mapNotNull { info ->
+                    val label = (info.shortLabel ?: info.longLabel)?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val icon = runCatching { launcherApps.getShortcutIconDrawable(info, density)?.toBitmap(iconPx, iconPx)?.asImageBitmap() }.getOrNull()
+                    AppShortcut(label, icon, info)
+                }
+        }.onFailure { Log.w(TAG, "Shortcuts failed for ${app.key}", it) }.getOrDefault(emptyList())
+    }
+
+    fun launchShortcut(shortcut: AppShortcut): Boolean =
+        runCatching { launcherApps.startShortcut(shortcut.info, null, null); true }
+            .onFailure { Log.w(TAG, "Shortcut failed", it) }.getOrDefault(false)
+
     fun canUninstall(app: AppEntry): Boolean = runCatching {
         // Through LauncherApps: the package manager only knows the personal profile, not work apps.
         val flags = launcherApps.getApplicationInfo(app.packageName, 0, userFor(app) ?: return false).flags
@@ -173,6 +202,8 @@ class AppRepository(context: Context) {
     fun uninstallIntent(app: AppEntry): Intent =
         Intent(Intent.ACTION_DELETE, "package:${app.packageName}".toUri())
             .apply { userFor(app)?.let { putExtra(Intent.EXTRA_USER, it) } } // work-profile copy, not the personal one
+
+    private companion object { const val MAX_SHORTCUTS = 4 }
 
     private fun userFor(app: AppEntry): UserHandle? = userManager.getUserForSerialNumber(app.userSerial)
 
