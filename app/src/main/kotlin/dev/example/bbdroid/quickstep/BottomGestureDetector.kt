@@ -42,7 +42,9 @@ fun isBlockedBySysUi(flags: Long): Boolean = (flags and BLOCKED_SYSUI_MASK) != 0
  *  - Horizontal bottom-edge swipe outside Home -> SWITCH_PREV / SWITCH_NEXT
  */
 class BottomGestureDetector {
-    private var tracking = false
+    /** True while following a touch that started in the bottom edge zone. */
+    var tracking = false
+        private set
     private var decided = false
     private var downX = 0f
     private var downY = 0f
@@ -89,7 +91,12 @@ class BottomGestureDetector {
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (!tracking || decided) return GestureAction.NONE
+                if (!tracking) return GestureAction.NONE
+                if (decided) {
+                    // Home is opening: keep the rising bar from being drawn again until the finger lifts.
+                    dragUpProgress = 0f
+                    return GestureAction.NONE
+                }
                 val dx = x - downX
                 val dy = y - downY
                 if (!homeResumed) {

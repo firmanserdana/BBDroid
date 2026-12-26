@@ -19,6 +19,9 @@
     <!-- Subtle haptic tick when QuickstepService detects bottom-edge swipe-up or quick-switch. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- App Grid > long-press > Uninstall: without this the system uninstaller closes itself silently. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <!-- Optional Tier 2 (priv-app) permissions for real Active Frame app previews via TaskSnapshot.
          Ignored by Android when installed as a normal app; granted via rom/privapp/privapp-permissions-*.xml. -->
     <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" tools:ignore="ProtectedPermissions" />
@@ -105,6 +108,15 @@
                 <data android:scheme="${applicationId}" android:host="oauth" android:path="/microsoft" />
             </intent-filter>
         </activity>
+        <!-- Shizuku (no-root live previews) hands its binder to the app through this provider. The library does not declare
+             it itself; without it Shizuku always looks "not running". The permission keeps normal apps out. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <!-- Lets the app chosen to view a mail attachment read that one file (temporary read grant). -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.util.Log
@@ -22,8 +23,11 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import dev.example.bbdroid.R
 import dev.example.bbdroid.data.RecentsRepository
+import dev.example.bbdroid.domain.QuickSwitch
+import dev.example.bbdroid.ui.HomeActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -37,7 +41,9 @@ import kotlinx.coroutines.launch
 class QuickstepService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // One at a time, so quick swipes in a row switch apps in order.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val detector = BottomGestureDetector()
     private val binder = OverviewProxyBinder()
 
@@ -46,7 +52,11 @@ class QuickstepService : Service() {
     private lateinit var edgePeekOverlay: EdgePeekOverlay
     private var inputMonitor: InputMonitor? = null
     private var inputReceiver: BatchedInputEventReceiver? = null
-    private var switchIndex = 0
+    private val quickSwitch = QuickSwitch()
+
+    // Read once per gesture (on ACTION_DOWN): this monitor sees every touch on the phone.
+    private var screenHeight = 0
+    private var systemPeekEnabled = false
     @Volatile private var sysUiStateFlags = 0L
 
     override fun onCreate() {
@@ -93,6 +103,10 @@ class QuickstepService : Service() {
                 override fun onInputEvent(event: InputEvent) {
                     try {
                         handleInputEvent(event, monitor)
+                    } catch (e: Exception) {
+                        // A crash here would take gesture navigation down with it.
+                        Log.w(TAG, "Gesture handling failed", e)
+                        detector.reset()
                     } finally {
                         finishInputEvent(event, false)
                     }
@@ -115,16 +129,26 @@ class QuickstepService : Service() {
         if (::edgePeekOverlay.isInitialized) edgePeekOverlay.dismiss()
     }
 
-    private fun isSystemPeekEnabled(): Boolean =
+    /**
+     * Off until the first unlock after a reboot: this service is direct-boot aware, but the settings are in
+     * credential-encrypted storage, where getSharedPreferences throws IllegalStateException until then.
+     */
+    private fun isSystemPeekEnabled(): Boolean = runCatching {
         getSharedPreferences("home", MODE_PRIVATE).getBoolean(KEY_SYSTEM_PEEK, true)
+    }.getOrDefault(false)
 
     private fun handleInputEvent(event: InputEvent, monitor: InputMonitor) {
         val motion = event as? MotionEvent ?: return
-        val screenHeight = getSystemService(WindowManager::class.java)
-            ?.currentWindowMetrics
-            ?.bounds
-            ?.height()
-            ?: resources.displayMetrics.heightPixels
+        if (motion.actionMasked == MotionEvent.ACTION_DOWN) {
+            screenHeight = getSystemService(WindowManager::class.java)
+                ?.currentWindowMetrics
+                ?.bounds
+                ?.height()
+                ?: resources.displayMetrics.heightPixels
+            systemPeekEnabled = isSystemPeekEnabled()
+        } else if (!detector.tracking) {
+            return
+        }
         val action = detector.onMotionEvent(
             actionMasked = motion.actionMasked,
             x = motion.rawX,
@@ -133,7 +157,7 @@ class QuickstepService : Service() {
             density = resources.displayMetrics.density,
             blocked = isBlockedBySysUi(sysUiStateFlags),
             homeResumed = homeResumed,
-            systemPeekEnabled = isSystemPeekEnabled(),
+            systemPeekEnabled = systemPeekEnabled,
         )
         if (!homeResumed && action == GestureAction.NONE) {
             swipeOverlay.update(detector.dragUpProgress)
@@ -150,7 +174,7 @@ class QuickstepService : Service() {
             GestureAction.GO_HOME -> {
                 runCatching { monitor.pilferPointers() }
                 tickHaptic()
-                switchIndex = 0
+                quickSwitch.reset()
                 goHome(fromSwipeUp = true)
             }
             GestureAction.PEEK_HUB -> {
@@ -163,12 +187,12 @@ class QuickstepService : Service() {
             GestureAction.SWITCH_PREV -> {
                 runCatching { monitor.pilferPointers() }
                 tickHaptic()
-                switchTask(delta = 1)
+                switchTask(older = true)
             }
             GestureAction.SWITCH_NEXT -> {
                 runCatching { monitor.pilferPointers() }
                 tickHaptic()
-                switchTask(delta = -1)
+                switchTask(older = false)
             }
         }
     }
@@ -203,25 +227,15 @@ class QuickstepService : Service() {
     }
 
     private fun openHub() {
-        val intent = Intent(this, dev.example.bbdroid.ui.HomeActivity::class.java)
-            .setAction("${packageName}.SHOW_HUB")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        runCatching { startActivity(intent) }
+        runCatching { startActivity(HomeActivity.hubIntent(this)) }
             .onFailure { Log.w(TAG, "Failed to open Hub from Peek: ${it.message}") }
     }
 
-    private fun switchTask(delta: Int) {
+    private fun switchTask(older: Boolean) {
         serviceScope.launch {
-            val frames = recents.load()
-            if (frames.isEmpty()) return@launch
-            val targetIdx = if (frames.size == 1) {
-                0
-            } else {
-                val base = if (switchIndex == 0 && delta > 0) 0 else switchIndex
-                Math.floorMod(base + delta, frames.size)
-            }
-            switchIndex = targetIdx
-            recents.openTask(frames[targetIdx])
+            val tasks = recents.recentTasks()
+            val target = quickSwitch.next(tasks.map { it.taskId }, older, SystemClock.uptimeMillis()) ?: return@launch
+            tasks.firstOrNull { it.taskId == target }?.let { recents.openTask(it.taskId, it.packageName) }
         }
     }
 

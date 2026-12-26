@@ -162,4 +162,17 @@ class BottomGestureDetectorTest {
         assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_UP, startX + 42f * density, startY - 30f * density))
         assertEquals(0f, d.peekProgress, 0.001f)
     }
+
+    @Test
+    fun swipeBarStaysAwayAfterGoingHome() {
+        val d = BottomGestureDetector()
+        event(d, MotionEvent.ACTION_DOWN, 540f, screenHeight - 20f)
+        assertTrue(d.tracking)
+        assertEquals(GestureAction.GO_HOME, event(d, MotionEvent.ACTION_MOVE, 540f, screenHeight - 220f))
+        // The finger keeps moving while Home opens.
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, 540f, screenHeight - 400f))
+        assertEquals(0f, d.dragUpProgress, 0.001f)
+        event(d, MotionEvent.ACTION_UP, 540f, screenHeight - 400f)
+        assertFalse(d.tracking)
+    }
 }

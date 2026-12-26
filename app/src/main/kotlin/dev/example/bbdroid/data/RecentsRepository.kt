@@ -192,37 +192,49 @@ class RecentsRepository(context: Context) {
         usageAccessGranted = hasUsageAccess(),
     )
 
-    fun hasLivePreviews(): Boolean = mode().let { it == RecentsMode.PRIV_APP || it == RecentsMode.SHIZUKU }
+    fun hasLivePreviews(): Boolean = isPrivileged() || isShizukuGranted()
+
+    /** Recent tasks without previews, most recent first. Much cheaper than [load] when no pictures are needed. */
+    suspend fun recentTasks(max: Int = FrameStack.MAX_FRAMES): List<RawRecentTask> = withContext(Dispatchers.IO) {
+        if (!hasLivePreviews()) return@withContext emptyList()
+        runCatching { atmService()?.let { queryTasks(it, max) }.orEmpty() }
+            .onFailure { Log.w(TAG, "Recent tasks query failed: ${it.message}") }
+            .getOrDefault(emptyList())
+    }
+
+    private fun queryTasks(service: Any, max: Int): List<RawRecentTask> {
+        val userId = Process.myUid() / 100_000 // UserHandle.PER_USER_RANGE
+        val getRecentTasks = cachedMethod(
+            service.javaClass,
+            "getRecentTasks",
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+        ) ?: return emptyList()
+        val slice = getRecentTasks.invoke(service, max * 3, 0, userId)
+        val tasksList: List<*> = when (slice) {
+            is List<*> -> slice
+            null -> emptyList<Any>()
+            else -> (cachedMethod(slice.javaClass, "getList")?.invoke(slice) as? List<*>).orEmpty()
+        }
+        val raw = tasksList.mapNotNull { entry ->
+            val info = entry as? ActivityManager.RecentTaskInfo ?: return@mapNotNull null
+            val component = info.topActivity ?: info.baseActivity ?: info.baseIntent.component ?: return@mapNotNull null
+            RawRecentTask(
+                taskId = info.taskId,
+                packageName = component.packageName,
+                activityName = component.className,
+                lastActiveTime = runCatching { info.javaClass.getField("lastActiveTime").getLong(info) }.getOrDefault(0L),
+            )
+        }
+        return selectRecentTasks(raw, ctx.packageName, max)
+    }
 
     suspend fun load(max: Int = FrameStack.MAX_FRAMES): List<RecentFrame> = withContext(Dispatchers.IO) {
         if (!hasLivePreviews()) return@withContext emptyList()
         runCatching {
             val service = atmService() ?: return@withContext emptyList()
-            val userId = Process.myUid() / 100_000 // UserHandle.PER_USER_RANGE
-            val getRecentTasks = cachedMethod(
-                service.javaClass,
-                "getRecentTasks",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            ) ?: return@withContext emptyList()
-            val slice = getRecentTasks.invoke(service, max * 3, 0, userId)
-            val tasksList: List<*> = when (slice) {
-                is List<*> -> slice
-                null -> emptyList<Any>()
-                else -> (cachedMethod(slice.javaClass, "getList")?.invoke(slice) as? List<*>).orEmpty()
-            }
-            val raw = tasksList.mapNotNull { entry ->
-                val info = entry as? ActivityManager.RecentTaskInfo ?: return@mapNotNull null
-                val component = info.topActivity ?: info.baseActivity ?: info.baseIntent.component ?: return@mapNotNull null
-                RawRecentTask(
-                    taskId = info.taskId,
-                    packageName = component.packageName,
-                    activityName = component.className,
-                    lastActiveTime = runCatching { info.javaClass.getField("lastActiveTime").getLong(info) }.getOrDefault(0L),
-                )
-            }
-            val selected = selectRecentTasks(raw, ctx.packageName, max)
+            val selected = queryTasks(service, max)
             val activeIds = selected.map { it.taskId }.toSet()
             // Evict cached snapshots for tasks that dropped out of the visible recent list.
             thumbnailCache.snapshot().keys.forEach { id -> if (id !in activeIds) thumbnailCache.remove(id) }
@@ -277,7 +289,9 @@ class RecentsRepository(context: Context) {
         dismissedUsageAt[packageName] = System.currentTimeMillis()
     }
 
-    fun openTask(frame: RecentFrame, options: Bundle? = null): Boolean {
+    fun openTask(frame: RecentFrame, options: Bundle? = null): Boolean = openTask(frame.taskId, frame.packageName, options)
+
+    fun openTask(taskId: Int, packageName: String, options: Bundle? = null): Boolean {
         if (hasLivePreviews()) {
             val started = runCatching {
                 val service = atmService() ?: return@runCatching false
@@ -287,19 +301,19 @@ class RecentsRepository(context: Context) {
                     Int::class.javaPrimitiveType,
                     Bundle::class.java,
                 ) ?: return@runCatching false
-                method.invoke(service, frame.taskId, options)
+                method.invoke(service, taskId, options)
                 true
             }.onFailure {
-                Log.w(TAG, "startActivityFromRecents failed for ${frame.taskId}: ${it.message}")
+                Log.w(TAG, "startActivityFromRecents failed for $taskId: ${it.message}")
             }.getOrDefault(false)
             if (started) return true
         }
-        val launch = ctx.packageManager.getLaunchIntentForPackage(frame.packageName) ?: return false
+        val launch = ctx.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         return runCatching {
             ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
             true
         }.onFailure {
-            Log.w(TAG, "Fallback launch failed for ${frame.packageName}: ${it.message}")
+            Log.w(TAG, "Fallback launch failed for $packageName: ${it.message}")
         }.getOrDefault(false)
     }
 
@@ -322,6 +336,7 @@ class RecentsRepository(context: Context) {
             HiddenApiBypass.addHiddenApiExemptions(
                 "Landroid/app/",
                 "Landroid/window/",
+                "Landroid/content/pm/", // ParceledListSlice, which getRecentTasks answers with
                 "Landroid/os/ServiceManager;",
             )
             hiddenApiUnlocked = true
@@ -350,7 +365,8 @@ class RecentsRepository(context: Context) {
         methodCache[key]?.let { return it }
         if (key in missingMethods) return null
         val found = runCatching { clazz.getMethod(name, *paramTypes) }.getOrNull()
-        if (found != null) methodCache[key] = found else missingMethods.add(key)
+        if (found != null) methodCache[key] = found
+        else if (missingMethods.add(key)) Log.w(TAG, "Not available on this Android version: $key")
         return found
     }
 
