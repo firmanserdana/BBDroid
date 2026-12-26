@@ -1,6 +1,6 @@
 # CLAUDE.md: BBDroid (BB10-style experience for Galaxy Note 10)
 
-Read this first, then `docs/PLAN.md`.
+Read [`AGENTS.md`](AGENTS.md) first (complete cross-agent architecture, build/device workflow, and pitfalls), then [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Goal
 App/project name: **BBDroid**. Make a Samsung Galaxy Note 10 (Exynos model; exact model number still to be recorded in `docs/DEVICE.md`: SM-N970F / SM-N975F / SM-N976B) feel like BlackBerry 10:

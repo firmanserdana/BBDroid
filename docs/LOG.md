@@ -340,3 +340,4 @@
     - `Janky frames (legacy)`: `31.12%` → **`23.49%`**
     - Frame percentiles: `p50` `17→10 ms`, `p90` `34→32 ms`, `p95` `57→34 ms`, `p99` `150→42 ms`
     - `Slow UI thread`: `89` → **`16`** (`−82.0%`), `Missed Vsync`: `11` → **`4`** (`−63.6%`)
+- Bumped version to `0.10.4` (`versionCode = 4`), added the **v0.11+ Roadmap** to `docs/PLAN.md`, created **`AGENTS.md`** (and linked from `CLAUDE.md`), and published GitHub Release **`v0.10.4`** with `BBDroid-release.apk`, `bbdroid-privapp-module.zip`, and `SHA256SUMS.txt`.

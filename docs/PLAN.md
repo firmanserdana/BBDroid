@@ -66,3 +66,33 @@ Porting QNX/BB10 itself. Using BlackBerry-owned assets. Snapdragon Note 10 varia
 1. Gmail API OAuth client (`docs/runbooks/gmail-api-setup.md`) and Microsoft app registration (`docs/runbooks/microsoft-mail-setup.md`).
 2. 24 h battery soak with `priv-app` + `QuickstepService` active.
 3. Optional full LineageOS container ROM-tree build (currently running systemlessly via KernelSU-Next module).
+
+## Roadmap (v0.11+ — Planned Features & Improvements)
+Prioritized next features and polish items, keeping the single-APK No-Root / Shizuku / Root design:
+
+1. **App Grid Folders, Badges & Custom Layout**
+   - [ ] **BB10 folders:** create, rename, open inline sheet, and add/remove apps via long-press (`AppActionSheet`), persisted in prefs + `LayoutBackup`.
+   - [ ] **Unread cyan badge counts** on App Grid icons fed directly from the Hub (respecting hidden/linked mail packages).
+   - [ ] **Custom grid density & sort modes:** override adaptive grid (`4×5`, `4×6`, `5×5`) and sort (`A–Z`, `Most used`, custom order).
+2. **True Backdrop Blur & Theme Polish**
+   - [ ] **Optional backdrop blur** on Android 12+ (`setBackgroundBlurRadius` / `RenderEffect`) paired with the per-surface transparency sliders (App Grid, Active Frames, Hub).
+   - [ ] **Custom accent color picker:** BB10 Cyan default + curated presets + optional Material You Dynamic Color.
+   - [ ] **Solid status-bar inset** when `launcher_transparency == 0%` (even if **Wallpaper behind Home** stays on for other pages).
+3. **Active Frames Upgrades**
+   - [ ] **Now Playing / Media Active Frame:** live `MediaSessionManager` frame (via existing Notification Access) with album art and play/pause/skip controls.
+   - [ ] **Pin favorite frames** so key apps stay anchored ahead of churned recents.
+   - [ ] **Swipe-to-close gesture** on frame cards (vertical swipe up/down with haptic tick) alongside the close button.
+4. **Hub Power Features**
+   - [ ] **Configurable Hub row swipe actions** (Mark read / Archive / Delete) with strict horizontal direction lock so Home pager swipes stay responsive.
+   - [ ] **Snooze notifications & mail** via `WorkManager` reminders (`1 h` / `Tonight` / `Tomorrow`).
+   - [ ] **Saved Hub filter views** (e.g., *Work*, *Personal*, *Unread only*) pinned as tabs next to Priority/All.
+5. **Hardware Keyboard & BB10 Instant Actions (Titan 2 Elite / BT Keyboard)**
+   - [ ] **Speed-dial / Shortcut keys:** long-press `A`–`Z` on Home to launch assigned apps or call pinned contacts.
+   - [ ] **Instant Actions in Search:** quick `call`, `mail`, inline math calculator, and toggle shortcuts (flashlight, DND, Wi-Fi panel).
+6. **System-Wide Edge Peek & Quick Settings Customization**
+   - [ ] **In-app edge Peek overlay** in `QuickstepService` showing unread Hub count/icons and quick preview while inside any app (`priv-app`).
+   - [ ] **Customizable Quick Settings** tile order and visibility in Settings.
+7. **Engineering, Startup & Release Polish**
+   - [ ] **Baseline / Startup Profile** (`baseline-prof.txt`) for faster cold starts on fresh installs without manual `bg-dexopt-job`.
+   - [ ] **On-demand update check** in Settings → About comparing installed version against GitHub Releases.
+   - [ ] **Release keystore secrets** configured in GitHub Actions so CI builds share the same signing key across upgrades.
