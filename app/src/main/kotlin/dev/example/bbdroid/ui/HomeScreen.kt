@@ -147,7 +147,8 @@ fun HomeScreen(
     val hubPriorityOnly by hub.priorityOnly.collectAsStateWithLifecycle()
     val hubUnreadOnly by hub.unreadOnly.collectAsStateWithLifecycle()
     val hubShowSnoozed by hub.showSnoozed.collectAsStateWithLifecycle()
-    val hubSnoozed by hub.snoozed.collectAsStateWithLifecycle()
+    val hubSnoozedCount by hub.snoozedCount.collectAsStateWithLifecycle()
+    val hubAwake by hub.awake.collectAsStateWithLifecycle()
     val hubSavedViews by hub.savedViews.collectAsStateWithLifecycle()
     val hubSwipeAction by hub.swipeAction.collectAsStateWithLifecycle()
     val priorityKeys by hub.priorityKeys.collectAsStateWithLifecycle()
@@ -207,7 +208,7 @@ fun HomeScreen(
         hub.refreshAgenda()
     }
     val hubFilters = remember(
-        hubPackage, hubKind, hubPriorityOnly, hubUnreadOnly, hubShowSnoozed, hubSnoozed, hubSavedViews, hubQuery, hubSearchOpen, priorityKeys,
+        hubPackage, hubKind, hubPriorityOnly, hubUnreadOnly, hubShowSnoozed, hubSnoozedCount, hubSavedViews, hubQuery, hubSearchOpen, priorityKeys,
     ) {
         HubFilterState(
             selectedPackage = hubPackage,
@@ -215,7 +216,7 @@ fun HomeScreen(
             priorityOnly = hubPriorityOnly,
             unreadOnly = hubUnreadOnly,
             showSnoozed = hubShowSnoozed,
-            snoozedCount = hubSnoozed.size,
+            snoozedCount = hubSnoozedCount,
             savedViews = hubSavedViews,
             query = hubQuery,
             searchOpen = hubSearchOpen,
@@ -283,10 +284,11 @@ fun HomeScreen(
             onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
         )
     }
-    val hubUi = remember(hubVisible, hubItems, threadCounts, hubAccess, hubMessage, hubSwipeAction, hubFilters, hubReader, hubMail, hubAgenda) {
+    val hubUi = remember(hubVisible, hubItems, hubAwake, threadCounts, hubAccess, hubMessage, hubSwipeAction, hubFilters, hubReader, hubMail, hubAgenda) {
         HubUi(
             items = hubVisible,
             allItems = hubItems,
+            awakeItems = hubAwake,
             threadCounts = threadCounts,
             access = hubAccess,
             canReply = hub.repository::canReply,

@@ -2,10 +2,34 @@ package dev.example.bbdroid.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import kotlin.math.abs
+
+/**
+ * Drag towards the right only. A drag to the left is never claimed, so the pager underneath still gets it
+ * (detectHorizontalDragGestures takes both directions, which blocks paging). [onDrag] gets the change in x.
+ */
+suspend fun PointerInputScope.detectRightDrag(onDrag: (Float) -> Unit, onEnd: () -> Unit, onCancel: () -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var over = 0f
+        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, overSlop ->
+            if (overSlop > 0f) { change.consume(); over = overSlop }
+        } ?: return@awaitEachGesture
+        onDrag(over)
+        val completed = horizontalDrag(start.id) { change ->
+            onDrag(change.positionChange().x)
+            change.consume()
+        }
+        if (completed) onEnd() else onCancel()
+    }
+}
 
 /**
  * Pull down from the top edge of this element (within [zonePx]) to drive a panel.

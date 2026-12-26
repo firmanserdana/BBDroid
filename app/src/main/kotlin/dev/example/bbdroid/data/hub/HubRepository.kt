@@ -75,13 +75,13 @@ class HubRepository(context: Context) {
     suspend fun runAction(item: HubItem, action: HubAction): Boolean {
         mail(item)?.let { m ->
             if (!m.provider.archive(m.meta.ref)) throw MailException("This mail server has no Archive folder.")
-            dao.delete(item.key)
+            remove(item.key)
             return true
         }
         val native = HubLive.handles[item.key]?.others?.getOrNull(action.index) ?: return false
         val ok = runCatching { native.actionIntent.send(); true }
             .onFailure { Log.w(TAG, "Action ${action.label} failed for ${item.key}", it) }.getOrDefault(false)
-        if (ok) { if (action.removes) dao.delete(item.key) else dao.setUnread(item.key, false) }
+        if (ok) { if (action.removes) remove(item.key) else dao.setUnread(item.key, false) }
         return ok
     }
 
@@ -213,9 +213,15 @@ class HubRepository(context: Context) {
 
     /** Removes from the Hub and dismisses the notification from the shade. */
     suspend fun delete(item: HubItem) {
-        mail(item)?.let { m -> m.provider.delete(m.meta.ref); dao.delete(item.key); return }
+        mail(item)?.let { m -> m.provider.delete(m.meta.ref); remove(item.key); return }
         HubLive.cancel?.invoke(item.key)
-        dao.delete(item.key)
+        remove(item.key)
+    }
+
+    /** Takes an item out of the Hub, with its snooze reminder. */
+    private suspend fun remove(key: String) {
+        dao.delete(key)
+        if (HubSnooze.isSnoozed(ctx, key)) HubSnooze.unsnooze(ctx, key)
     }
 
     suspend fun markAllRead() {
@@ -225,7 +231,10 @@ class HubRepository(context: Context) {
     }
     /** Removes an account's mail from the Hub (account removed). */
     suspend fun removeAccountItems(account: MailAccount) = dao.deleteByPackage(account.hubPackage)
-    suspend fun clear() = dao.clear()
+    suspend fun clear() {
+        dao.clear()
+        HubSnooze.unsnoozeAll(ctx)
+    }
     suspend fun trimOlderThan(ageMs: Long) = dao.deleteOlderThan(System.currentTimeMillis() - ageMs)
 
     private fun send(pi: PendingIntent, activityContext: Context): Boolean = runCatching {

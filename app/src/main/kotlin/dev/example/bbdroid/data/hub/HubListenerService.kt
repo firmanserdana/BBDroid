@@ -108,6 +108,8 @@ class HubListenerService : NotificationListenerService() {
         val changed = previous == null || previous.text != text || previous.title != title
         // The app re-posting our own reply is not something new to read.
         val newForUser = changed && lastMessage?.self != true
+        // A new message in a snoozed chat is news: bring it back (the notification key stays the same).
+        if (newForUser && previous != null && HubSnooze.isSnoozed(this, sbn.key)) HubSnooze.unsnooze(this, sbn.key)
         dao.upsert(
             HubItem(
                 key = sbn.key,

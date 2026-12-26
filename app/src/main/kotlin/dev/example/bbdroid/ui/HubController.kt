@@ -15,6 +15,8 @@ import dev.example.bbdroid.data.hub.HubSettings
 import dev.example.bbdroid.data.hub.HubSnooze
 import dev.example.bbdroid.data.hub.ReplyResult
 import dev.example.bbdroid.data.hub.SnoozeDuration
+import dev.example.bbdroid.data.hub.hiddenBySnooze
+import dev.example.bbdroid.data.hub.mailConversation
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -50,12 +52,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
 import java.util.Date
 
@@ -103,7 +108,14 @@ class HubController(
     /** Short-lived message shown in the Hub (mail errors, "Reply sent"). */
     val message = MutableStateFlow<String?>(null)
     private fun tryRun(block: suspend () -> Unit) = scope.launch {
-        try { block() } catch (e: MailException) { message.value = e.message }
+        try { block() } catch (e: Exception) { message.value = problem(e) }
+    }
+
+    /** What to tell the user. Anything unexpected is logged and shown too: a mail problem must not crash the home screen. */
+    private fun problem(e: Exception): String = when (e) {
+        is CancellationException -> throw e
+        is MailException -> e.message ?: "Mail problem"
+        else -> { Log.w("BBDroid", "Hub action failed", e); "Something went wrong. Try again." }
     }
 
     private val _access = MutableStateFlow(repository.hasAccess())
@@ -235,10 +247,24 @@ class HubController(
     /** Mail conversations: key of the newest mail -> number of mails in its conversation (only when > 1), plus precomputed priority item keys. */
     private data class Threads(val visible: List<HubItem>, val counts: Map<String, Int>, val priorityKeys: Set<String>)
 
+    /** Hub items hidden by a snooze right now (whole mail conversations). */
+    private val snoozedKeys: StateFlow<Set<String>> = combine(items, snoozed) { list, map ->
+        hiddenBySnooze(list, map, System.currentTimeMillis(), ::mailConversation)
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    /** Items that aren't snoozed: what unread counts, badges and frames are about. */
+    val awake: StateFlow<List<HubItem>> = combine(items, snoozedKeys) { list, hidden ->
+        if (hidden.isEmpty()) list else list.filterNot { it.key in hidden }
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** How many items (conversations count once) wait behind "snoozed". */
+    val snoozedCount: StateFlow<Int> = combine(items, snoozed) { list, map -> list.count { it.key in map } }
+        .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, 0)
+
     private data class HubExtraFilter(
         val unreadOnly: Boolean,
         val showSnoozed: Boolean,
-        val snoozedMap: Map<String, Long>,
+        val snoozedKeys: Set<String>,
     )
 
     @OptIn(FlowPreview::class)
@@ -247,16 +273,13 @@ class HubController(
         priorityOnly,
         query.debounce(150),
         _priority,
-        combine(unreadOnly, showSnoozed, snoozed, ::HubExtraFilter),
+        combine(unreadOnly, showSnoozed, snoozedKeys, ::HubExtraFilter),
     ) { (all, pkg, kind), onlyPriority, qRaw, prio, extra ->
         val priorityKeys = if (prio.isEmpty()) emptySet() else
             all.asSequence().filter { HubSettings.priorityKey(it) in prio }.map { it.key }.toSet()
-        val now = System.currentTimeMillis()
         val q = qRaw.trim()
         val filtered = all.filter { item ->
-            val wakeAt = extra.snoozedMap[item.key]
-            val isSnoozed = wakeAt != null && wakeAt > now
-            (extra.showSnoozed || !isSnoozed) &&
+            (extra.showSnoozed || item.key !in extra.snoozedKeys) &&
                 (!extra.unreadOnly || item.unread) &&
                 (pkg == null || item.packageName == pkg) && (kind == null || item.kind == kind.name) &&
                 (!onlyPriority || item.key in priorityKeys) &&
@@ -267,9 +290,7 @@ class HubController(
         val counts = mutableMapOf<String, Int>()
         val newestOf = mutableMapOf<String, String>()
         val visible = filtered.filter { item ->
-            val conv = MailMeta.decode(item.meta)?.conversation?.takeIf { it.isNotBlank() }
-                ?: return@filter true
-            val group = item.packageName + "|" + conv
+            val group = mailConversation(item) ?: return@filter true
             val head = newestOf[group]
             if (head == null) { newestOf[group] = item.key; counts[item.key] = 1; true }
             else { counts[head] = counts.getValue(head) + 1; false }
@@ -281,27 +302,18 @@ class HubController(
     val visible: StateFlow<List<HubItem>> = threads.map { it.visible }.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val threadCounts: StateFlow<Map<String, Int>> = threads.map { it.counts }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
     val priorityKeys: StateFlow<Set<String>> = threads.map { it.priorityKeys }.stateIn(scope, SharingStarted.Eagerly, emptySet())
-    val unread: StateFlow<Int> = combine(items, snoozed) { list, sn ->
-        val now = System.currentTimeMillis()
-        list.count { it.unread && (sn[it.key] ?: 0L) <= now }
-    }.flowOn(Dispatchers.Default)
+    val unread: StateFlow<Int> = awake.map { list -> list.count { it.unread } }
+        .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, 0)
 
     /** Unread Hub count per package, used for cyan badges on App Grid icons & folders. */
-    val unreadByPackage: StateFlow<Map<String, Int>> = combine(items, snoozed) { list, sn ->
-        val now = System.currentTimeMillis()
-        val counts = mutableMapOf<String, Int>()
-        list.forEach { item ->
-            if (item.unread && (sn[item.key] ?: 0L) <= now) {
-                counts[item.packageName] = (counts[item.packageName] ?: 0) + 1
-            }
-        }
-        counts
+    val unreadByPackage: StateFlow<Map<String, Int>> = awake.map { list ->
+        list.filter { it.unread }.groupingBy { it.packageName }.eachCount()
     }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** Newest Hub item and unread count per package, precomputed off the main thread for Active Frames. */
-    val frameHub: StateFlow<Map<String, FrameHub>> = items.map { list ->
+    val frameHub: StateFlow<Map<String, FrameHub>> = awake.map { list ->
         if (list.isEmpty()) emptyMap()
         else list.groupBy { it.packageName }.mapValues { (_, group) ->
             val latest = group.maxBy { it.postedAt }
@@ -338,7 +350,13 @@ class HubController(
     private val _showRequests = Channel<Unit>(Channel.CONFLATED)
     val showRequests = _showRequests.receiveAsFlow()
     fun show(key: String?) {
-        if (key != null) { readingKey.value = key; items.value.firstOrNull { it.key == key }?.let(::markSeen) }
+        if (key != null) {
+            readingKey.value = key
+            // Opened from a notification on a cold start: the Hub may still be loading.
+            scope.launch {
+                withTimeoutOrNull(5_000) { items.mapNotNull { list -> list.firstOrNull { it.key == key } }.first() }?.let(::markSeen)
+            }
+        }
         _showRequests.trySend(Unit)
     }
 
@@ -397,7 +415,7 @@ class HubController(
     fun markAllRead() = scope.launch { repository.markAllRead() }
 
     fun reply(item: HubItem, text: String, done: (Boolean) -> Unit) = scope.launch {
-        val result = try { repository.reply(item, text) } catch (e: MailException) { message.value = e.message; ReplyResult.FAILED }
+        val result = try { repository.reply(item, text) } catch (e: Exception) { message.value = problem(e); ReplyResult.FAILED }
         val ok = result != ReplyResult.FAILED
         if (ok && repository.isMail(item)) {
             val outboxResult = if (result == ReplyResult.QUEUED) Outbox.Result.QUEUED else Outbox.Result.SENT
@@ -428,8 +446,11 @@ class HubController(
 
     fun addImapAccount(account: MailAccount, password: String, done: (String?) -> Unit) = scope.launch {
         mailBusy.value = true
-        SecretStore.put(app, account.id, password)
-        val error = try { MailProvider.of(app, account).test(); null } catch (e: MailException) { e.message ?: "Sign-in failed" }
+        val error = try {
+            SecretStore.put(app, account.id, password)
+            MailProvider.of(app, account).test()
+            null
+        } catch (e: Exception) { problem(e) }
         if (error == null) {
             mailAccounts.save(account); MailSync.sync(app, account); MailSync.schedule(app)
         } else SecretStore.delete(app, account.id)
@@ -460,7 +481,7 @@ class HubController(
             MailProvider.of(app, account).test()
             mailAccounts.save(account); MailSync.sync(app, account); MailSync.schedule(app)
             "Added ${grant.email}"
-        } catch (e: MailException) { e.message }
+        } catch (e: Exception) { problem(e) }
         mailBusy.value = false
         onOpenSettings()
     }
@@ -599,7 +620,7 @@ class HubController(
                 original,
             )
             true
-        } catch (e: MailException) { message.value = e.message; false } finally {
+        } catch (e: Exception) { message.value = problem(e); false } finally {
             composeSending.value = false
         }
         if (ok) {

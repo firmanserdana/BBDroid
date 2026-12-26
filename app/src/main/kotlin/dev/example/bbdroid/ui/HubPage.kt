@@ -67,9 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -164,6 +164,7 @@ class HubAgendaState(
 class HubUi(
     val items: List<HubItem>,         // filtered list
     val allItems: List<HubItem>,      // for the account rail
+    val awakeItems: List<HubItem> = allItems, // without snoozed ones, for the unread counts
     val threadCounts: Map<String, Int> = emptyMap(),
     val access: Boolean,
     val canReply: (HubItem) -> Boolean,
@@ -353,9 +354,10 @@ fun HubPage(ui: HubUi) {
 @Composable
 private fun AccountRail(ui: HubUi) {
     val t = LocalBBTransparency.current
-    val packages = remember(ui.allItems) {
+    val unread = remember(ui.awakeItems) { ui.awakeItems.filter { it.unread }.groupingBy { it.packageName }.eachCount() }
+    val packages = remember(ui.allItems, unread) {
         ui.allItems.groupBy { it.packageName }
-            .map { (pkg, list) -> Triple(pkg, list.count { it.unread }, list.maxOf { it.postedAt }) }
+            .map { (pkg, list) -> Triple(pkg, unread[pkg] ?: 0, list.maxOf { it.postedAt }) }
             .sortedByDescending { it.third }
     }
     LazyColumn(
@@ -363,12 +365,12 @@ private fun AccountRail(ui: HubUi) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item {
-            RailEntry(selected = ui.filters.selectedPackage == null, unread = ui.allItems.count { it.unread }, onClick = { ui.filters.onSelectPackage(null) }, label = "All") {
+            RailEntry(selected = ui.filters.selectedPackage == null, unread = unread.values.sum(), onClick = { ui.filters.onSelectPackage(null) }, label = "All") {
                 BBIcon(BBIcons.hub, null, tint = if (ui.filters.selectedPackage == null) BB.Accent else BB.TextIcon, size = 24.dp)
             }
         }
-        items(packages, key = { it.first }) { (pkg, unread, _) ->
-            RailEntry(selected = ui.filters.selectedPackage == pkg, unread = unread, onClick = { ui.filters.onSelectPackage(pkg) }, label = appLabel(LocalContext.current, pkg)) {
+        items(packages, key = { it.first }) { (pkg, pkgUnread, _) ->
+            RailEntry(selected = ui.filters.selectedPackage == pkg, unread = pkgUnread, onClick = { ui.filters.onSelectPackage(pkg) }, label = appLabel(LocalContext.current, pkg)) {
                 PackageIcon(pkg, 30)
             }
         }
@@ -577,7 +579,8 @@ private fun HubRow(item: HubItem, ui: HubUi) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val swipeThresholdPx = remember(density) { with(density) { 84.dp.toPx() } }
-    val runSwipe = {
+    // The gesture below outlives recompositions: always act on the item as it is now (read or unread).
+    val runSwipe by rememberUpdatedState {
         when (ui.swipeAction) {
             HubSwipeAction.OFF -> Unit
             HubSwipeAction.MARK_READ -> ui.onSetRead(item, item.unread)
@@ -612,18 +615,17 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                     .then(
                         if (ui.swipeAction != HubSwipeAction.OFF) {
                             Modifier.pointerInput(item.key, ui.swipeAction) {
-                                detectHorizontalDragGestures(
-                                    onDragEnd = {
+                                detectRightDrag(
+                                    onEnd = {
                                         if (swipeOffsetX >= swipeThresholdPx) runSwipe()
                                         swipeOffsetX = 0f
                                         swipeCrossed = 0f
                                     },
-                                    onDragCancel = {
+                                    onCancel = {
                                         swipeOffsetX = 0f
                                         swipeCrossed = 0f
                                     },
-                                    onHorizontalDrag = { _, dx ->
-                                        // Only allow deliberate left-to-right drag so right-to-left paging stays seamless.
+                                    onDrag = { dx ->
                                         val next = (swipeOffsetX + dx).coerceIn(0f, swipeThresholdPx * 1.4f)
                                         swipeOffsetX = next
                                         val crossed = if (next >= swipeThresholdPx) 1f else 0f

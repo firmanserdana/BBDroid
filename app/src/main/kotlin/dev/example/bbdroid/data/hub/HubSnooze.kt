@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import androidx.work.CoroutineWorker
@@ -14,6 +13,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.example.bbdroid.R
+import dev.example.bbdroid.data.mail.MailAccount
+import dev.example.bbdroid.data.mail.MailMeta
 import dev.example.bbdroid.ui.HomeActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +55,31 @@ internal fun computeSnoozeWakeAt(nowMillis: Long, duration: SnoozeDuration): Lon
     }
 }
 
+/**
+ * Keys the Hub hides right now. A mail conversation is snoozed as a whole while its newest mail is ([conversationOf]
+ * gives the group, null for anything else): otherwise the next older mail would just take its place, and a new reply
+ * brings the conversation back. [items] are newest first.
+ */
+internal fun hiddenBySnooze(
+    items: List<HubItem>,
+    snoozed: Map<String, Long>,
+    now: Long,
+    conversationOf: (HubItem) -> String?,
+): Set<String> {
+    val active = snoozed.filterValues { it > now }.keys
+    if (active.isEmpty()) return emptySet()
+    val hiddenGroups = mutableMapOf<String, Boolean>()
+    return items.filter { item ->
+        val group = conversationOf(item) ?: return@filter item.key in active
+        hiddenGroups.getOrPut(group) { item.key in active }
+    }.mapTo(mutableSetOf()) { it.key }
+}
+
+/** Account + conversation of a mailbox item, or null for notifications and mails without one. */
+internal fun mailConversation(item: HubItem): String? =
+    if (!MailAccount.isMailPackage(item.packageName)) null
+    else MailMeta.decode(item.meta)?.conversation?.takeIf { it.isNotBlank() }?.let { "${item.packageName}|$it" }
+
 /** Persists snoozed Hub item keys (`itemKey -> wakeAtMillis`) and schedules WorkManager wake-ups. */
 object HubSnooze {
     private const val PREFS = "hub_snooze"
@@ -80,6 +106,20 @@ object HubSnooze {
             _snoozed.value = active
             loaded = true
         }
+    }
+
+    fun isSnoozed(context: Context, itemKey: String): Boolean {
+        ensureLoaded(context)
+        return itemKey in _snoozed.value
+    }
+
+    /** [hiddenBySnooze] straight from the database, for the Peek overlay that runs without the Hub loaded. */
+    internal suspend fun hiddenKeys(context: Context, dao: HubDao): Set<String> {
+        ensureLoaded(context)
+        val map = _snoozed.value
+        val packages = map.keys.mapNotNull { dao.get(it)?.packageName }.toSet()
+        val items = packages.flatMap { dao.byPackage(it) }.sortedByDescending { it.postedAt }
+        return hiddenBySnooze(items, map, System.currentTimeMillis(), ::mailConversation)
     }
 
     fun snooze(context: Context, itemKey: String, title: String, duration: SnoozeDuration) {
@@ -134,9 +174,10 @@ class HubSnoozeWorker(appContext: Context, params: WorkerParameters) : Coroutine
         val key = inputData.getString(HubSnooze.KEY_ITEM_KEY) ?: return Result.success()
         val title = inputData.getString(HubSnooze.KEY_TITLE).orEmpty().ifBlank { "Snoozed item" }
         HubSnooze.unsnooze(applicationContext, key)
-        runCatching {
-            HubDatabase.get(applicationContext).dao().setUnread(key, true)
-        }
+        val dao = HubDatabase.get(applicationContext).dao()
+        // Deleted meanwhile (here, in the mail app, or by the history limit): nothing to be reminded of.
+        if (dao.get(key) == null) return Result.success()
+        runCatching { dao.setUnread(key, true) }
         runCatching { postReminder(title, key.hashCode()) }
         return Result.success()
     }
@@ -149,13 +190,10 @@ class HubSnoozeWorker(appContext: Context, params: WorkerParameters) : Coroutine
             NotificationManager.IMPORTANCE_DEFAULT,
         )
         nm.createNotificationChannel(channel)
-        val open = Intent(applicationContext, HomeActivity::class.java)
-            .setAction("${applicationContext.packageName}.SHOW_HUB")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
             applicationContext,
             id,
-            open,
+            HomeActivity.hubIntent(applicationContext),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(applicationContext, HubSnooze.CHANNEL_ID)

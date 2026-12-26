@@ -26,6 +26,9 @@ interface HubDao {
     @Query("DELETE FROM mail_html") suspend fun clearHtml()
     @androidx.room.Transaction suspend fun clear() { clearItems(); clearHtml() }
     @Query("SELECT * FROM hub_items WHERE unread = 1 AND packageName LIKE 'mail:%'") suspend fun unreadMail(): List<HubItem>
+    /** Keys only / newest few: for the system-wide Peek preview, which must not load every mail body. */
+    @Query("SELECT `key` FROM hub_items WHERE unread = 1") suspend fun unreadKeys(): List<String>
+    @Query("SELECT * FROM hub_items WHERE unread = 1 ORDER BY postedAt DESC LIMIT :limit") suspend fun newestUnread(limit: Int): List<HubItem>
     @Query("SELECT * FROM hub_items WHERE packageName = :pkg") suspend fun byPackage(pkg: String): List<HubItem>
     @Query("DELETE FROM hub_items WHERE packageName = :pkg") suspend fun deleteItemsByPackage(pkg: String)
     @Query("DELETE FROM mail_html WHERE `key` LIKE :prefix || '%'") suspend fun deleteHtmlByPrefix(prefix: String)

@@ -14,9 +14,10 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.example.bbdroid.data.hub.HubDatabase
+import dev.example.bbdroid.data.hub.HubItem
+import dev.example.bbdroid.data.hub.HubSnooze
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -91,7 +92,7 @@ class EdgePeekOverlay(
         panel.addView(header)
         headerView = header
         itemViews.clear()
-        repeat(4) {
+        repeat(ITEMS) {
             val tv = TextView(context).apply {
                 textSize = 12f
                 setTextColor(Color.WHITE)
@@ -127,12 +128,12 @@ class EdgePeekOverlay(
 
     private fun loadPreview() {
         scope.launch(Dispatchers.IO) {
-            val all = runCatching {
-                HubDatabase.get(context).dao().observeAll().first()
-            }.getOrDefault(emptyList())
-            val unread = all.filter { it.unread }
-            val items = unread.take(4)
-            val unreadTotal = unread.size
+            val (items, unreadTotal) = runCatching {
+                val dao = HubDatabase.get(context).dao()
+                val snoozed = HubSnooze.hiddenKeys(context, dao)
+                dao.newestUnread(ITEMS + snoozed.size).filterNot { it.key in snoozed }.take(ITEMS) to
+                    dao.unreadKeys().count { it !in snoozed }
+            }.getOrDefault(emptyList<HubItem>() to 0)
             handler.post {
                 headerView?.text = if (unreadTotal > 0) "Hub · $unreadTotal unread" else "Hub"
                 itemViews.forEachIndexed { idx, tv ->
@@ -150,6 +151,7 @@ class EdgePeekOverlay(
     }
 
     companion object {
+        private const val ITEMS = 4
         private const val TYPE_NAVIGATION_BAR_PANEL = 2024
         private const val PERM_INTERNAL_SYSTEM_WINDOW = "android.permission.INTERNAL_SYSTEM_WINDOW"
     }

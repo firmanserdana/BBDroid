@@ -34,4 +34,25 @@ class HubSnoozeTest {
         assertEquals(9, tomorrow.get(Calendar.HOUR_OF_DAY))
         assertTrue(tomorrow.timeInMillis > now)
     }
+
+    private fun item(key: String) =
+        HubItem(key = key, packageName = "p", title = key, text = "", postedAt = 0, kind = "MAIL", unread = true, active = true)
+
+    /** Keys look like "conversation/number"; anything else is not a mail. */
+    private fun hidden(keys: List<String>, snoozed: Map<String, Long>, now: Long = 100) =
+        hiddenBySnooze(keys.map(::item), snoozed, now) { it.key.substringBefore('/', "").ifEmpty { null } }
+
+    @Test fun snoozingTheNewestMailHidesItsConversation() {
+        val hub = listOf("a/2", "chat", "a/1", "b/1") // newest first
+        assertEquals(setOf("a/2", "a/1"), hidden(hub, mapOf("a/2" to 200L)))
+        assertEquals(setOf("chat"), hidden(hub, mapOf("chat" to 200L)))
+    }
+
+    @Test fun newMailBringsASnoozedConversationBack() {
+        assertEquals(emptySet<String>(), hidden(listOf("a/3", "a/2", "a/1"), mapOf("a/2" to 200L)))
+    }
+
+    @Test fun expiredSnoozeHidesNothing() {
+        assertEquals(emptySet<String>(), hidden(listOf("a/2", "a/1"), mapOf("a/2" to 100L)))
+    }
 }
