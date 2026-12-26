@@ -79,6 +79,12 @@ interface MailProvider {
     }
 }
 
+/** Typed, comma-separated addresses in clean form, or null if one is unusable (the parser accepts a bare "ann"). */
+internal fun checkedAddresses(typed: String): String? =
+    runCatching { jakarta.mail.internet.InternetAddress.parse(typed, true) }.getOrNull()
+        ?.takeIf { list -> list.isNotEmpty() && list.all { it.isGroup || '@' in it.address.orEmpty() } }
+        ?.joinToString(", ") { it.toString() }
+
 /** Addresses in a header as plain "a@b" strings. */
 internal fun addressList(header: Array<out jakarta.mail.Address>?): List<String> =
     header.orEmpty().mapNotNull { (it as? jakarta.mail.internet.InternetAddress)?.address }

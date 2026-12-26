@@ -140,6 +140,11 @@ class MailLogicTest {
         org.junit.Assert.assertFalse(error.retryable)
     }
 
+    @Test fun typedAddressesNeedAnAtSign() {
+        assertEquals("ann@example.com, Bob <bob@example.com>", checkedAddresses("ann@example.com, Bob <bob@example.com>"))
+        listOf("ann", "ann@example.com, bob", "ann@@bad..x", "a..b@example.com", " ").forEach { assertEquals(it, null, checkedAddresses(it)) }
+    }
+
     @Test fun onlyTemporaryHttpErrorsAreRetried() {
         assertEquals(listOf(429, 503), listOf(400, 401, 403, 404, 429, 500, 503).filter(::isRetryableHttp))
     }

@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.Flow
 import dev.example.bbdroid.data.mail.MailAccount
 import dev.example.bbdroid.data.mail.MailException
+import dev.example.bbdroid.data.mail.checkedAddresses
 import dev.example.bbdroid.data.mail.MailMeta
 import dev.example.bbdroid.data.mail.MailProvider
 import dev.example.bbdroid.data.mail.OutgoingMail
@@ -171,9 +172,7 @@ class HubRepository(context: Context) {
     suspend fun compose(account: MailAccount, mail: OutgoingMail, forwardOf: HubItem? = null): Outbox.Result {
         fun check(field: String, value: String, required: Boolean): String {
             if (value.isBlank()) { if (required) throw MailException("Add someone to send to."); return "" }
-            val parsed = runCatching { jakarta.mail.internet.InternetAddress.parse(value, true) }.getOrNull()
-            if (parsed.isNullOrEmpty()) throw MailException("Check the address in $field.")
-            return parsed.joinToString(", ") { it.toString() }
+            return checkedAddresses(value) ?: throw MailException("Check the address in $field.")
         }
         val files = forwardOf?.let { item ->
             val count = MailMeta.decode(item.meta)?.attachments?.size ?: 0

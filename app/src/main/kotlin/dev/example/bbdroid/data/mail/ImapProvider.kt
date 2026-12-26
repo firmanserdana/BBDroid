@@ -1,5 +1,6 @@
 package dev.example.bbdroid.data.mail
 
+import android.util.Log
 import jakarta.mail.AuthenticationFailedException
 import jakarta.mail.FetchProfile
 import jakarta.mail.Flags
@@ -12,7 +13,9 @@ import jakarta.mail.Session
 import jakarta.mail.Store
 import jakarta.mail.UIDFolder
 import jakarta.mail.internet.InternetAddress
+import jakarta.mail.internet.MailDateFormat
 import jakarta.mail.internet.MimeMessage
+import jakarta.mail.internet.MimeUtility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -23,6 +26,8 @@ import kotlinx.coroutines.withContext
 import org.eclipse.angus.mail.imap.IMAPFolder
 import org.eclipse.angus.mail.imap.IMAPMessage
 import java.util.Properties
+
+private const val TAG = "BBDroid"
 
 /**
  * IMAP (read, flags, move) + SMTP (send) through Angus Mail. One short connection per operation, plus one long-lived
@@ -108,30 +113,67 @@ class ImapProvider(
                 add(FetchProfile.Item.ENVELOPE); add(FetchProfile.Item.FLAGS); add(UIDFolder.FetchProfileItem.UID)
                 add("References")
             })
-            Inbox(messages.reversed().map { m ->
-                (m as IMAPMessage).peek = true // never set \Seen just by syncing
-                val ref = inbox.getUID(m).toString()
-                val from = m.from?.firstOrNull() as? InternetAddress
-                val content = if (ref in known) null else extract(m)
-                MailMsg(
-                    ref = ref,
-                    fromName = from?.personal ?: from?.address.orEmpty(),
-                    fromAddress = from?.address.orEmpty(),
-                    subject = m.subject.orEmpty(),
-                    body = content?.plain,
-                    html = content?.html,
-                    receivedAt = (m.receivedDate ?: m.sentDate)?.time ?: 0L,
-                    seen = m.isSet(Flags.Flag.SEEN),
-                    messageId = m.messageID,
-                    references = m.getHeader("References")?.firstOrNull(),
-                    inReplyTo = m.getHeader("In-Reply-To")?.firstOrNull(),
-                    attachments = content?.files.orEmpty(),
-                    replyTo = addressList(m.replyTo).filter { it != from?.address }, // replyTo defaults to From
-                    to = addressList(m.getRecipients(Message.RecipientType.TO)),
-                    cc = addressList(m.getRecipients(Message.RecipientType.CC)),
-                )
+            Inbox(messages.reversed().mapNotNull { m ->
+                m as IMAPMessage
+                m.peek = true // never set \Seen just by syncing
+                try { read(inbox, m, known) } catch (e: MessagingException) {
+                    // One mail the library can't parse must not stop the whole inbox. A lost connection still does.
+                    if (isNetwork(e) || !inbox.isOpen) throw e
+                    Log.w(TAG, "Unusual mail, reading its plain headers instead: ${e.message}")
+                    try { readFromHeaders(inbox, m, known) } catch (e: MessagingException) {
+                        if (isNetwork(e) || !inbox.isOpen) throw e
+                        null
+                    }
+                }
             }, generation)
         }
+    }
+
+    private fun read(inbox: IMAPFolder, m: IMAPMessage, known: Set<String>): MailMsg {
+        val ref = inbox.getUID(m).toString()
+        val from = m.from?.firstOrNull() as? InternetAddress
+        val content = if (ref in known) null else extract(m)
+        return MailMsg(
+            ref = ref,
+            fromName = from?.personal ?: from?.address.orEmpty(),
+            fromAddress = from?.address.orEmpty(),
+            subject = m.subject.orEmpty(),
+            body = content?.plain,
+            html = content?.html,
+            receivedAt = (m.receivedDate ?: m.sentDate)?.time ?: 0L,
+            seen = m.isSet(Flags.Flag.SEEN),
+            messageId = m.messageID,
+            references = m.getHeader("References")?.firstOrNull(),
+            inReplyTo = m.getHeader("In-Reply-To")?.firstOrNull(),
+            attachments = content?.files.orEmpty(),
+            replyTo = addressList(m.replyTo).filter { it != from?.address }, // replyTo defaults to From
+            to = addressList(m.getRecipients(Message.RecipientType.TO)),
+            cc = addressList(m.getRecipients(Message.RecipientType.CC)),
+        )
+    }
+
+    /** For mail with broken address headers, which the library refuses to turn into an envelope. */
+    private fun readFromHeaders(inbox: IMAPFolder, m: IMAPMessage, known: Set<String>): MailMsg {
+        fun header(name: String) = m.getHeader(name)?.firstOrNull()
+        fun date(text: String?) = text?.let { runCatching { MailDateFormat().parse(it.trim())?.time }.getOrNull() }
+        val ref = inbox.getUID(m).toString()
+        val rawFrom = header("From").orEmpty()
+        val from = runCatching { InternetAddress.parseHeader(rawFrom, false).firstOrNull() }.getOrNull()
+        val content = if (ref in known) null else extract(m)
+        return MailMsg(
+            ref = ref,
+            fromName = from?.personal ?: from?.address ?: rawFrom,
+            fromAddress = from?.address.orEmpty(),
+            subject = header("Subject")?.let { runCatching { MimeUtility.decodeText(MimeUtility.unfold(it)) }.getOrDefault(it) }.orEmpty(),
+            body = content?.plain,
+            html = content?.html,
+            receivedAt = date(header("Received")?.substringAfterLast(';')) ?: date(header("Date")) ?: 0L,
+            seen = m.isSet(Flags.Flag.SEEN),
+            messageId = header("Message-ID"),
+            references = header("References"),
+            inReplyTo = header("In-Reply-To"),
+            attachments = content?.files.orEmpty(),
+        )
     }
 
     override suspend fun setSeen(ref: String, seen: Boolean) = withContext(Dispatchers.IO) {
