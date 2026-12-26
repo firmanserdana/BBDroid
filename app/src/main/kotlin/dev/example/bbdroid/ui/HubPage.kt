@@ -140,6 +140,9 @@ class HubMailState(
     val onCloseCompose: () -> Unit = {},
     val onDraftChange: (ComposeDraft) -> Unit = {},
     val onDiscardCompose: () -> Unit = {},
+    val attached: List<dev.example.bbdroid.data.mail.DraftFile> = emptyList(),
+    val onAttach: (List<android.net.Uri>) -> Unit = {},
+    val onDetach: (dev.example.bbdroid.data.mail.DraftFile) -> Unit = {},
     val onLoadOlder: () -> Unit = {},
     val loadingOlder: Boolean = false,
     val outboxCount: Int = 0,
@@ -158,6 +161,21 @@ class HubAgendaState(
     val onHide: () -> Unit = {},
     val onOpenEvent: (dev.example.bbdroid.data.people.AgendaEvent) -> Unit = {},
 )
+
+/** "Select more" and undo after deleting. */
+@androidx.compose.runtime.Stable
+class HubSelectionState(
+    val keys: Set<String> = emptySet(),
+    val undoCount: Int = 0,
+    val onToggle: (HubItem) -> Unit = {},
+    val onSelectAll: () -> Unit = {},
+    val onClear: () -> Unit = {},
+    val onDelete: () -> Unit = {},
+    val onSetRead: (Boolean) -> Unit = {},
+    val onUndo: () -> Unit = {},
+) {
+    val active get() = keys.isNotEmpty()
+}
 
 /** State + callbacks the Hub needs; grouped into sub-states so callers stay readable. */
 @androidx.compose.runtime.Stable
@@ -182,6 +200,7 @@ class HubUi(
     val reader: HubReaderState = HubReaderState(),
     val mail: HubMailState = HubMailState(),
     val agenda: HubAgendaState = HubAgendaState(),
+    val selection: HubSelectionState = HubSelectionState(),
 )
 
 /** Status line at the top of the Hub (mail errors, "Reply sent"). Tap to dismiss. */
@@ -212,7 +231,8 @@ fun HubPage(ui: HubUi) {
     Row(Modifier.fillMaxSize().background(BB.AppBackground.copy(alpha = t.hubBgAlpha)).keyboardOverlapPadding()) {
         AccountRail(ui)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(
+            if (ui.selection.active) SelectionBar(ui)
+            else Row(
                 Modifier.fillMaxWidth().background(BB.Header.copy(alpha = t.hubHeaderAlpha)).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -236,6 +256,7 @@ fun HubPage(ui: HubUi) {
             }
             HorizontalDivider(color = BB.Accent, thickness = 2.dp)
             HubMessage(ui)
+            UndoBar(ui.selection)
             if (ui.filters.query.isNotEmpty() || ui.filters.searchOpen) {
                 val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -348,6 +369,40 @@ fun HubPage(ui: HubUi) {
                 }
             }
         }
+    }
+}
+
+/** Replaces the Hub's header while items are selected. */
+@Composable
+private fun SelectionBar(ui: HubUi) {
+    val s = ui.selection
+    val anyUnread = remember(ui.items, s.keys) { ui.items.any { it.unread && it.key in s.keys } }
+    Row(Modifier.fillMaxWidth().background(BB.Header), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(BBIcons.close, "Stop selecting", tint = BB.Muted, size = 16.dp, onClick = s.onClear)
+        Text(
+            "${s.keys.size} selected", color = BB.Text, fontSize = 18.sp, fontWeight = FontWeight.Light, maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        ActionItem(BBIcons.done, "All", onClick = s.onSelectAll)
+        if (anyUnread) ActionItem(BBIcons.markRead, "Read") { s.onSetRead(true) }
+        else ActionItem(BBIcons.mail, "Unread") { s.onSetRead(false) }
+        ActionItem(BBIcons.delete, "Delete", tint = BB.Danger, onClick = s.onDelete)
+        Spacer(Modifier.width(4.dp))
+    }
+}
+
+@Composable
+private fun UndoBar(s: HubSelectionState) {
+    if (s.undoCount == 0) return
+    Row(
+        Modifier.fillMaxWidth().background(BB.Accent.copy(alpha = 0.25f)).padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (s.undoCount == 1) "Deleted" else "${s.undoCount} deleted", color = BB.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(
+            "Undo", color = BB.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = s.onUndo).padding(horizontal = 14.dp, vertical = 12.dp),
+        )
     }
 }
 
@@ -588,7 +643,10 @@ private fun HubRow(item: HubItem, ui: HubUi) {
             HubSwipeAction.DELETE -> ui.onDelete(item)
         }
     }
-    Column(Modifier.fillMaxWidth().background(if (actions) BB.Header.copy(alpha = t.hubHeaderAlpha) else Color.Transparent)) {
+    val selecting = ui.selection.active
+    val selected = item.key in ui.selection.keys
+    androidx.compose.runtime.LaunchedEffect(selecting) { if (selecting) { actions = false; snoozeMenu = false; replying = false } }
+    Column(Modifier.fillMaxWidth().background(if (selected) BB.Accent.copy(alpha = 0.18f) else if (actions) BB.Header.copy(alpha = t.hubHeaderAlpha) else Color.Transparent)) {
         Box(Modifier.fillMaxWidth()) {
             if (ui.swipeAction != HubSwipeAction.OFF && swipeOffsetX > 8f) {
                 Box(
@@ -613,7 +671,7 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                 Modifier.fillMaxWidth()
                     .graphicsLayer { translationX = swipeOffsetX }
                     .then(
-                        if (ui.swipeAction != HubSwipeAction.OFF) {
+                        if (ui.swipeAction != HubSwipeAction.OFF && !selecting) {
                             Modifier.pointerInput(item.key, ui.swipeAction) {
                                 detectRightDrag(
                                     onEnd = {
@@ -641,18 +699,19 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                         },
                     )
                     .combinedClickable(
-                        onClick = { if (actions) { actions = false; snoozeMenu = false } else ui.onOpen(item) },
-                        onLongClick = { actions = !actions; if (!actions) snoozeMenu = false },
-                        onClickLabel = "Open",
+                        onClick = { if (selecting) ui.selection.onToggle(item) else if (actions) { actions = false; snoozeMenu = false } else ui.onOpen(item) },
+                        onLongClick = { if (selecting) ui.selection.onToggle(item) else { actions = !actions; if (!actions) snoozeMenu = false } },
+                        onClickLabel = if (selecting) "Select" else "Open",
                         onLongClickLabel = "Show actions",
                     )
                 // TalkBack users get the long-press actions directly in the actions menu.
                 .semantics {
-                    stateDescription = if (item.unread) "Unread" else "Read"
+                    stateDescription = if (selected) "Selected" else if (item.unread) "Unread" else "Read"
                     customActions = buildList {
                         if (ui.canReply(item)) add(CustomAccessibilityAction("Reply") { replying = true; true })
                         add(CustomAccessibilityAction(if (item.unread) "Mark read" else "Mark unread") { ui.onSetRead(item, item.unread); true })
                         add(CustomAccessibilityAction(if (ui.filters.isPriority(item)) "Remove from Priority" else "Add to Priority") { ui.filters.onTogglePriority(item); true })
+                        add(CustomAccessibilityAction(if (selected) "Unselect" else "Select") { ui.selection.onToggle(item); true })
                         add(CustomAccessibilityAction("Delete") { ui.onDelete(item); true })
                     }
                 }
@@ -660,7 +719,11 @@ private fun HubRow(item: HubItem, ui: HubUi) {
         ) {
             Box(Modifier.width(4.dp).height(64.dp).background(if (item.unread) BB.Accent else Color.Transparent))
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.padding(top = 12.dp)) { SenderAvatar(item, 30) }
+            Box(Modifier.padding(top = 12.dp)) {
+                if (selected) Box(Modifier.size(30.dp).background(BB.Accent, CircleShape), contentAlignment = Alignment.Center) {
+                    BBIcon(BBIcons.done, null, tint = BB.Background, size = 16.dp)
+                } else SenderAvatar(item, 30)
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -698,13 +761,14 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                 )
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow {
-                    if (ui.canReply(item) && !replying) RowAction(BBIcons.reply, "Reply") { replying = true; actions = false }
+                    if (ui.canReply(item) && !replying && !selecting) RowAction(BBIcons.reply, "Reply") { replying = true; actions = false }
                     if (actions) {
                         if (item.unread) RowAction(BBIcons.markRead, "Mark read") { ui.onSetRead(item, true); actions = false }
                         else RowAction(BBIcons.mail, "Mark unread") { ui.onSetRead(item, false); actions = false }
                         RowAction(BBIcons.star, if (ui.filters.isPriority(item)) "Not priority" else "Priority") { ui.filters.onTogglePriority(item); actions = false }
                         RowAction(BBIcons.other, "Snooze") { snoozeMenu = !snoozeMenu }
-                        RowAction(BBIcons.delete, "Delete") { ui.onDelete(item) }
+                        RowAction(BBIcons.done, "Select more") { actions = false; snoozeMenu = false; ui.selection.onToggle(item) }
+                        RowAction(BBIcons.delete, "Delete") { actions = false; ui.onDelete(item) }
                     }
                 }
                 if (actions && snoozeMenu) {

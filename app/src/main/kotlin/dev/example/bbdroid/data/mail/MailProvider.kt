@@ -79,6 +79,16 @@ interface MailProvider {
     }
 }
 
+private val QUOTE_START = Regex("^(On .+ wrote:|-{5,} Forwarded message -{5,})$", RegexOption.MULTILINE)
+
+/** [body] with [signature] under what was written, above a quoted or forwarded original. */
+internal fun withSignature(body: String, signature: String): String {
+    if (signature.isBlank()) return body
+    val sign = "-- \n${signature.trim()}" // "-- " on its own line: mail apps recognise it as a signature
+    val quote = QUOTE_START.find(body)?.range?.first ?: return "${body.trimEnd()}\n\n$sign"
+    return "${body.substring(0, quote).trimEnd()}\n\n$sign\n\n${body.substring(quote)}"
+}
+
 /** Typed, comma-separated addresses in clean form, or null if one is unusable (the parser accepts a bare "ann"). */
 internal fun checkedAddresses(typed: String): String? =
     runCatching { jakarta.mail.internet.InternetAddress.parse(typed, true) }.getOrNull()

@@ -138,6 +138,8 @@ fun HomeScreen(
     val hubKind by hub.selectedKind.collectAsStateWithLifecycle()
     val hubReading by hub.reading.collectAsStateWithLifecycle()
     val hubMessage by hub.message.collectAsStateWithLifecycle()
+    val selectedKeys by hub.selection.collectAsStateWithLifecycle()
+    val undoCount by hub.undoCount.collectAsStateWithLifecycle()
     val composeDraft by hub.composeDraft.collectAsStateWithLifecycle()
     val composeSending by hub.composeSending.collectAsStateWithLifecycle()
     val mailAccountList by hub.mailAccounts.accounts.collectAsStateWithLifecycle()
@@ -266,6 +268,9 @@ fun HomeScreen(
             onCloseCompose = hub::closeCompose,
             onDraftChange = hub::updateDraft,
             onDiscardCompose = hub::discardCompose,
+            attached = savedDraft?.attached.orEmpty(),
+            onAttach = { hub.attach(it) },
+            onDetach = hub::detach,
             onLoadOlder = { hub.loadOlderMail() },
             loadingOlder = loadingOlder,
             outboxCount = outboxCount,
@@ -284,7 +289,19 @@ fun HomeScreen(
             onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
         )
     }
-    val hubUi = remember(hubVisible, hubItems, hubAwake, threadCounts, hubAccess, hubMessage, hubSwipeAction, hubFilters, hubReader, hubMail, hubAgenda) {
+    val hubSelection = remember(selectedKeys, undoCount) {
+        HubSelectionState(
+            keys = selectedKeys,
+            undoCount = undoCount,
+            onToggle = hub::toggleSelected,
+            onSelectAll = hub::selectAll,
+            onClear = hub::clearSelection,
+            onDelete = hub::deleteSelected,
+            onSetRead = { hub.setSelectedRead(it) },
+            onUndo = hub::undoDelete,
+        )
+    }
+    val hubUi = remember(hubSelection, hubVisible, hubItems, hubAwake, threadCounts, hubAccess, hubMessage, hubSwipeAction, hubFilters, hubReader, hubMail, hubAgenda) {
         HubUi(
             items = hubVisible,
             allItems = hubItems,
@@ -306,6 +323,7 @@ fun HomeScreen(
             reader = hubReader,
             mail = hubMail,
             agenda = hubAgenda,
+            selection = hubSelection,
         )
     }
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
@@ -346,6 +364,7 @@ fun HomeScreen(
         viewModel.setSettingsOpen(false)
         hub.closeReader()
         hub.closeCompose()
+        hub.clearSelection()
         val target = if (fromSwipeUp && !hadOverlay) {
             HomePages.swipeUpTarget(pager.currentPage, hasFrames, swipeUpToApps)
         } else {
@@ -386,6 +405,7 @@ fun HomeScreen(
             editMode -> viewModel.setEditMode(false)
             composeDraft != null && onHub -> hub.closeCompose()
             hubReading != null && onHub -> hub.closeReader()
+            selectedKeys.isNotEmpty() && onHub -> hub.clearSelection()
             (hubSearchOpen || hubQuery.isNotEmpty()) && onHub -> hub.closeSearch()
             else -> return false
         }

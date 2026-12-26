@@ -19,6 +19,7 @@ import dev.example.bbdroid.data.mail.MailMeta
 import dev.example.bbdroid.data.mail.MailProvider
 import dev.example.bbdroid.data.mail.OutgoingMail
 import dev.example.bbdroid.data.mail.Outbox
+import dev.example.bbdroid.data.mail.withSignature
 
 private const val TAG = "BBDroid"
 private const val ATTACHMENTS = "attachments"
@@ -110,7 +111,7 @@ class HubRepository(context: Context) {
             val result = Outbox.send(ctx, m.account, OutgoingMail(
                 to = m.meta.replyAddresses.joinToString(", "),
                 subject = dev.example.bbdroid.data.mail.replySubject(m.meta.subject),
-                body = "$text\n\n" + quote(item),
+                body = withSignature("$text\n\n" + quote(item), m.account.signature),
                 inReplyTo = m.meta.messageId, references = m.meta.references, threadId = m.meta.threadId,
             ))
             markSeen(item)
@@ -167,7 +168,7 @@ class HubRepository(context: Context) {
 
     /**
      * Sends a new mail from a connected account. [to] may hold several addresses, comma-separated.
-     * [forwardOf] is the mail being forwarded: its attachments are downloaded and attached.
+     * [forwardOf] is the mail being forwarded: its attachments are downloaded and sent along with the mail's own.
      */
     suspend fun compose(account: MailAccount, mail: OutgoingMail, forwardOf: HubItem? = null): Outbox.Result {
         fun check(field: String, value: String, required: Boolean): String {
@@ -180,7 +181,7 @@ class HubRepository(context: Context) {
         }.orEmpty()
         return Outbox.send(ctx, account, mail.copy(
             to = check("To", mail.to, true), cc = check("Cc", mail.cc, false), bcc = check("Bcc", mail.bcc, false),
-            attachments = files,
+            attachments = files + mail.attachments, body = withSignature(mail.body, account.signature),
         ))
     }
 
@@ -208,6 +209,12 @@ class HubRepository(context: Context) {
         mail(item)?.let { m -> m.provider.setSeen(m.meta.ref, read); dao.setUnread(item.key, !read); return }
         if (read) HubLive.handles[item.key]?.markRead?.let { runCatching { it.actionIntent.send() } }
         dao.setUnread(item.key, !read)
+    }
+
+    /** Deletes [item] unless it's gone or something newer arrived in it since. */
+    suspend fun deleteIfUnchanged(item: HubItem) {
+        val now = dao.get(item.key) ?: return
+        if (now.postedAt <= item.postedAt) delete(now)
     }
 
     /** Removes from the Hub and dismisses the notification from the shade. */

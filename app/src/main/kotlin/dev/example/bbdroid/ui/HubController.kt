@@ -20,7 +20,10 @@ import dev.example.bbdroid.data.hub.snoozesEndedByReply
 import dev.example.bbdroid.data.hub.mailConversation
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
+import dev.example.bbdroid.data.mail.DraftFile
+import dev.example.bbdroid.data.mail.DraftFiles
 import dev.example.bbdroid.data.mail.MailAccount
 import dev.example.bbdroid.data.mail.MailAccounts
 import dev.example.bbdroid.data.mail.MailException
@@ -30,6 +33,7 @@ import dev.example.bbdroid.data.mail.MailSync
 import dev.example.bbdroid.data.mail.MailType
 import dev.example.bbdroid.data.mail.MicrosoftAuth
 import dev.example.bbdroid.data.mail.Outbox
+import dev.example.bbdroid.data.mail.OutgoingFile
 import dev.example.bbdroid.data.mail.OutgoingMail
 import dev.example.bbdroid.data.mail.SecretStore
 import dev.example.bbdroid.data.mail.isSafeMailUrl
@@ -100,10 +104,14 @@ class HubController(
     val repository = HubRepository(app)
     val mailAccounts = MailAccounts.get(app)
 
-    /** Hub items, minus notifications from mail apps whose account is connected directly (no duplicates). */
-    val items: StateFlow<List<HubItem>> = combine(repository.items, mailAccounts.accounts) { items, accounts ->
+    /** Deleted items that can still be undone or are being deleted: key to the time of the message that was deleted. */
+    private val deleting = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** Hub items, minus deleted ones and notifications from mail apps whose account is connected directly (no duplicates). */
+    val items: StateFlow<List<HubItem>> = combine(repository.items, mailAccounts.accounts, deleting) { items, accounts, deleted ->
         val hidden = accounts.mapNotNull { it.hidePackage }.toSet()
-        if (hidden.isEmpty()) items else items.filterNot { it.packageName in hidden }
+        if (hidden.isEmpty() && deleted.isEmpty()) items
+        else items.filterNot { it.packageName in hidden || isDeleted(it, deleted) }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Short-lived message shown in the Hub (mail errors, "Reply sent"). */
@@ -331,6 +339,24 @@ class HubController(
     }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
+    // --- "Select more": several items at once ---
+    private val picked = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Selected items that are still in the list. */
+    val selection: StateFlow<Set<String>> = combine(visible, picked) { list, keys ->
+        if (keys.isEmpty()) keys else list.mapNotNullTo(mutableSetOf()) { item -> item.key.takeIf { it in keys } }
+    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+    fun toggleSelected(item: HubItem) { picked.value = selection.value.let { if (item.key in it) it - item.key else it + item.key } }
+    fun selectAll() { picked.value = visible.value.mapTo(mutableSetOf()) { it.key } }
+    fun clearSelection() { picked.value = emptySet() }
+    private fun takeSelection(): List<HubItem> {
+        val keys = selection.value
+        clearSelection()
+        return visible.value.filter { it.key in keys }
+    }
+    fun deleteSelected() = deleteItems(takeSelection())
+    fun setSelectedRead(read: Boolean) = tryRun { takeSelection().forEach { markRead(it, read) } }
+
     fun openItem(item: HubItem, activityContext: android.content.Context) =
         scope.launch { repository.open(item, activityContext) }
 
@@ -401,24 +427,58 @@ class HubController(
 
     fun clear() = scope.launch { repository.clear() }
 
-    fun setRead(item: HubItem, read: Boolean) = tryRun {
+    fun setRead(item: HubItem, read: Boolean) = tryRun { markRead(item, read) }
+    private suspend fun markRead(item: HubItem, read: Boolean) {
         if (repository.isMail(item) && read) {
-            repository.conversationOf(item, items.value).forEach { repository.setRead(it, true) }
-        } else {
+            repository.conversationOf(item, items.value).filter { it.unread }.forEach { repository.setRead(it, true) }
+        } else if (item.unread == read) {
             repository.setRead(item, read)
         }
     }
 
-    fun deleteItem(item: HubItem) = tryRun {
-        if (repository.isMail(item)) {
-            val thread = repository.conversationOf(item, items.value)
-            val keys = thread.map { it.key }.toSet()
-            thread.forEach { repository.delete(it) }
-            if (readingKey.value in keys) closeReader()
-        } else {
-            repository.delete(item)
-            if (readingKey.value == item.key) closeReader()
+    // --- Delete, with a few seconds to undo: until then nothing changes on the mail server or in the notification shade ---
+    private var undoable: List<HubItem> = emptyList()
+    private var undoTimer: Job? = null
+
+    /** How many deleted items (conversations count once) Undo would bring back. */
+    val undoCount = MutableStateFlow(0)
+
+    fun deleteItem(item: HubItem) = deleteItems(listOf(item))
+
+    private fun deleteItems(list: List<HubItem>) {
+        finishDelete() // one undo at a time: the earlier one is final now
+        val all = list.flatMap { if (repository.isMail(it)) repository.conversationOf(it, items.value) else listOf(it) }.distinctBy { it.key }
+        if (all.isEmpty()) return
+        undoable = all
+        undoCount.value = list.size
+        deleting.value += all.associate { it.key to it.postedAt }
+        if (all.any { it.key == readingKey.value }) closeReader()
+        undoTimer = scope.launch { delay(UNDO_MS); finishDelete() }
+    }
+
+    fun undoDelete() {
+        undoTimer?.cancel()
+        deleting.value -= undoable.map { it.key }.toSet()
+        undoable = emptyList(); undoCount.value = 0
+    }
+
+    /** Really deletes what is waiting for an undo. */
+    private fun finishDelete() {
+        val batch = undoable.sortedBy { repository.isMail(it) } // notifications first: they don't need the network
+        undoable = emptyList(); undoCount.value = 0
+        if (batch.isEmpty()) return
+        scope.launch {
+            val gone = mutableSetOf<String>()
+            try {
+                for (item in batch) { repository.deleteIfUnchanged(item); gone += item.key }
+            } catch (e: Exception) {
+                message.value = problem(e)
+            }
+            deleting.value -= batch.map { it.key }.toSet() - gone // not deleted: back in the list
+            delay(1_000) // the list still holds the deleted rows for a moment
+            deleting.value -= gone
         }
+        undoTimer?.cancel()
     }
 
     fun markAllRead() = scope.launch { repository.markAllRead() }
@@ -505,6 +565,7 @@ class HubController(
 
     fun setMailHidePackage(account: MailAccount, pkg: String?) = mailAccounts.update(account.id) { it.copy(hidePackage = pkg) }
     fun setMailNotify(account: MailAccount, on: Boolean) = mailAccounts.update(account.id) { it.copy(notify = on) }
+    fun setMailSignature(account: MailAccount, text: String) = mailAccounts.update(account.id) { it.copy(signature = text.trim()) }
     fun syncAccountNow(account: MailAccount) = scope.launch { MailSync.sync(app, account) }
 
     // --- Agenda strip (upcoming events at the top of the Hub) ---
@@ -545,7 +606,11 @@ class HubController(
     /** The draft kept on the device (survives Back, Home and restarts) until sent or discarded. */
     val savedDraft = MutableStateFlow(ComposeDraft.decode(prefs.getString(KEY_DRAFT, null)))
     private var draftSave: Job? = null
-    fun updateDraft(draft: ComposeDraft) {
+    init { scope.launch { DraftFiles.prune(app, savedDraft.value?.attached.orEmpty()) } }
+
+    /** Typing in the compose screen. The files belong to the saved draft, not to the text fields. */
+    fun updateDraft(draft: ComposeDraft) = saveDraft(draft.copy(attached = savedDraft.value?.attached.orEmpty()))
+    private fun saveDraft(draft: ComposeDraft) {
         savedDraft.value = draft
         draftSave?.cancel()
         draftSave = scope.launch { delay(400); prefs.edit { putString(KEY_DRAFT, draft.encode()) } }
@@ -561,7 +626,8 @@ class HubController(
     private fun openCompose(draft: ComposeDraft) {
         val old = savedDraft.value
         if (old != null && old != draft && !old.isEmpty) message.value = "Your earlier draft was replaced"
-        composeDraft.value = draft; updateDraft(draft)
+        if (old != null) deleteFiles(old.attached - draft.attached.toSet())
+        composeDraft.value = draft; saveDraft(draft)
     }
 
     /** Back / Home: closes the screen, keeps the draft (unless nothing was written). */
@@ -571,7 +637,28 @@ class HubController(
     }
 
     fun discardCompose() { composeDraft.value = null; discardDraft() }
-    private fun discardDraft() { draftSave?.cancel(); savedDraft.value = null; prefs.edit { remove(KEY_DRAFT) } }
+    private fun discardDraft() {
+        draftSave?.cancel()
+        deleteFiles(savedDraft.value?.attached.orEmpty())
+        savedDraft.value = null
+        prefs.edit { remove(KEY_DRAFT) }
+    }
+    private fun deleteFiles(files: List<DraftFile>) { if (files.isNotEmpty()) scope.launch { DraftFiles.delete(files) } }
+
+    /** Files picked in the compose screen: copied in and added to the draft. */
+    fun attach(uris: List<Uri>) = tryRun {
+        for (uri in uris) {
+            val room = DraftFiles.MAX_TOTAL - savedDraft.value?.attached.orEmpty().sumOf { it.size }
+            val file = DraftFiles.add(app, uri, room)
+            val draft = savedDraft.value
+            if (draft == null) { DraftFiles.delete(listOf(file)); return@tryRun } // discarded meanwhile
+            saveDraft(draft.copy(attached = draft.attached + file))
+        }
+    }
+    fun detach(file: DraftFile) {
+        savedDraft.value?.let { saveDraft(it.copy(attached = it.attached - file)) }
+        deleteFiles(listOf(file))
+    }
 
     fun forward(item: HubItem) {
         val meta = MailMeta.decode(item.meta) ?: return
@@ -613,6 +700,7 @@ class HubController(
         if (composeSending.value) return@launch
         composeSending.value = true
         val opened = composeDraft.value
+        val files = savedDraft.value?.attached.orEmpty()
         val account = mailAccounts.get(draft.accountId)
         var result = Outbox.Result.SENT
         val ok = try {
@@ -625,6 +713,7 @@ class HubController(
                 OutgoingMail(
                     to = draft.to, cc = draft.cc, bcc = draft.bcc, subject = draft.subject, body = draft.body,
                     inReplyTo = draft.inReplyTo, references = draft.references, threadId = draft.threadId,
+                    attachments = files.map { OutgoingFile(File(it.path), it.name, it.mimeType) },
                 ),
                 original,
             )
@@ -634,7 +723,7 @@ class HubController(
         }
         if (ok) {
             message.value = sentMessage(result, if (draft.inReplyTo != null) "Reply" else "Mail")
-            if ((opened != null && composeDraft.value === opened) || (composeDraft.value == null && savedDraft.value == draft)) {
+            if ((opened != null && composeDraft.value === opened) || (composeDraft.value == null && savedDraft.value == draft.copy(attached = files))) {
                 discardCompose()
             }
         }
@@ -711,7 +800,7 @@ class HubController(
         refreshOutbox()
         mailWatch = scope.launch {
             mailAccounts.accounts
-                .map { list -> list.map { it.copy(lastSync = 0, error = null, window = 0, hasOlder = false, generation = null, notify = true) } }
+                .map { list -> list.map { it.copy(lastSync = 0, error = null, window = 0, hasOlder = false, generation = null, notify = true, signature = "") } }
                 .distinctUntilChanged()
                 .collectLatest { list ->
                     coroutineScope { list.forEach { a -> launch { MailSync.watch(app, a) } } }
@@ -719,10 +808,15 @@ class HubController(
         }
     }
 
-    fun stopMailWatch() { mailWatch?.cancel(); mailWatch = null }
+    /** The launcher left the screen: no more live mail, and no Undo button to press. */
+    fun stopMailWatch() { mailWatch?.cancel(); mailWatch = null; finishDelete() }
     private fun appInstalled(pkg: String) = runCatching { app.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     companion object {
+        const val UNDO_MS = 5_000L
+
+        /** A newer message in a deleted chat brings it back. */
+        internal fun isDeleted(item: HubItem, deleted: Map<String, Long>) = deleted[item.key]?.let { item.postedAt <= it } == true
         const val OUTLOOK_APP = "com.microsoft.office.outlook"
         const val GMAIL_APP = "com.google.android.gm"
         private const val KEY_DRAFT = "mail_draft"

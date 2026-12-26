@@ -1,5 +1,7 @@
 package dev.example.bbdroid.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +33,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.example.bbdroid.data.mail.DraftFile
 import dev.example.bbdroid.ui.components.ActionItem
+import dev.example.bbdroid.ui.components.BBIcon
 import dev.example.bbdroid.ui.components.BBIcons
 import dev.example.bbdroid.ui.components.BBTextField
 import dev.example.bbdroid.ui.components.IconAction
@@ -55,27 +59,34 @@ data class ComposeDraft(
     val inReplyTo: String? = null,
     val references: String? = null,
     val threadId: String? = null,
+    /** Files picked on the phone. */
+    val attached: List<DraftFile> = emptyList(),
 ) {
     val title get() = when {
         forwardKey != null -> "Forward"
         inReplyTo != null -> "Reply all"
         else -> "New email"
     }
-    val isEmpty get() = to.isBlank() && cc.isBlank() && bcc.isBlank() && body.isBlank() && subject.isBlank()
+    val isEmpty get() = to.isBlank() && cc.isBlank() && bcc.isBlank() && body.isBlank() && subject.isBlank() && attached.isEmpty()
 
     fun encode(): String = org.json.JSONObject().put("acct", accountId).put("to", to).put("subject", subject).put("body", body)
         .put("fwd", forwardKey ?: "").put("files", org.json.JSONArray(forwardedFiles)).put("cc", cc).put("bcc", bcc)
-        .put("irt", inReplyTo ?: "").put("refs", references ?: "").put("thread", threadId ?: "").toString()
+        .put("irt", inReplyTo ?: "").put("refs", references ?: "").put("thread", threadId ?: "")
+        .put("attached", org.json.JSONArray(attached.map { org.json.JSONObject().put("path", it.path).put("name", it.name).put("mime", it.mimeType).put("size", it.size) }))
+        .toString()
 
     companion object {
         fun decode(json: String?): ComposeDraft? = if (json.isNullOrBlank()) null else runCatching {
             val o = org.json.JSONObject(json)
             val files = o.optJSONArray("files")
+            val attached = o.optJSONArray("attached")
             ComposeDraft(
                 o.getString("acct"), o.optString("to"), o.optString("subject"), o.optString("body"),
                 o.optString("fwd").ifBlank { null }, if (files == null) emptyList() else (0 until files.length()).map { files.getString(it) },
                 o.optString("cc"), o.optString("bcc"),
                 o.optString("irt").ifBlank { null }, o.optString("refs").ifBlank { null }, o.optString("thread").ifBlank { null },
+                if (attached == null) emptyList() else (0 until attached.length()).map { attached.getJSONObject(it) }
+                    .map { DraftFile(it.getString("path"), it.getString("name"), it.getString("mime"), it.optLong("size")) },
             )
         }.getOrNull()
     }
@@ -96,6 +107,7 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
     var subject by rememberSaveable { mutableStateOf(draft.subject) }
     var body by rememberSaveable { mutableStateOf(draft.body) }
     val sending = ui.mail.composeSending
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) ui.mail.onAttach(it) }
     val current = { draft.copy(accountId = from, to = to, cc = cc, bcc = bcc, subject = subject, body = body) }
     // Autosave (the ViewModel debounces the writes).
     LaunchedEffect(from, to, cc, bcc, subject, body) { ui.mail.onDraftChange(current()) }
@@ -150,6 +162,20 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 singleLine = false, minLines = 8,
             )
+            if (accounts.firstOrNull { it.id == from }?.signature?.isNotBlank() == true) {
+                Text("Your signature is added when you send.", color = BB.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            ui.mail.attached.forEach { file ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BBIcon(BBIcons.attach, null, tint = BB.Accent, size = 16.dp)
+                    Text(
+                        "${file.name}  (${android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, file.size)})",
+                        color = BB.Text, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+                        modifier = Modifier.weight(1f).padding(start = 10.dp),
+                    )
+                    IconAction(BBIcons.close, "Remove ${file.name}", tint = BB.Muted, size = 14.dp) { if (!sending) ui.mail.onDetach(file) }
+                }
+            }
             if (draft.forwardedFiles.isNotEmpty()) {
                 Text(
                     "Attached: ${draft.forwardedFiles.joinToString()}",
@@ -164,8 +190,9 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
                 if (sending) return@ActionItem
                 ui.mail.onSendCompose(current()) { }
             }
-            // A mailto: hand-off can't carry the forwarded attachments, so it is only offered without them.
-            if (draft.forwardedFiles.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.mail.onComposeInApp(current()) }
+            ActionItem(BBIcons.attach, "Attach", mod) { if (!sending) runCatching { picker.launch(arrayOf("*/*")) } }
+            // A mailto: hand-off can't carry attachments, so it is only offered without them.
+            if (draft.forwardedFiles.isEmpty() && ui.mail.attached.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.mail.onComposeInApp(current()) }
             ActionItem(BBIcons.delete, "Discard", mod) { ui.mail.onDiscardCompose() }
         }
     }

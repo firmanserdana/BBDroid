@@ -111,4 +111,16 @@ class MailAndSecurityInstrumentedTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun draftKeepsItsFiles() {
+        val draft = ComposeDraft("acct", to = "a@b.c", attached = listOf(DraftFile("/data/x/a.pdf", "a.pdf", "application/pdf", 12)))
+        assertEquals(draft, ComposeDraft.decode(draft.encode()))
+        assertFalse(ComposeDraft("acct", attached = draft.attached).isEmpty)
+        assertTrue(ComposeDraft.decode("""{"acct":"old"}""")!!.isEmpty) // saved before files existed
+    }
+
+    @Test fun accountKeepsItsSignature() {
+        val account = MailAccount(type = MailType.IMAP, email = "me@example.com", signature = "Ann\nLondon")
+        assertEquals("Ann\nLondon", MailAccount.fromJson(account.toJson()).signature)
+    }
 }

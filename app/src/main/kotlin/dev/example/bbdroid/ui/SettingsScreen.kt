@@ -471,6 +471,18 @@ private fun AccountRow(account: MailAccount, mailApps: List<String>, viewModel: 
             Choice("Off", !account.notify) { viewModel.hub.setMailNotify(account, false) }
         }
     }
+    var signature by remember(account.id) { mutableStateOf(account.signature) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Signature", color = BB.Text, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            dev.example.bbdroid.ui.components.BBTextField(
+                signature, { signature = it }, "Added under mail you send", Modifier.weight(1f), singleLine = false, minLines = 2,
+            )
+            if (signature != account.signature) {
+                Text("Save", color = BB.Accent, fontSize = 14.sp, modifier = Modifier.clickable { viewModel.hub.setMailSignature(account, signature) }.padding(12.dp))
+            }
+        }
+    }
     if (mailApps.isNotEmpty()) {
         Option("Hide notifications from", "So the same email doesn't show twice in the Hub.") {
             Choice("None", account.hidePackage == null) { viewModel.hub.setMailHidePackage(account, null) }

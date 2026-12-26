@@ -38,6 +38,8 @@ data class MailAccount(
     val generation: String? = null,
     /** Post a notification for new mail. Off when a linked mail app ([hidePackage]) already notifies. */
     val notify: Boolean = true,
+    /** Added under every mail sent from this account; blank for none. */
+    val signature: String = "",
 ) {
     /** Hub "package" for this account's items, so the account rail groups them like an app. */
     val hubPackage get() = PREFIX + id
@@ -49,7 +51,7 @@ data class MailAccount(
         .put("smtpHost", smtpHost).put("smtpPort", smtpPort).put("smtpSecurity", smtpSecurity.name)
         .put("username", username).put("hidePackage", hidePackage ?: "").put("lastSync", lastSync).put("error", error ?: "")
         .put("window", window).put("hasOlder", hasOlder)
-        .put("generation", generation ?: "").put("notify", notify)
+        .put("generation", generation ?: "").put("notify", notify).put("signature", signature)
 
     companion object {
         const val PREFIX = "mail:"
@@ -69,6 +71,7 @@ data class MailAccount(
             lastSync = o.optLong("lastSync"), error = o.optString("error").ifBlank { null },
             window = o.optInt("window", DEFAULT_WINDOW), hasOlder = o.optBoolean("hasOlder", true),
             generation = o.optString("generation").ifBlank { null }, notify = o.optBoolean("notify", true),
+            signature = o.optString("signature"),
         )
 
         /**
