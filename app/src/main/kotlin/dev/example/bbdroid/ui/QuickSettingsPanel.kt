@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.example.bbdroid.data.QsState
+import dev.example.bbdroid.domain.QsTileId
 import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -53,6 +54,7 @@ import java.util.Date
 @androidx.compose.runtime.Stable
 class QsUi(
     val state: QsState,
+    val tiles: List<QsTileId> = QsTileId.DEFAULT_ORDER,
     val onTorch: (Boolean) -> Unit,
     val onAutoRotate: (Boolean) -> Unit,
     val onDnd: (Boolean) -> Unit,
@@ -83,23 +85,13 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
         Header(s)
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(BBIcons.wifi, "Wi-Fi", s.wifiOn) { ui.onOpen(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) }
-                Tile(BBIcons.bluetooth, "Bluetooth", s.bluetoothOn) { ui.onOpen(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                Tile(BBIcons.airplane, "Airplane", s.airplaneOn) { ui.onOpen(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) }
-                Tile(BBIcons.flashlight, "Flashlight", s.torchOn, enabled = s.torchAvailable, status = if (s.torchAvailable) null else "None") {
-                    ui.onTorch(!s.torchOn)
+            ui.tiles.chunked(4).forEach { rowTiles ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowTiles.forEach { tileId ->
+                        RenderQsTile(tileId, s, ui)
+                    }
+                    repeat(4 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(BBIcons.rotate, "Rotation", s.autoRotate.takeIf { s.canWriteSettings }, status = if (s.canWriteSettings) null else "Allow") {
-                    if (s.canWriteSettings) ui.onAutoRotate(!s.autoRotate) else ui.onGrantWriteSettings()
-                }
-                Tile(BBIcons.dnd, "Do not disturb", s.dndOn.takeIf { s.canControlDnd }, status = if (s.canControlDnd) null else "Settings") {
-                    if (s.canControlDnd) ui.onDnd(!s.dndOn) else ui.onOpen(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS))
-                }
-                Tile(BBIcons.volume, "Volume", null) { ui.onOpen(Intent(Settings.Panel.ACTION_VOLUME)) }
-                Tile(BBIcons.settings, "Settings", null) { ui.onOpen(Intent(Settings.ACTION_SETTINGS)) }
             }
         }
         BrightnessRow(ui)
@@ -108,6 +100,54 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().height(28.dp).clickable(onClick = ui.onClose).semantics { contentDescription = "Close quick settings" },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(width = 40.dp, height = 4.dp).background(BB.Muted, PillShape)) }
+    }
+}
+
+@Composable
+private fun RowScope.RenderQsTile(tileId: QsTileId, s: QsState, ui: QsUi) {
+    when (tileId) {
+        QsTileId.WIFI -> Tile(BBIcons.wifi, "Wi-Fi", s.wifiOn) {
+            ui.onOpen(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+        }
+        QsTileId.BLUETOOTH -> Tile(BBIcons.bluetooth, "Bluetooth", s.bluetoothOn) {
+            ui.onOpen(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        }
+        QsTileId.AIRPLANE -> Tile(BBIcons.airplane, "Airplane", s.airplaneOn) {
+            ui.onOpen(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+        }
+        QsTileId.FLASHLIGHT -> Tile(
+            BBIcons.flashlight, "Flashlight", s.torchOn,
+            enabled = s.torchAvailable,
+            status = if (s.torchAvailable) null else "None",
+        ) { ui.onTorch(!s.torchOn) }
+        QsTileId.ROTATION -> Tile(
+            BBIcons.rotate, "Rotation", s.autoRotate.takeIf { s.canWriteSettings },
+            status = if (s.canWriteSettings) null else "Allow",
+        ) {
+            if (s.canWriteSettings) ui.onAutoRotate(!s.autoRotate) else ui.onGrantWriteSettings()
+        }
+        QsTileId.DND -> Tile(
+            BBIcons.dnd, "Do not disturb", s.dndOn.takeIf { s.canControlDnd },
+            status = if (s.canControlDnd) null else "Settings",
+        ) {
+            if (s.canControlDnd) ui.onDnd(!s.dndOn) else ui.onOpen(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS))
+        }
+        QsTileId.VOLUME -> Tile(BBIcons.volume, "Volume", null) {
+            ui.onOpen(Intent(Settings.Panel.ACTION_VOLUME))
+        }
+        QsTileId.SETTINGS -> Tile(BBIcons.settings, "Settings", null) {
+            ui.onOpen(Intent(Settings.ACTION_SETTINGS))
+        }
+        QsTileId.HOTSPOT -> Tile(BBIcons.wifi, "Hotspot", null) {
+            ui.onOpen(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+        }
+        QsTileId.DISPLAY -> Tile(BBIcons.brightness, "Display", null) {
+            ui.onOpen(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+        }
+        QsTileId.BATTERY -> Tile(
+            BBIcons.settings, "Battery", null,
+            status = if (s.batteryPercent >= 0) "${s.batteryPercent}%" else "Open",
+        ) { ui.onOpen(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
     }
 }
 

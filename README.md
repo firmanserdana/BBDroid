@@ -29,17 +29,17 @@ Icon set ([Subway](https://github.com/pixle/subway) by Mariusz Ostrowski, CC BY 
 ## How it works
 Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 
-- **Active Frames:** live widgets you pin, plus cards for recently opened apps (with real `TaskSnapshot` window previews via Shizuku or the `priv-app` module, or icon/Hub cards on plain no-root installs).
+- **Active Frames:** live widgets you pin, a live **Now Playing / Media** frame (via `MediaSessionManager` when Notification Access is on, with album art and playback controls), plus cards for recently opened apps (real `TaskSnapshot` window previews via Shizuku or the `priv-app` module, or icon/Hub cards on plain no-root installs).
   Every frame is a BB10-style card with a title strip; app frames show the app's latest Hub message and unread count.
-  Widgets are drawn in a dark theme with BBDroid's cyan palette instead of stock Material You colours.
+  Widgets are drawn in a dark theme with BBDroid's accent palette instead of stock Material You colours.
   The grid adapts automatically for tall phones, compact/square screens (like the Unihertz Titan 2 Elite), and landscape.
-  Long-press to edit: add widgets, reorder (◀ ▶), remove (✕), or **Close all** app frames.
-- **App grid:** adaptive paged grid (4×5 on tall phones, 4×3/4×4 on compact/square displays, 6×3 in landscape) with BB10-style glass tiles.
-  Long-press any app to **Pin to top**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
-  Supports hardware keyboard shortcuts: type-to-search, `Ctrl+H` for Hub, `Escape` to dismiss/go home, and `DPAD` left/right to switch pages.
-- **Bottom bar:** Phone, Search, Camera. Search finds apps, then contacts (asks for permission), then offers a web search.
-- **Quick settings:** pull down from just below the status bar. Flashlight, Do not disturb, auto-rotate and brightness switch directly;
-  Wi-Fi, Bluetooth and airplane mode open the system panel (Android doesn't let normal apps toggle them).
+  Long-press to edit: add widgets, **pin favorite frames**, reorder (◀ ▶), swipe up to close or tap ✕, or **Close all** unpinned app frames.
+- **App grid:** adaptive paged grid (with optional `4×5`, `4×6`, `5×5` density override and **A–Z / Most used** sorting) featuring frosted glass tiles, **BB10 folders** (2×2 preview, inline sheet, rename/delete), and live **unread accent badges** fed by the Hub.
+  Long-press any app to **Pin to top**, **Add to folder…**, **Assign shortcut key…**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
+  Supports hardware keyboard shortcuts: type-to-search, **Speed-Dial (`Alt` or long-press `A–Z`)**, `Ctrl+H` for Hub, `Escape` to dismiss/go home, and `DPAD` left/right to switch pages.
+- **Bottom bar & Search:** Phone, Search, Camera. Search finds apps, contacts, web search, and **Instant Actions** (inline calculator like `25*4`, `call`, `mail`, and quick toggles like `torch`, `dnd`, `wifi`, `bt`, `settings`).
+- **Quick settings:** pull down from just below the status bar (customizable tile visibility & order in Settings > Quick settings). Flashlight, Do not disturb, auto-rotate and brightness switch directly;
+  Wi-Fi, Bluetooth, hotspot, display, battery and airplane mode open the matching system panel.
 - **Hub:** one list of your notifications, newest first, grouped by day. Account rail on the left (per app, unread counts),
   filters (All / Messages / Mail / Other). Inline **Reply** where the app supports it;
   long-press for Mark read/unread and Delete. **Tap an item to read it inside the Hub** (BB10-style): the full text, or the
@@ -57,18 +57,17 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   [gmail-api-setup](docs/runbooks/gmail-api-setup.md), [microsoft-mail-setup](docs/runbooks/microsoft-mail-setup.md).
   Passwords and tokens are encrypted with an Android Keystore key and excluded from backups. New mail arrives instantly
   while the launcher is on screen (IMAP IDLE), and every 15 minutes in the background.
-- **BB10 Hub extras:** **Priority Hub** (long-press a sender > Priority; a Priority tab lists only them), **search** across
-  the Hub, **contact photos** for senders in your Contacts, and an **upcoming events** strip from your calendars.
+- **BB10 Hub extras:** **Priority Hub** (long-press a sender > Priority; a Priority tab lists only them), **Unread** tab, **Saved filter views** (`+ Save`), **Snooze** (`1 hour` / `Tonight` / `Tomorrow` via `WorkManager`), configurable left-to-right **row swipe action** (Mark read / Snooze 1h / Delete), **search** across the Hub, **contact photos** for senders in your Contacts, and an **upcoming events** strip from your calendars.
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
-  Release past 40% to open it, or let go to spring back. A left-edge drag does the same.
-- **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days) and Clear Hub;
-  permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; credits.
+  Release past 40% to open it, or let go to spring back. A left-edge drag does the same, and with the `priv-app` module a **system-wide bottom-up-then-right Peek** overlay works from inside any app.
+- **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days), swipe action and Clear Hub; Quick Settings tiles; permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; **Check for updates** (GitHub Releases); credits.
 - **Corners** (Settings > Look): Square (classic BB10), Soft or Round presets, or any radius from 2 to 32 dp with the slider;
   frames, tiles, buttons, fields and icon tiles follow in proportion. Soft shadows can be turned off.
-- **Look & Transparency** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
+- **Look, Blur, Accent & Transparency** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
+  custom **accent colour** (BB Cyan, Emerald, Amber, Crimson, Violet, or Android 12+ System Dynamic Colour), optional **backdrop blur**,
   and **Wallpaper behind Home** with independent **transparency controls** (0–100% sliders) for **App Grid & Bar**, **Active Frames**, and **Hub**,
   plus one-tap **Solid / Glass / Clear** presets (saved in layout backups). Apps keep readable frosted glass tiles and shadowed labels over bright wallpapers,
-  and turning wallpaper off restores the classic opaque dark BB10 theme. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
+  and turning transparency to 0% or wallpaper off restores the classic opaque dark BB10 theme. Apps zoom open from the tile or frame you tap; Peek gives a light haptic tick at the open point.
 - **Gestures:** swipe up on the bottom bar returns to Frames; Home returns to Frames (or apps if none). Full map and the
   Samsung settings that conflict: [`docs/GESTURES.md`](docs/GESTURES.md).
 

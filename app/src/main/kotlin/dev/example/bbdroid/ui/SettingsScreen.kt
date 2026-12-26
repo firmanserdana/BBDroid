@@ -73,6 +73,14 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
     val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
+    val systemPeek by viewModel.systemPeek.collectAsStateWithLifecycle()
+    val accentId by viewModel.accentId.collectAsStateWithLifecycle()
+    val blurRadius by viewModel.blurRadius.collectAsStateWithLifecycle()
+    val gridDensity by viewModel.gridDensity.collectAsStateWithLifecycle()
+    val appSortMode by viewModel.appSortMode.collectAsStateWithLifecycle()
+    val qsTiles by viewModel.qsTiles.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val checkingUpdate by viewModel.checkingUpdate.collectAsStateWithLifecycle()
     val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
     val allApps by viewModel.apps.collectAsStateWithLifecycle()
     val hub = viewModel.hub
@@ -189,6 +197,26 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                 TransparencySliderRow("App Grid", launcherTransparency, viewModel::setLauncherTransparency)
                 TransparencySliderRow("Frames", framesTransparency, viewModel::setFramesTransparency)
                 TransparencySliderRow("Hub", hubTransparency, viewModel::setHubTransparency)
+                Option("Backdrop blur", "Android 12+ cross-window blur behind Home (where supported by your ROM).") {
+                    listOf("Off" to 0, "Soft" to 24, "Strong" to 56).forEach { (label, r) ->
+                        Choice(label, blurRadius == r) { viewModel.setBlurRadius(r) }
+                    }
+                }
+            }
+            Option("Accent colour", "Highlight colour for badges, active tabs, and controls.") {
+                dev.example.bbdroid.ui.theme.BBAccent.entries.forEach { a ->
+                    Choice(a.label, accentId == a.id) { viewModel.setAccent(a) }
+                }
+            }
+            Option("Grid size", "Auto adapts for tall phones, square screens, and landscape.") {
+                dev.example.bbdroid.domain.GridDensity.entries.forEach { d ->
+                    Choice(d.label, gridDensity == d) { viewModel.setGridDensity(d) }
+                }
+            }
+            Option("App sort order", "Pinned apps and folders always stay at the top.") {
+                dev.example.bbdroid.domain.AppSortMode.entries.forEach { m ->
+                    Choice(m.label, appSortMode == m) { viewModel.setAppSortMode(m) }
+                }
             }
 
             Option("Corners", "Square is classic BB10; Soft and Round are more modern. Frames, tiles, buttons and icons follow.") {
@@ -229,6 +257,12 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             }
             Option("Keep history for", "Older Hub items are removed. Everything stays on this phone.") {
                 HubSettings.RETENTION_CHOICES.forEach { days -> Choice("$days days", retention == days) { hub.setRetentionDays(days) } }
+            }
+            val hubSwipeAction by hub.swipeAction.collectAsStateWithLifecycle()
+            Option("Swipe right on Hub row", "Left-to-right action (right-to-left stays reserved for paging).") {
+                HubSwipeAction.entries.forEach { a ->
+                    Choice(a.label, hubSwipeAction == a) { hub.setSwipeAction(a) }
+                }
             }
             val showAgenda by hub.showAgenda.collectAsStateWithLifecycle()
             Option("Upcoming events", "Your next meetings above the messages, from the calendars on this phone (needs calendar access).") {
@@ -307,10 +341,38 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Link("Save layout…") { save.launch("bbdroid-layout.json") }
             Link("Restore layout…") { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
 
+            Section("Quick settings")
+            Option("Visible tiles", "Tap a tile to show or hide it in the pull-down panel.") {
+                dev.example.bbdroid.domain.QsTileId.entries.forEach { tile ->
+                    Choice(tile.label, tile in qsTiles) { viewModel.toggleQsTile(tile) }
+                }
+            }
+            if (qsTiles.size > 1) {
+                Option("Tile order", "Reorder active Quick Settings tiles.") {}
+                qsTiles.forEachIndexed { idx, tile ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${idx + 1}. ${tile.label}", color = BB.TextIcon, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        IconAction(BBIcons.left, "Move ${tile.label} earlier", tint = if (idx > 0) BB.Accent else BB.Muted, size = 16.dp) {
+                            viewModel.moveQsTile(tile, -1)
+                        }
+                        IconAction(BBIcons.right, "Move ${tile.label} later", tint = if (idx < qsTiles.lastIndex) BB.Accent else BB.Muted, size = 16.dp) {
+                            viewModel.moveQsTile(tile, 1)
+                        }
+                    }
+                }
+            }
+
             Section("Gestures")
             Option("Swipe up on Active Frames", "Jump to Apps when swiping up while already on Active Frames.") {
                 Choice("Stay on Frames", !swipeUpToApps) { viewModel.setSwipeUpToApps(false) }
                 Choice("Open Apps", swipeUpToApps) { viewModel.setSwipeUpToApps(true) }
+            }
+            Option("System-wide Peek (priv-app)", "Swipe up from bottom then right inside any app to peek at the Hub.") {
+                Choice("On", systemPeek) { viewModel.setSystemPeek(true) }
+                Choice("Off", !systemPeek) { viewModel.setSystemPeek(false) }
             }
             Text(
                 "Pull down below the status bar: quick settings. Swipe up on the bottom bar: back to Frames. " +
@@ -320,6 +382,21 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
 
             Section("About")
             Status("BBDroid ${BuildConfig.VERSION_NAME}")
+            Link(if (checkingUpdate) "Checking GitHub Releases…" else "Check for updates") {
+                viewModel.checkForUpdates(BuildConfig.VERSION_NAME)
+            }
+            updateState?.let { res ->
+                when (res) {
+                    is dev.example.bbdroid.data.UpdateCheckResult.UpToDate ->
+                        Status("You're up to date (v${res.current}).")
+                    is dev.example.bbdroid.data.UpdateCheckResult.Available ->
+                        Link("Update available: ${res.tag} — open release") {
+                            context.startSafely(Intent(Intent.ACTION_VIEW, res.url.toUri()))
+                        }
+                    is dev.example.bbdroid.data.UpdateCheckResult.Error ->
+                        Status("Update check failed: ${res.message}")
+                }
+            }
             Text(
                 "Icons: Subway icon set by Mariusz Ostrowski, licensed CC BY 4.0 (converted and tinted). " +
                     "BBDroid is not affiliated with BlackBerry Limited.",

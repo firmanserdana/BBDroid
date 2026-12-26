@@ -1,0 +1,20 @@
+# Curated ART Baseline Profile for BBDroid startup and hot paths.
+Ldev/example/bbdroid/ui/HomeActivity;
+HSPLdev/example/bbdroid/ui/HomeActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLdev/example/bbdroid/ui/HomeActivity;->onResume()V
+Ldev/example/bbdroid/ui/HomeViewModel;
+Ldev/example/bbdroid/ui/HubController;
+Ldev/example/bbdroid/ui/HomeScreenKt;
+Ldev/example/bbdroid/ui/HomeComponentsKt;
+Ldev/example/bbdroid/ui/FramesPageKt;
+Ldev/example/bbdroid/ui/HubPageKt;
+Ldev/example/bbdroid/ui/theme/BB;
+Ldev/example/bbdroid/ui/theme/BBShapes;
+Ldev/example/bbdroid/ui/theme/BBTransparency;
+Ldev/example/bbdroid/data/AppRepository;
+Ldev/example/bbdroid/data/RecentsRepository;
+Ldev/example/bbdroid/domain/AppGridOrder;
+Ldev/example/bbdroid/domain/GridSpec;
+Ldev/example/bbdroid/domain/HomePages;
+Ldev/example/bbdroid/quickstep/BottomGestureDetector;
+Ldev/example/bbdroid/quickstep/QuickstepService;

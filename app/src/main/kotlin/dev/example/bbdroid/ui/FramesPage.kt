@@ -23,6 +23,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import dev.example.bbdroid.data.MediaFrameState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,12 +102,25 @@ fun FramesPage(
     onOpenPicker: () -> Unit,
     onOpenSettings: () -> Unit,
     onCloseAll: () -> Unit = {},
+    pinnedPackages: Set<String> = emptySet(),
+    onTogglePinFrame: (String) -> Unit = {},
+    mediaFrame: MediaFrameState? = null,
+    onMediaPlayPause: () -> Unit = {},
+    onMediaNext: () -> Unit = {},
+    onMediaPrev: () -> Unit = {},
+    onMediaOpen: () -> Unit = {},
     frameColumns: Int = 2,
     frameAspectRatio: Float = 0.62f,
     hubSummary: (String) -> FrameHub?,
 ) {
     val enterEdit = remember(onEdit) { { onEdit(true) } }
-    val hasAppFrames = recentFrames.isNotEmpty() || frames.isNotEmpty()
+    val sortedRecents = remember(recentFrames, pinnedPackages) {
+        recentFrames.sortedByDescending { it.packageName in pinnedPackages }
+    }
+    val sortedFrames = remember(frames, pinnedPackages) {
+        frames.sortedByDescending { it.packageName in pinnedPackages }
+    }
+    val hasAppFrames = sortedRecents.isNotEmpty() || sortedFrames.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         if (editMode) {
             EditBar(
@@ -112,7 +132,7 @@ fun FramesPage(
             )
         }
 
-        if (widgetIds.isEmpty() && frames.isEmpty() && recentFrames.isEmpty() && !editMode) {
+        if (widgetIds.isEmpty() && sortedFrames.isEmpty() && sortedRecents.isEmpty() && mediaFrame == null && !editMode) {
             val t = LocalBBTransparency.current
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onLongPress = { enterEdit() }) }.padding(32.dp),
@@ -141,6 +161,23 @@ fun FramesPage(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (mediaFrame != null) {
+                item(
+                    key = "media_now_playing",
+                    span = { GridItemSpan(frameColumns) },
+                    contentType = { "media" },
+                ) {
+                    MediaFrameCard(
+                        media = mediaFrame,
+                        editMode = editMode,
+                        onPlayPause = onMediaPlayPause,
+                        onNext = onMediaNext,
+                        onPrev = onMediaPrev,
+                        onOpen = onMediaOpen,
+                        onLongPress = enterEdit,
+                    )
+                }
+            }
             items(
                 widgetIds,
                 key = { "w$it" },
@@ -149,16 +186,43 @@ fun FramesPage(
             ) { id ->
                 WidgetFrame(id, widgets, editMode, enterEdit, onRemoveWidget, onMoveWidget)
             }
-            if (recentFrames.isNotEmpty()) {
-                items(recentFrames, key = { "r${it.taskId}" }, contentType = { "recent" }) { recent ->
+            if (sortedRecents.isNotEmpty()) {
+                items(sortedRecents, key = { "r${it.taskId}" }, contentType = { "recent" }) { recent ->
+                    val pinned = recent.packageName in pinnedPackages
                     Box(Modifier.animateItem()) {
-                        RecentFrameCard(recent, hubSummary(recent.packageName), editMode, frameAspectRatio, onOpenRecent, onCloseRecent, enterEdit)
+                        SwipeToCloseFrame(enabled = editMode && !pinned, onClose = { onCloseRecent(recent) }) {
+                            RecentFrameCard(
+                                recent,
+                                hubSummary(recent.packageName),
+                                editMode,
+                                pinned,
+                                frameAspectRatio,
+                                onOpenRecent,
+                                onCloseRecent,
+                                { onTogglePinFrame(recent.packageName) },
+                                enterEdit,
+                            )
+                        }
                     }
                 }
             } else {
-                items(frames, key = { "a${it.key}" }, contentType = { "app" }) { app ->
+                items(sortedFrames, key = { "a${it.key}" }, contentType = { "app" }) { app ->
+                    val pinned = app.packageName in pinnedPackages
                     Box(Modifier.animateItem()) {
-                        AppFrameCard(app, apps, hubSummary(app.packageName), editMode, frameAspectRatio, onOpen, onClose, enterEdit)
+                        SwipeToCloseFrame(enabled = editMode && !pinned, onClose = { onClose(app) }) {
+                            AppFrameCard(
+                                app,
+                                apps,
+                                hubSummary(app.packageName),
+                                editMode,
+                                pinned,
+                                frameAspectRatio,
+                                onOpen,
+                                onClose,
+                                { onTogglePinFrame(app.packageName) },
+                                enterEdit,
+                            )
+                        }
                     }
                 }
             }
@@ -336,6 +400,108 @@ private fun WidgetFrame(
     }
 }
 
+@Composable
+private fun SwipeToCloseFrame(enabled: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val thresholdPx = remember(density) { with(density) { 72.dp.toPx() } }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+    var crossed by remember { mutableFloatStateOf(0f) }
+    Box(
+        Modifier
+            .graphicsLayer {
+                translationY = offsetY
+                alpha = (1f - (kotlin.math.abs(offsetY) / (thresholdPx * 1.6f))).coerceIn(0.35f, 1f)
+            }
+            .pointerInput(enabled) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (kotlin.math.abs(offsetY) >= thresholdPx) onClose()
+                        offsetY = 0f
+                        crossed = 0f
+                    },
+                    onDragCancel = {
+                        offsetY = 0f
+                        crossed = 0f
+                    },
+                    onVerticalDrag = { _, dy ->
+                        offsetY = (offsetY + dy).coerceIn(-thresholdPx * 1.8f, 0f)
+                        val nowCrossed = if (-offsetY >= thresholdPx) 1f else 0f
+                        if (nowCrossed != crossed) {
+                            crossed = nowCrossed
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        }
+                    },
+                )
+            },
+    ) { content() }
+}
+
+@Composable
+private fun MediaFrameCard(
+    media: MediaFrameState,
+    editMode: Boolean,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    FrameShell(
+        title = "${media.appLabel} · Now Playing",
+        editMode = editMode,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(148.dp)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+    ) {
+        media.artwork?.let { art ->
+            Image(
+                bitmap = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.28f },
+            )
+        }
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            media.artwork?.let { art ->
+                Image(
+                    bitmap = art,
+                    contentDescription = "Album art",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(64.dp).clip(LocalBBShapes.current.control),
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(media.title, color = BB.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (media.artist.isNotBlank()) {
+                    Text(media.artist, color = BB.TextIcon, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            IconAction(BBIcons.left, "Previous", tint = BB.Text, size = 18.dp, onClick = onPrev)
+            Text(
+                if (media.isPlaying) "❚❚" else "▶",
+                color = BB.Accent,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clickable(onClick = onPlayPause)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .semantics { contentDescription = if (media.isPlaying) "Pause" else "Play" },
+            )
+            IconAction(BBIcons.right, "Next", tint = BB.Text, size = 18.dp, onClick = onNext)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppFrameCard(
@@ -343,9 +509,11 @@ private fun AppFrameCard(
     repository: AppRepository,
     hub: FrameHub?,
     editMode: Boolean,
+    isPinned: Boolean,
     aspectRatio: Float,
     onOpen: (AppEntry) -> Unit,
     onClose: (AppEntry) -> Unit,
+    onTogglePin: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val tracker = rememberLaunchTracker()
@@ -362,7 +530,18 @@ private fun AppFrameCard(
                 onClickLabel = "Open ${app.label}",
                 onLongClickLabel = "Edit frames",
             ),
-        trailing = { IconAction(BBIcons.close, "Close ${app.label}", tint = BB.TextIcon, size = 13.dp) { onClose(app) } },
+        trailing = {
+            if (editMode || isPinned) {
+                IconAction(
+                    BBIcons.star,
+                    if (isPinned) "Unpin ${app.label}" else "Pin ${app.label}",
+                    tint = if (isPinned) BB.Accent else BB.Muted,
+                    size = 13.dp,
+                    onClick = onTogglePin,
+                )
+            }
+            IconAction(BBIcons.close, "Close ${app.label}", tint = BB.TextIcon, size = 13.dp) { onClose(app) }
+        },
     ) {
         if (hub == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppIconImage(app, repository, 52.dp) }
@@ -384,9 +563,11 @@ private fun RecentFrameCard(
     frame: RecentFrame,
     hub: FrameHub?,
     editMode: Boolean,
+    isPinned: Boolean,
     aspectRatio: Float,
     onOpen: (RecentFrame) -> Unit,
     onClose: (RecentFrame) -> Unit,
+    onTogglePin: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val tracker = rememberLaunchTracker()
@@ -403,7 +584,18 @@ private fun RecentFrameCard(
                 onClickLabel = "Open ${frame.label}",
                 onLongClickLabel = "Edit frames",
             ),
-        trailing = { IconAction(BBIcons.close, "Close ${frame.label}", tint = BB.TextIcon, size = 13.dp) { onClose(frame) } },
+        trailing = {
+            if (editMode || isPinned) {
+                IconAction(
+                    BBIcons.star,
+                    if (isPinned) "Unpin ${frame.label}" else "Pin ${frame.label}",
+                    tint = if (isPinned) BB.Accent else BB.Muted,
+                    size = 13.dp,
+                    onClick = onTogglePin,
+                )
+            }
+            IconAction(BBIcons.close, "Close ${frame.label}", tint = BB.TextIcon, size = 13.dp) { onClose(frame) }
+        },
     ) {
         val thumbnail = frame.thumbnail
         when {

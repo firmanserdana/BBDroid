@@ -67,5 +67,44 @@ class LauncherPolishTest {
         assertNull(
             HardwareKeyRouter.route(KeyEvent.KEYCODE_VOLUME_UP, 0, isCtrlPressed = false, isAltPressed = false, isMetaPressed = false),
         )
+        assertEquals(
+            HardwareKeyAction.SpeedDial('M'),
+            HardwareKeyRouter.route(KeyEvent.KEYCODE_M, 'm'.code, isCtrlPressed = false, isAltPressed = true, isMetaPressed = false),
+        )
+        assertEquals(
+            HardwareKeyAction.SpeedDial('C'),
+            HardwareKeyRouter.route(KeyEvent.KEYCODE_C, 'c'.code, isCtrlPressed = false, isAltPressed = false, isMetaPressed = false, isLongPress = true),
+        )
+    }
+
+    @Test fun gridDensityOverridesColumnsAndRows() {
+        assertEquals(GridSpec(4, 6, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D4X6))
+        assertEquals(GridSpec(5, 5, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D5X5))
+        assertEquals(GridSpec(4, 5, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D4X5))
+    }
+
+    @Test fun buildSlotsGroupsFoldersPinsAndSortsMostUsed() {
+        val alpha = app("Alpha")
+        val beta = app("Beta")
+        val gamma = app("Gamma")
+        val delta = app("Delta")
+        val hidden = app("Hidden")
+        val social = AppFolder("f1", "Social", listOf(beta.key, gamma.key, "missing/x#0"))
+        val empty = AppFolder("f2", "Empty", listOf(hidden.key))
+
+        val slots = AppGridOrder.buildSlots(
+            apps = listOf(alpha, beta, gamma, delta, hidden),
+            pinnedKeys = listOf(delta.key),
+            hiddenKeys = setOf(hidden.key),
+            folders = listOf(social, empty),
+            sortMode = AppSortMode.MOST_USED,
+            launchCounts = mapOf(alpha.key to 10),
+        )
+        assertEquals(3, slots.size)
+        assertEquals(GridSlot.AppSlot(delta), slots[0])
+        val folderSlot = slots[1] as GridSlot.FolderSlot
+        assertEquals("Social", folderSlot.folder.name)
+        assertEquals(listOf(beta, gamma), folderSlot.apps)
+        assertEquals(GridSlot.AppSlot(alpha), slots[2])
     }
 }

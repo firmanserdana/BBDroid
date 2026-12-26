@@ -83,8 +83,11 @@ import dev.example.bbdroid.data.RecentFrame
 import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.GestureConfig
 import dev.example.bbdroid.domain.GridSpec
+import dev.example.bbdroid.domain.GridSlot
 import dev.example.bbdroid.domain.HardwareKeyAction
 import dev.example.bbdroid.domain.HomePages
+import dev.example.bbdroid.domain.InstantAction
+import dev.example.bbdroid.domain.QuickToggleKind
 import dev.example.bbdroid.domain.paginate
 import dev.example.bbdroid.ui.theme.BB
 import dev.example.bbdroid.ui.widgets.LongPressWidgetHostView
@@ -101,14 +104,22 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val gridSpec = remember(config.screenWidthDp, config.screenHeightDp) {
-        GridSpec.forScreen(config.screenWidthDp, config.screenHeightDp)
+    val gridDensity by viewModel.gridDensity.collectAsStateWithLifecycle()
+    val gridSpec = remember(config.screenWidthDp, config.screenHeightDp, gridDensity) {
+        GridSpec.forScreen(config.screenWidthDp, config.screenHeightDp, gridDensity)
     }
     val scope = rememberCoroutineScope()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val gridApps by viewModel.gridApps.collectAsStateWithLifecycle()
+    val gridSlots by viewModel.gridSlots.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val speedDial by viewModel.speedDial.collectAsStateWithLifecycle()
     val pinnedKeys by viewModel.pinnedApps.collectAsStateWithLifecycle()
     val pinnedKeySet = remember(pinnedKeys) { pinnedKeys.toSet() }
+    val pinnedFrames by viewModel.pinnedFrames.collectAsStateWithLifecycle()
+    val mediaFrame by viewModel.mediaFrame.collectAsStateWithLifecycle()
+    val qsTiles by viewModel.qsTiles.collectAsStateWithLifecycle()
+    val blurRadius by viewModel.blurRadius.collectAsStateWithLifecycle()
     val frames by viewModel.frames.collectAsStateWithLifecycle()
     val recentFrames by viewModel.recentFrames.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -120,6 +131,7 @@ fun HomeScreen(
     val hubItems by hub.items.collectAsStateWithLifecycle()
     val hubVisible by hub.visible.collectAsStateWithLifecycle()
     val hubUnread by hub.unread.collectAsStateWithLifecycle()
+    val unreadByPackage by hub.unreadByPackage.collectAsStateWithLifecycle()
     val frameHub by hub.frameHub.collectAsStateWithLifecycle()
     val hubAccess by hub.access.collectAsStateWithLifecycle()
     val hubPackage by hub.selectedPackage.collectAsStateWithLifecycle()
@@ -133,6 +145,11 @@ fun HomeScreen(
     val hubQuery by hub.query.collectAsStateWithLifecycle()
     val hubSearchOpen by hub.searchOpen.collectAsStateWithLifecycle()
     val hubPriorityOnly by hub.priorityOnly.collectAsStateWithLifecycle()
+    val hubUnreadOnly by hub.unreadOnly.collectAsStateWithLifecycle()
+    val hubShowSnoozed by hub.showSnoozed.collectAsStateWithLifecycle()
+    val hubSnoozed by hub.snoozed.collectAsStateWithLifecycle()
+    val hubSavedViews by hub.savedViews.collectAsStateWithLifecycle()
+    val hubSwipeAction by hub.swipeAction.collectAsStateWithLifecycle()
     val priorityKeys by hub.priorityKeys.collectAsStateWithLifecycle()
     val threadCounts by hub.threadCounts.collectAsStateWithLifecycle()
     val conversation by hub.conversation.collectAsStateWithLifecycle()
@@ -169,9 +186,12 @@ fun HomeScreen(
     val view = LocalView.current
     val haptics = LocalHapticFeedback.current
     // Wallpaper shows through the (transparent) window on Active Frames, App Grid, and bottom chrome.
-    LaunchedEffect(wallpaper) {
+    LaunchedEffect(wallpaper, blurRadius) {
         val flag = android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
-        (context as? android.app.Activity)?.window?.let { if (wallpaper) it.addFlags(flag) else it.clearFlags(flag) }
+        (context as? android.app.Activity)?.window?.let { win ->
+            if (wallpaper) win.addFlags(flag) else win.clearFlags(flag)
+            runCatching { win.setBackgroundBlurRadius(if (wallpaper) blurRadius else 0) }
+        }
     }
     val density = LocalDensity.current
     val prewarmIconPx = with(density) { 42.dp.roundToPx() }
@@ -186,17 +206,29 @@ fun HomeScreen(
     val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hub.refreshAgenda()
     }
-    val hubFilters = remember(hubPackage, hubKind, hubPriorityOnly, hubQuery, hubSearchOpen, priorityKeys) {
+    val hubFilters = remember(
+        hubPackage, hubKind, hubPriorityOnly, hubUnreadOnly, hubShowSnoozed, hubSnoozed, hubSavedViews, hubQuery, hubSearchOpen, priorityKeys,
+    ) {
         HubFilterState(
             selectedPackage = hubPackage,
             selectedKind = hubKind,
             priorityOnly = hubPriorityOnly,
+            unreadOnly = hubUnreadOnly,
+            showSnoozed = hubShowSnoozed,
+            snoozedCount = hubSnoozed.size,
+            savedViews = hubSavedViews,
             query = hubQuery,
             searchOpen = hubSearchOpen,
             isPriority = { it.key in priorityKeys },
             onSelectPackage = { hub.selectedPackage.value = it },
             onSelectKind = { hub.selectedKind.value = it },
             onPriorityOnly = { hub.priorityOnly.value = it },
+            onUnreadOnly = { hub.unreadOnly.value = it },
+            onToggleShowSnoozed = { hub.showSnoozed.value = !hub.showSnoozed.value },
+            onUnsnoozeAll = { hub.unsnoozeAll() },
+            onSaveView = { hub.saveCurrentView() },
+            onApplySavedView = hub::applySavedView,
+            onDeleteSavedView = hub::deleteSavedView,
             onQuery = { hub.query.value = it },
             onSearchOpen = { if (it) hub.searchOpen.value = true else hub.closeSearch() },
             onTogglePriority = hub::togglePriority,
@@ -251,7 +283,7 @@ fun HomeScreen(
             onOpenEvent = { context.startSafely(dev.example.bbdroid.data.people.Agenda.openIntent(it)) },
         )
     }
-    val hubUi = remember(hubVisible, hubItems, threadCounts, hubAccess, hubMessage, hubFilters, hubReader, hubMail, hubAgenda) {
+    val hubUi = remember(hubVisible, hubItems, threadCounts, hubAccess, hubMessage, hubSwipeAction, hubFilters, hubReader, hubMail, hubAgenda) {
         HubUi(
             items = hubVisible,
             allItems = hubItems,
@@ -261,6 +293,8 @@ fun HomeScreen(
             onOpen = { hub.tapItem(it, context) },
             onSetRead = hub::setRead,
             onDelete = hub::deleteItem,
+            onSnooze = hub::snoozeItem,
+            swipeAction = hubSwipeAction,
             onMarkAllRead = { hub.markAllRead() },
             onReply = hub::reply,
             onGrantAccess = { context.startSafely(hub.repository.accessSettingsIntent()) },
@@ -275,14 +309,15 @@ fun HomeScreen(
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
     val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty() || recentFrames.isNotEmpty()
 
-    val appPages = remember(gridApps, gridSpec.appColumns, gridSpec.appRows) {
-        paginate(gridApps, gridSpec.appColumns * gridSpec.appRows)
+    val appPages = remember(gridSlots, gridSpec.appColumns, gridSpec.appRows) {
+        paginate(gridSlots, gridSpec.appColumns * gridSpec.appRows)
     }
     val pager = rememberPagerState(initialPage = HomePages.landing(if (hasFrames) 1 else 0)) {
         HomePages.count(appPages.size)
     }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var actionApp by remember { mutableStateOf<AppEntry?>(null) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
 
     // Quick settings: 0 = hidden, 1 = fully pulled down. Driven by the top-edge pull.
     val qs = remember { Animatable(0f) }
@@ -346,6 +381,11 @@ fun HomeScreen(
                 if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
                     viewModel.setQuery(action.ch.toString())
                     searchOpen = true
+                }
+            }
+            is HardwareKeyAction.SpeedDial -> {
+                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
+                    viewModel.appForSpeedDial(action.letter)?.let(::launch)
                 }
             }
             HardwareKeyAction.OpenHub -> {
@@ -420,9 +460,10 @@ fun HomeScreen(
     val swipeThresholdPx = with(density) { GestureConfig.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
     val qsZonePx = with(density) { GestureConfig.TOP_EDGE_ZONE_DP.dp.toPx() }
     val qsTravelPx = with(density) { GestureConfig.QS_PULL_DISTANCE_DP.dp.toPx() }
-    val qsUi = remember(qsState) {
+    val qsUi = remember(qsState, qsTiles) {
         QsUi(
             state = qsState,
+            tiles = qsTiles,
             onTorch = viewModel.quickSettings::setTorch,
             onAutoRotate = { viewModel.quickSettings.setAutoRotate(it) },
             onDnd = { viewModel.quickSettings.setDnd(it) },
@@ -434,13 +475,14 @@ fun HomeScreen(
         )
     }
 
+    val anyTranslucent = transparency.launcherTranslucent || transparency.framesTranslucent || transparency.hubTranslucent
     CompositionLocalProvider(
         LocalMonoIcons provides monoIcons,
         LocalLaunchSource provides launchSource,
         LocalBBShapes provides shapes,
         LocalBBTransparency provides transparency,
     ) {
-    Box(Modifier.fillMaxSize().background(if (wallpaper) Color.Transparent else BB.Background)) {
+    Box(Modifier.fillMaxSize().background(if (wallpaper && anyTranslucent) Color.Transparent else BB.Background)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .topEdgePull(
@@ -478,18 +520,27 @@ fun HomeScreen(
                         onOpenPicker = { viewModel.setPickerOpen(true) },
                         onOpenSettings = { viewModel.setSettingsOpen(true) },
                         onCloseAll = viewModel::closeAllFrames,
+                        pinnedPackages = pinnedFrames,
+                        onTogglePinFrame = viewModel::togglePinFrame,
+                        mediaFrame = mediaFrame,
+                        onMediaPlayPause = viewModel.mediaFrames::togglePlayPause,
+                        onMediaNext = viewModel.mediaFrames::skipNext,
+                        onMediaPrev = viewModel.mediaFrames::skipPrevious,
+                        onMediaOpen = { viewModel.mediaFrames.openPlayer() },
                         frameColumns = gridSpec.frameColumns,
                         frameAspectRatio = gridSpec.frameAspectRatio,
                         hubSummary = { frameHub[it] },
                     )
                     else -> AppGridPage(
-                        apps = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },
+                        slots = appPages.getOrElse(page - HomePages.FIRST_APPS) { emptyList() },
                         loading = apps == null,
                         columns = gridSpec.appColumns,
                         rows = gridSpec.appRows,
                         repository = viewModel.repository,
                         pinnedKeys = pinnedKeySet,
+                        unreadByPackage = unreadByPackage,
                         onOpen = ::launch,
+                        onOpenFolder = { openFolderId = it.folder.id },
                         onLongPressApp = { actionApp = it },
                     )
                 }
@@ -599,6 +650,34 @@ fun HomeScreen(
                 onWebSearch = { q ->
                     context.startSafely(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q))
                 },
+                onInstantAction = { act ->
+                    when (act) {
+                        is InstantAction.Calculate -> {
+                            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Result", act.result))
+                            android.widget.Toast.makeText(context, "Copied ${act.result}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        is InstantAction.Call -> {
+                            context.startSafely(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:${act.target}")))
+                            searchOpen = false; viewModel.setQuery("")
+                        }
+                        is InstantAction.Mail -> {
+                            context.startSafely(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:${act.target}")))
+                            searchOpen = false; viewModel.setQuery("")
+                        }
+                        is InstantAction.Toggle -> {
+                            when (act.kind) {
+                                QuickToggleKind.FLASHLIGHT -> viewModel.quickSettings.setTorch(!qsState.torchOn)
+                                QuickToggleKind.DND -> viewModel.quickSettings.setDnd(!qsState.dndOn)
+                                QuickToggleKind.ROTATION -> viewModel.quickSettings.setAutoRotate(!qsState.autoRotate)
+                                QuickToggleKind.WIFI -> context.startSafely(Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+                                QuickToggleKind.BLUETOOTH -> context.startSafely(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                                QuickToggleKind.SETTINGS -> viewModel.setSettingsOpen(true)
+                            }
+                            searchOpen = false; viewModel.setQuery("")
+                        }
+                    }
+                },
                 onClose = ::goHome,
             )
         }
@@ -611,13 +690,38 @@ fun HomeScreen(
             )
         }
 
+        openFolderId?.let { fId ->
+            val slot = gridSlots.filterIsInstance<GridSlot.FolderSlot>().firstOrNull { it.folder.id == fId }
+            if (slot != null) {
+                FolderSheet(
+                    folder = slot.folder,
+                    apps = slot.apps,
+                    repository = viewModel.repository,
+                    unreadByPackage = unreadByPackage,
+                    onOpenApp = ::launch,
+                    onRemoveApp = { viewModel.removeAppFromFolder(slot.folder.id, it.key) },
+                    onRename = { viewModel.renameFolder(slot.folder.id, it) },
+                    onDelete = { viewModel.deleteFolder(slot.folder.id); openFolderId = null },
+                    onDismiss = { openFolderId = null },
+                )
+            } else {
+                openFolderId = null
+            }
+        }
+
         actionApp?.let { target ->
+            val assigned = speedDial.entries.firstOrNull { it.value == target.key }?.key
             AppActionSheet(
                 app = target,
                 repository = viewModel.repository,
                 isPinned = target.key in pinnedKeySet,
                 canUninstall = remember(target.key) { viewModel.repository.canUninstall(target) },
+                folders = folders,
+                assignedShortcut = assigned,
                 onTogglePin = { viewModel.togglePinApp(target); actionApp = null },
+                onAddToFolder = { fId -> viewModel.addAppToFolder(fId, target.key); actionApp = null },
+                onCreateFolder = { name -> viewModel.createFolder(name, target); actionApp = null },
+                onAssignShortcut = { ch -> viewModel.setSpeedDial(ch, target.key); actionApp = null },
                 onAppInfo = { context.startSafely(viewModel.repository.appInfoIntent(target)); actionApp = null },
                 onHide = { viewModel.hideApp(target); actionApp = null },
                 onUninstall = { context.startSafely(viewModel.repository.uninstallIntent(target)); actionApp = null },

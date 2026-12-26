@@ -29,17 +29,21 @@ app/src/main/kotlin/dev/example/bbdroid/
   data/
     AppRepository.kt          LauncherApps list, LruCache icons, evictPackage, prewarmIcons
     RecentsRepository.kt      4-tier recents, TaskSnapshot downscale (900px) & diff-cache, Shizuku
+    MediaFrameRepository.kt   Now Playing MediaSessionManager Active Frame
     WidgetRepository.kt       AppWidgetHost (0xBB10), ordered widget ids
     QuickSettings.kt          Torch, DND, auto-rotate, brightness, system panel intents
-    LayoutBackup.kt           SAF JSON backup/restore (frames, widgets, look, transparency, pin/hide)
-    hub/                      HubListenerService, Room DB (hub.db v4, exportSchema=true), HubRepository
+    LayoutBackup.kt           SAF JSON backup/restore (frames, folders, look, transparency, QS, speed-dial)
+    UpdateChecker.kt          On-demand GitHub Releases version check
+    hub/                      HubListenerService, HubSnooze (WorkManager), Room DB (hub.db v4, exportSchema=true)
     mail/                     IMAP/SMTP (Angus Mail), Gmail API, Microsoft OAuth PKCE, Outbox, HTML sanitize
     people/                   Contacts search, ContactPhotos, Calendar Agenda
   domain/                     Pure, Android-free logic (unit-tested):
-    AppEntry.kt, AppSearch.kt, AppGridOrder.kt, FrameStack.kt, GestureConfig.kt,
-    GridSpec.kt, HardwareKeyRouter.kt, HomePages.kt, HubKind.kt
+    AppEntry.kt, AppSearch.kt, AppGridOrder.kt (folders/sort/slots), FrameStack.kt, GestureConfig.kt,
+    GridSpec.kt (GridDensity), HardwareKeyRouter.kt (SpeedDial), HomePages.kt, HubKind.kt,
+    InstantAction.kt (math/call/mail/toggles), QsTileId.kt
   quickstep/
-    BottomGestureDetector.kt  Pure edge-zone & swipe-up/quick-switch detector (unit-tested)
+    BottomGestureDetector.kt  Pure edge-zone & swipe-up/quick-switch/PEEK_HUB detector (unit-tested)
+    EdgePeekOverlay.kt        Non-focusable left-edge Hub Peek overlay (TYPE_NAVIGATION_BAR_PANEL)
     QuickstepService.kt       IOverviewProxy binder (directBootAware=true), SwipeUpOverlay, haptics
   ui/
     HomeActivity.kt           Single activity, edge-to-edge, hardware key dispatch
@@ -51,9 +55,11 @@ app/src/main/kotlin/dev/example/bbdroid/
     HubPage.kt, HubReader.kt, MailCompose.kt, MailHtmlView.kt, MailSetup.kt
     SettingsScreen.kt         Home role, Look (icons, wallpaper, transparency, corners), Hub, Mail, Permissions
     Look.kt                   LaunchTracker (onPlaced), Option/Choice, keyboardOverlapPadding
-    theme/                    Theme.kt (BB tokens), Shapes.kt (BBShapes), Transparency.kt (BBTransparency)
+    theme/                    Theme.kt (BB tokens, BBAccent), Shapes.kt (BBShapes), Transparency.kt (BBTransparency)
+app/src/main/baseline-prof.txt  Curated ART baseline profile for startup/hot paths
 hidden-stubs/                 compileOnly stubs for InputChannel, InputMonitor, BatchedInputEventReceiver, InputManagerGlobal
 rom/privapp/                  privapp-permissions XML, hiddenapi-whitelist XML, recents-overlay RRO, Android.bp
+docs/runbooks/release-signing.md  CI release keystore secret setup runbook
 scripts/
   build-apk.sh                Signs standalone build/outputs/apk/BBDroid-release.apk (no .idsig)
   privapp/build-module.sh     Packages build/outputs/privapp/bbdroid-privapp-module.zip (+ BBDroidRecentsOverlay.apk)

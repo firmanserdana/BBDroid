@@ -67,24 +67,41 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import dev.example.bbdroid.data.hub.SnoozeDuration
 import dev.example.bbdroid.data.hub.HubItem
 import dev.example.bbdroid.domain.HubKind
 import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Filter, search and Priority state for the Hub. */
+/** Filter, search, Priority, Unread, Snooze and Saved Views state for the Hub. */
 @androidx.compose.runtime.Stable
 class HubFilterState(
     val selectedPackage: String?,
     val selectedKind: HubKind?,
     val priorityOnly: Boolean = false,
+    val unreadOnly: Boolean = false,
+    val showSnoozed: Boolean = false,
+    val snoozedCount: Int = 0,
+    val savedViews: List<HubSavedView> = emptyList(),
     val query: String = "",
     val searchOpen: Boolean = false,
     val isPriority: (HubItem) -> Boolean = { false },
     val onSelectPackage: (String?) -> Unit,
     val onSelectKind: (HubKind?) -> Unit,
     val onPriorityOnly: (Boolean) -> Unit = {},
+    val onUnreadOnly: (Boolean) -> Unit = {},
+    val onToggleShowSnoozed: () -> Unit = {},
+    val onUnsnoozeAll: () -> Unit = {},
+    val onSaveView: () -> Unit = {},
+    val onApplySavedView: (HubSavedView) -> Unit = {},
+    val onDeleteSavedView: (String) -> Unit = {},
     val onQuery: (String) -> Unit = {},
     val onSearchOpen: (Boolean) -> Unit = {},
     val onTogglePriority: (HubItem) -> Unit = {},
@@ -153,6 +170,8 @@ class HubUi(
     val onOpen: (HubItem) -> Unit,
     val onSetRead: (HubItem, Boolean) -> Unit,
     val onDelete: (HubItem) -> Unit,
+    val onSnooze: (HubItem, SnoozeDuration) -> Unit = { _, _ -> },
+    val swipeAction: HubSwipeAction = HubSwipeAction.MARK_READ,
     val onMarkAllRead: () -> Unit,
     val onReply: (HubItem, String, (Boolean) -> Unit) -> Unit,
     val onGrantAccess: () -> Unit,
@@ -230,13 +249,37 @@ fun HubPage(ui: HubUi) {
             }
             OutboxBanner(ui)
             KindFilter(
-                ui.filters.selectedKind,
-                ui.filters.priorityOnly,
-                ui.filters.onSelectKind,
-                ui.filters.onPriorityOnly,
+                filters = ui.filters,
                 dividerColor = if (translucent) Color.White.copy(alpha = 0.14f) else BB.Divider,
                 inactiveColor = secondaryColor,
             )
+            if (ui.filters.snoozedCount > 0) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(BB.Header.copy(alpha = t.hubHeaderAlpha))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${ui.filters.snoozedCount} snoozed",
+                        color = secondaryColor,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        if (ui.filters.showSnoozed) "Hide" else "Show",
+                        color = BB.Accent,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable(onClick = ui.filters.onToggleShowSnoozed).padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        "Wake all",
+                        color = BB.Accent,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable(onClick = ui.filters.onUnsnoozeAll).padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             if (!ui.access) AccessPrompt(ui.onGrantAccess)
             if (ui.items.isEmpty()) {
                 Text(
@@ -353,18 +396,17 @@ private fun RailEntry(selected: Boolean, unread: Int, onClick: () -> Unit, label
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KindFilter(
-    selected: HubKind?,
-    priorityOnly: Boolean,
-    onSelect: (HubKind?) -> Unit,
-    onPriority: (Boolean) -> Unit,
+    filters: HubFilterState,
     dividerColor: Color = BB.Divider,
     inactiveColor: Color = BB.Muted,
 ) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         @Composable fun tab(label: String, on: Boolean, click: () -> Unit) = Text(
             label, fontSize = 13.sp,
@@ -373,9 +415,39 @@ private fun KindFilter(
             modifier = Modifier.clickable(onClick = click).padding(horizontal = 8.dp, vertical = 10.dp),
         )
         // BB10 Priority Hub: only people you marked.
-        tab("Priority", priorityOnly) { onPriority(!priorityOnly); if (!priorityOnly) onSelect(null) }
+        tab("Priority", filters.priorityOnly) {
+            filters.onPriorityOnly(!filters.priorityOnly)
+            if (!filters.priorityOnly) filters.onSelectKind(null)
+        }
+        tab("Unread", filters.unreadOnly) { filters.onUnreadOnly(!filters.unreadOnly) }
         listOf(null to "All", HubKind.MESSAGES to "Messages", HubKind.MAIL to "Mail", HubKind.OTHER to "Other").forEach { (kind, label) ->
-            tab(label, !priorityOnly && kind == selected) { onPriority(false); onSelect(kind) }
+            tab(label, !filters.priorityOnly && !filters.unreadOnly && kind == filters.selectedKind) {
+                filters.onPriorityOnly(false)
+                filters.onUnreadOnly(false)
+                filters.onSelectKind(kind)
+            }
+        }
+        filters.savedViews.forEach { view ->
+            Text(
+                view.name,
+                fontSize = 13.sp,
+                color = BB.Text,
+                modifier = Modifier
+                    .combinedClickable(
+                        onClick = { filters.onApplySavedView(view) },
+                        onLongClick = { filters.onDeleteSavedView(view.id) },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+        val hasCustomFilter = filters.selectedKind != null || filters.unreadOnly || filters.query.isNotBlank() || filters.selectedPackage != null
+        if (hasCustomFilter) {
+            Text(
+                "+ Save",
+                fontSize = 12.sp,
+                color = BB.Accent,
+                modifier = Modifier.clickable(onClick = filters.onSaveView).padding(horizontal = 8.dp, vertical = 10.dp),
+            )
         }
     }
     HorizontalDivider(color = dividerColor)
@@ -499,15 +571,79 @@ private fun HubRow(item: HubItem, ui: HubUi) {
     }
     var replying by rememberSaveable(item.key) { mutableStateOf(false) }
     var actions by rememberSaveable(item.key) { mutableStateOf(false) }
+    var snoozeMenu by rememberSaveable(item.key) { mutableStateOf(false) }
+    var swipeOffsetX by remember { mutableFloatStateOf(0f) }
+    var swipeCrossed by remember { mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val swipeThresholdPx = remember(density) { with(density) { 84.dp.toPx() } }
+    val runSwipe = {
+        when (ui.swipeAction) {
+            HubSwipeAction.OFF -> Unit
+            HubSwipeAction.MARK_READ -> ui.onSetRead(item, item.unread)
+            HubSwipeAction.SNOOZE -> ui.onSnooze(item, SnoozeDuration.ONE_HOUR)
+            HubSwipeAction.DELETE -> ui.onDelete(item)
+        }
+    }
     Column(Modifier.fillMaxWidth().background(if (actions) BB.Header.copy(alpha = t.hubHeaderAlpha) else Color.Transparent)) {
-        Row(
-            Modifier.fillMaxWidth()
-                .combinedClickable(
-                    onClick = { if (actions) actions = false else ui.onOpen(item) },
-                    onLongClick = { actions = !actions },
-                    onClickLabel = "Open",
-                    onLongClickLabel = "Show actions",
-                )
+        Box(Modifier.fillMaxWidth()) {
+            if (ui.swipeAction != HubSwipeAction.OFF && swipeOffsetX > 8f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            if (ui.swipeAction == HubSwipeAction.DELETE) BB.Danger.copy(alpha = 0.25f)
+                            else BB.Accent.copy(alpha = 0.22f),
+                        )
+                        .padding(start = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        ui.swipeAction.label,
+                        color = if (ui.swipeAction == HubSwipeAction.DELETE) BB.Danger else BB.Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth()
+                    .graphicsLayer { translationX = swipeOffsetX }
+                    .then(
+                        if (ui.swipeAction != HubSwipeAction.OFF) {
+                            Modifier.pointerInput(item.key, ui.swipeAction) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        if (swipeOffsetX >= swipeThresholdPx) runSwipe()
+                                        swipeOffsetX = 0f
+                                        swipeCrossed = 0f
+                                    },
+                                    onDragCancel = {
+                                        swipeOffsetX = 0f
+                                        swipeCrossed = 0f
+                                    },
+                                    onHorizontalDrag = { _, dx ->
+                                        // Only allow deliberate left-to-right drag so right-to-left paging stays seamless.
+                                        val next = (swipeOffsetX + dx).coerceIn(0f, swipeThresholdPx * 1.4f)
+                                        swipeOffsetX = next
+                                        val crossed = if (next >= swipeThresholdPx) 1f else 0f
+                                        if (crossed != swipeCrossed) {
+                                            swipeCrossed = crossed
+                                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .combinedClickable(
+                        onClick = { if (actions) { actions = false; snoozeMenu = false } else ui.onOpen(item) },
+                        onLongClick = { actions = !actions; if (!actions) snoozeMenu = false },
+                        onClickLabel = "Open",
+                        onLongClickLabel = "Show actions",
+                    )
                 // TalkBack users get the long-press actions directly in the actions menu.
                 .semantics {
                     stateDescription = if (item.unread) "Unread" else "Read"
@@ -565,10 +701,35 @@ private fun HubRow(item: HubItem, ui: HubUi) {
                         if (item.unread) RowAction(BBIcons.markRead, "Mark read") { ui.onSetRead(item, true); actions = false }
                         else RowAction(BBIcons.mail, "Mark unread") { ui.onSetRead(item, false); actions = false }
                         RowAction(BBIcons.star, if (ui.filters.isPriority(item)) "Not priority" else "Priority") { ui.filters.onTogglePriority(item); actions = false }
+                        RowAction(BBIcons.other, "Snooze") { snoozeMenu = !snoozeMenu }
                         RowAction(BBIcons.delete, "Delete") { ui.onDelete(item) }
                     }
                 }
+                if (actions && snoozeMenu) {
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        SnoozeDuration.entries.forEach { d ->
+                            Text(
+                                d.label,
+                                color = BB.Accent,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clickable {
+                                        ui.onSnooze(item, d)
+                                        snoozeMenu = false
+                                        actions = false
+                                    }
+                                    .background(BB.Accent.copy(alpha = 0.16f), LocalBBShapes.current.control)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
             }
+        }
         }
         if (replying) ReplyField(onSend = { text -> ui.onReply(item, text) { ok -> if (ok) replying = false } }, onCancel = { replying = false })
         HorizontalDivider(color = if (t.hubTranslucent) Color.White.copy(alpha = 0.14f) else BB.Divider)

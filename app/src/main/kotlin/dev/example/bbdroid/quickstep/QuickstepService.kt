@@ -43,6 +43,7 @@ class QuickstepService : Service() {
 
     private lateinit var recents: RecentsRepository
     private lateinit var swipeOverlay: SwipeUpOverlay
+    private lateinit var edgePeekOverlay: EdgePeekOverlay
     private var inputMonitor: InputMonitor? = null
     private var inputReceiver: BatchedInputEventReceiver? = null
     private var switchIndex = 0
@@ -52,6 +53,7 @@ class QuickstepService : Service() {
         super.onCreate()
         recents = RecentsRepository(applicationContext)
         swipeOverlay = SwipeUpOverlay(this)
+        edgePeekOverlay = EdgePeekOverlay(this, serviceScope)
         Log.i(TAG, "QuickstepService created")
         startGestureMonitor()
     }
@@ -110,7 +112,11 @@ class QuickstepService : Service() {
         inputMonitor = null
         detector.reset()
         if (::swipeOverlay.isInitialized) swipeOverlay.dismiss()
+        if (::edgePeekOverlay.isInitialized) edgePeekOverlay.dismiss()
     }
+
+    private fun isSystemPeekEnabled(): Boolean =
+        getSharedPreferences("home", MODE_PRIVATE).getBoolean(KEY_SYSTEM_PEEK, true)
 
     private fun handleInputEvent(event: InputEvent, monitor: InputMonitor) {
         val motion = event as? MotionEvent ?: return
@@ -127,11 +133,14 @@ class QuickstepService : Service() {
             density = resources.displayMetrics.density,
             blocked = isBlockedBySysUi(sysUiStateFlags),
             homeResumed = homeResumed,
+            systemPeekEnabled = isSystemPeekEnabled(),
         )
         if (!homeResumed && action == GestureAction.NONE) {
             swipeOverlay.update(detector.dragUpProgress)
-        } else {
+            edgePeekOverlay.update(detector.peekProgress)
+        } else if (action != GestureAction.PEEK_HUB) {
             swipeOverlay.dismiss()
+            edgePeekOverlay.dismiss()
         }
         if (action != GestureAction.NONE) {
             Log.i(TAG, "Quickstep gesture: $action (homeResumed=$homeResumed)")
@@ -143,6 +152,13 @@ class QuickstepService : Service() {
                 tickHaptic()
                 switchIndex = 0
                 goHome(fromSwipeUp = true)
+            }
+            GestureAction.PEEK_HUB -> {
+                runCatching { monitor.pilferPointers() }
+                tickHaptic()
+                swipeOverlay.dismiss()
+                edgePeekOverlay.flashAndDismiss()
+                openHub()
             }
             GestureAction.SWITCH_PREV -> {
                 runCatching { monitor.pilferPointers() }
@@ -184,6 +200,14 @@ class QuickstepService : Service() {
         }.onFailure {
             Log.w(TAG, "Failed to launch HomeActivity from QuickstepService: ${it.message}")
         }
+    }
+
+    private fun openHub() {
+        val intent = Intent(this, dev.example.bbdroid.ui.HomeActivity::class.java)
+            .setAction("${packageName}.SHOW_HUB")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        runCatching { startActivity(intent) }
+            .onFailure { Log.w(TAG, "Failed to open Hub from Peek: ${it.message}") }
     }
 
     private fun switchTask(delta: Int) {
@@ -236,6 +260,7 @@ class QuickstepService : Service() {
         private const val TRANSACTION_ON_SYSTEM_UI_STATE_CHANGED = 17
 
         const val EXTRA_FROM_SWIPE_UP = "from_swipe_up"
+        const val KEY_SYSTEM_PEEK = "system_peek"
 
         @Volatile
         var homeResumed: Boolean = false

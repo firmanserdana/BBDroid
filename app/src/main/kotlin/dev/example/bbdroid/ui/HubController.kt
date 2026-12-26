@@ -12,7 +12,12 @@ import dev.example.bbdroid.data.hub.HubItem
 import dev.example.bbdroid.data.hub.HubLive
 import dev.example.bbdroid.data.hub.HubRepository
 import dev.example.bbdroid.data.hub.HubSettings
+import dev.example.bbdroid.data.hub.HubSnooze
 import dev.example.bbdroid.data.hub.ReplyResult
+import dev.example.bbdroid.data.hub.SnoozeDuration
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 import dev.example.bbdroid.data.mail.MailAccount
 import dev.example.bbdroid.data.mail.MailAccounts
 import dev.example.bbdroid.data.mail.MailException
@@ -54,9 +59,31 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+/** Configurable left-to-right swipe action on Hub rows (Hub is page 0 so it won't fight Home pager swipes). */
+enum class HubSwipeAction(val id: String, val label: String) {
+    OFF("off", "Off"),
+    MARK_READ("mark_read", "Mark read"),
+    SNOOZE("snooze", "Snooze 1h"),
+    DELETE("delete", "Delete"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): HubSwipeAction = entries.firstOrNull { it.id == id } ?: MARK_READ
+    }
+}
+
+/** User-saved Hub filter tab pinned next to Priority / All / Unread. */
+data class HubSavedView(
+    val id: String,
+    val name: String,
+    val packageName: String?,
+    val kind: HubKind?,
+    val unreadOnly: Boolean,
+    val query: String,
+)
+
 /**
- * Owns all Hub, Mail, Outbox, Compose/Draft, Priority, Hub Search, Retention and Agenda state and actions,
- * keeping [HomeViewModel] focused on launcher/frame/widget/look state.
+ * Owns all Hub, Mail, Outbox, Compose/Draft, Priority, Hub Search, Retention, Snooze, Saved Views and Agenda state.
  */
 class HubController(
     private val app: Application,
@@ -84,13 +111,116 @@ class HubController(
     val connected: StateFlow<Boolean> = HubLive.connected
     fun refreshAccess() { _access.value = repository.hasAccess() }
 
-    /** Hub filters: by app (null = all accounts), by kind (null = all), Priority only, and a search query. */
+    /** Hub filters: by app (null = all accounts), by kind (null = all), Priority only, Unread only, and a search query. */
     val selectedPackage = MutableStateFlow<String?>(null)
     val selectedKind = MutableStateFlow<HubKind?>(null)
     val priorityOnly = MutableStateFlow(false)
+    val unreadOnly = MutableStateFlow(false)
+    val showSnoozed = MutableStateFlow(false)
     val query = MutableStateFlow("")
     val searchOpen = MutableStateFlow(false)
     fun closeSearch() { searchOpen.value = false; query.value = "" }
+
+    // Hub swipe action preference
+    private val _swipeAction = MutableStateFlow(HubSwipeAction.fromId(prefs.getString("hub_swipe_action", null)))
+    val swipeAction: StateFlow<HubSwipeAction> = _swipeAction.asStateFlow()
+    fun setSwipeAction(action: HubSwipeAction) {
+        _swipeAction.value = action
+        prefs.edit { putString("hub_swipe_action", action.id) }
+    }
+
+    // Snoozed items
+    init { HubSnooze.ensureLoaded(app) }
+    val snoozed: StateFlow<Map<String, Long>> = HubSnooze.snoozed
+    fun snoozeItem(item: HubItem, duration: SnoozeDuration) {
+        HubSnooze.snooze(app, item.key, item.title, duration)
+        message.value = "Snoozed until ${duration.label}"
+    }
+    fun unsnoozeItem(item: HubItem) {
+        HubSnooze.unsnooze(app, item.key)
+    }
+    fun unsnoozeAll() {
+        HubSnooze.unsnoozeAll(app)
+        showSnoozed.value = false
+    }
+
+    // Saved filter views
+    private val _savedViews = MutableStateFlow(loadSavedViews(prefs.getString("hub_saved_views", null)))
+    val savedViews: StateFlow<List<HubSavedView>> = _savedViews.asStateFlow()
+    fun saveCurrentView(name: String? = null) {
+        val label = name?.trim()?.takeIf { it.isNotEmpty() } ?: buildViewLabel()
+        val view = HubSavedView(
+            id = UUID.randomUUID().toString(),
+            name = label,
+            packageName = selectedPackage.value,
+            kind = selectedKind.value,
+            unreadOnly = unreadOnly.value,
+            query = query.value.trim(),
+        )
+        val next = (_savedViews.value + view).takeLast(6)
+        _savedViews.value = next
+        prefs.edit { putString("hub_saved_views", serializeSavedViews(next)) }
+        message.value = "Saved view \"$label\""
+    }
+    fun applySavedView(view: HubSavedView) {
+        priorityOnly.value = false
+        selectedPackage.value = view.packageName
+        selectedKind.value = view.kind
+        unreadOnly.value = view.unreadOnly
+        query.value = view.query
+        searchOpen.value = view.query.isNotEmpty()
+    }
+    fun deleteSavedView(id: String) {
+        val next = _savedViews.value.filterNot { it.id == id }
+        _savedViews.value = next
+        prefs.edit { putString("hub_saved_views", serializeSavedViews(next)) }
+    }
+    private fun buildViewLabel(): String = buildList {
+        if (unreadOnly.value) add("Unread")
+        selectedKind.value?.let { add(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
+        query.value.trim().takeIf { it.isNotEmpty() }?.let { add("\"$it\"") }
+    }.joinToString(" ").ifBlank { "View" }
+
+    internal fun serializeSavedViews(list: List<HubSavedView> = _savedViews.value): String {
+        val arr = JSONArray()
+        list.forEach { v ->
+            arr.put(
+                JSONObject()
+                    .put("id", v.id)
+                    .put("name", v.name)
+                    .put("pkg", v.packageName ?: "")
+                    .put("kind", v.kind?.name ?: "")
+                    .put("unread", v.unreadOnly)
+                    .put("query", v.query),
+            )
+        }
+        return arr.toString()
+    }
+
+    internal fun restoreSavedViews(raw: String?) {
+        val restored = loadSavedViews(raw)
+        _savedViews.value = restored
+        prefs.edit { putString("hub_saved_views", serializeSavedViews(restored)) }
+    }
+
+    private fun loadSavedViews(raw: String?): List<HubSavedView> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optString("id").ifBlank { continue }
+                    val name = o.optString("name").ifBlank { continue }
+                    val pkg = o.optString("pkg").takeIf { it.isNotBlank() }
+                    val kind = o.optString("kind").takeIf { it.isNotBlank() }?.let {
+                        runCatching { HubKind.valueOf(it) }.getOrNull()
+                    }
+                    add(HubSavedView(id, name, pkg, kind, o.optBoolean("unread", false), o.optString("query")))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 
     // Priority Hub: senders whose items are marked and can be listed on their own.
     private val _priority = MutableStateFlow(HubSettings.priority(app))
@@ -105,15 +235,30 @@ class HubController(
     /** Mail conversations: key of the newest mail -> number of mails in its conversation (only when > 1), plus precomputed priority item keys. */
     private data class Threads(val visible: List<HubItem>, val counts: Map<String, Int>, val priorityKeys: Set<String>)
 
+    private data class HubExtraFilter(
+        val unreadOnly: Boolean,
+        val showSnoozed: Boolean,
+        val snoozedMap: Map<String, Long>,
+    )
+
     @OptIn(FlowPreview::class)
     private val threads: StateFlow<Threads> = combine(
-        combine(items, selectedPackage, selectedKind, ::Triple), priorityOnly, query.debounce(150), _priority,
-    ) { (all, pkg, kind), onlyPriority, qRaw, prio ->
+        combine(items, selectedPackage, selectedKind, ::Triple),
+        priorityOnly,
+        query.debounce(150),
+        _priority,
+        combine(unreadOnly, showSnoozed, snoozed, ::HubExtraFilter),
+    ) { (all, pkg, kind), onlyPriority, qRaw, prio, extra ->
         val priorityKeys = if (prio.isEmpty()) emptySet() else
             all.asSequence().filter { HubSettings.priorityKey(it) in prio }.map { it.key }.toSet()
+        val now = System.currentTimeMillis()
         val q = qRaw.trim()
         val filtered = all.filter { item ->
-            (pkg == null || item.packageName == pkg) && (kind == null || item.kind == kind.name) &&
+            val wakeAt = extra.snoozedMap[item.key]
+            val isSnoozed = wakeAt != null && wakeAt > now
+            (extra.showSnoozed || !isSnoozed) &&
+                (!extra.unreadOnly || item.unread) &&
+                (pkg == null || item.packageName == pkg) && (kind == null || item.kind == kind.name) &&
                 (!onlyPriority || item.key in priorityKeys) &&
                 (q.isEmpty() || item.title.contains(q, true) || item.text.contains(q, true) || item.body.contains(q, true))
         }
@@ -136,9 +281,24 @@ class HubController(
     val visible: StateFlow<List<HubItem>> = threads.map { it.visible }.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val threadCounts: StateFlow<Map<String, Int>> = threads.map { it.counts }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
     val priorityKeys: StateFlow<Set<String>> = threads.map { it.priorityKeys }.stateIn(scope, SharingStarted.Eagerly, emptySet())
-    val unread: StateFlow<Int> = items.map { list -> list.count { it.unread } }
-        .flowOn(Dispatchers.Default)
+    val unread: StateFlow<Int> = combine(items, snoozed) { list, sn ->
+        val now = System.currentTimeMillis()
+        list.count { it.unread && (sn[it.key] ?: 0L) <= now }
+    }.flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, 0)
+
+    /** Unread Hub count per package, used for cyan badges on App Grid icons & folders. */
+    val unreadByPackage: StateFlow<Map<String, Int>> = combine(items, snoozed) { list, sn ->
+        val now = System.currentTimeMillis()
+        val counts = mutableMapOf<String, Int>()
+        list.forEach { item ->
+            if (item.unread && (sn[item.key] ?: 0L) <= now) {
+                counts[item.packageName] = (counts[item.packageName] ?: 0) + 1
+            }
+        }
+        counts
+    }.flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** Newest Hub item and unread count per package, precomputed off the main thread for Active Frames. */
     val frameHub: StateFlow<Map<String, FrameHub>> = items.map { list ->

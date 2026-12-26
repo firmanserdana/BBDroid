@@ -71,28 +71,28 @@ Porting QNX/BB10 itself. Using BlackBerry-owned assets. Snapdragon Note 10 varia
 Prioritized next features and polish items, keeping the single-APK No-Root / Shizuku / Root design:
 
 1. **App Grid Folders, Badges & Custom Layout**
-   - [ ] **BB10 folders:** create, rename, open inline sheet, and add/remove apps via long-press (`AppActionSheet`), persisted in prefs + `LayoutBackup`.
-   - [ ] **Unread cyan badge counts** on App Grid icons fed directly from the Hub (respecting hidden/linked mail packages).
-   - [ ] **Custom grid density & sort modes:** override adaptive grid (`4×5`, `4×6`, `5×5`) and sort (`A–Z`, `Most used`, custom order).
+   - [x] **BB10 folders:** create, rename, open inline sheet, and add/remove apps via long-press (`AppActionSheet`), persisted in prefs + `LayoutBackup`.
+   - [x] **Unread cyan badge counts** on App Grid icons fed directly from the Hub (respecting hidden/linked mail packages).
+   - [x] **Custom grid density & sort modes:** override adaptive grid (`4×5`, `4×6`, `5×5`) and sort (`A–Z`, `Most used`, custom order).
 2. **True Backdrop Blur & Theme Polish**
-   - [ ] **Optional backdrop blur** on Android 12+ (`setBackgroundBlurRadius` / `RenderEffect`) paired with the per-surface transparency sliders (App Grid, Active Frames, Hub).
-   - [ ] **Custom accent color picker:** BB10 Cyan default + curated presets + optional Material You Dynamic Color.
-   - [ ] **Solid status-bar inset** when `launcher_transparency == 0%` (even if **Wallpaper behind Home** stays on for other pages).
+   - [x] **Optional backdrop blur** on Android 12+ (`setBackgroundBlurRadius`) paired with the per-surface transparency sliders (App Grid, Active Frames, Hub).
+   - [x] **Custom accent color picker:** BB10 Cyan default + curated presets + optional Material You Dynamic Color.
+   - [x] **Solid status-bar inset** when all surfaces are at `0%` transparency (even if **Wallpaper behind Home** stays on).
 3. **Active Frames Upgrades**
-   - [ ] **Now Playing / Media Active Frame:** live `MediaSessionManager` frame (via existing Notification Access) with album art and play/pause/skip controls.
-   - [ ] **Pin favorite frames** so key apps stay anchored ahead of churned recents.
-   - [ ] **Swipe-to-close gesture** on frame cards (vertical swipe up/down with haptic tick) alongside the close button.
+   - [x] **Now Playing / Media Active Frame:** live `MediaSessionManager` frame (via existing Notification Access) with album art and play/pause/skip controls.
+   - [x] **Pin favorite frames** so key apps stay anchored ahead of churned recents.
+   - [x] **Swipe-to-close gesture** on frame cards in edit mode (vertical swipe up with haptic tick) alongside the close button.
 4. **Hub Power Features**
-   - [ ] **Configurable Hub row swipe actions** (Mark read / Archive / Delete) with strict horizontal direction lock so Home pager swipes stay responsive.
-   - [ ] **Snooze notifications & mail** via `WorkManager` reminders (`1 h` / `Tonight` / `Tomorrow`).
-   - [ ] **Saved Hub filter views** (e.g., *Work*, *Personal*, *Unread only*) pinned as tabs next to Priority/All.
+   - [x] **Configurable Hub row swipe actions** (Mark read / Snooze 1h / Delete) with strict left-to-right drag so Home pager swipes stay responsive.
+   - [x] **Snooze notifications & mail** via `WorkManager` reminders (`1 hour` / `Tonight (20:00)` / `Tomorrow (09:00)`).
+   - [x] **Saved Hub filter views** (plus `Unread` tab) pinned next to Priority/All.
 5. **Hardware Keyboard & BB10 Instant Actions (Titan 2 Elite / BT Keyboard)**
-   - [ ] **Speed-dial / Shortcut keys:** long-press `A`–`Z` on Home to launch assigned apps or call pinned contacts.
-   - [ ] **Instant Actions in Search:** quick `call`, `mail`, inline math calculator, and toggle shortcuts (flashlight, DND, Wi-Fi panel).
+   - [x] **Speed-dial / Shortcut keys:** long-press or `Alt + A–Z` on Home to launch assigned apps.
+   - [x] **Instant Actions in Search:** quick `call`, `mail`, inline arithmetic calculator, and toggle shortcuts (flashlight, DND, rotation, Wi-Fi/BT/Settings).
 6. **System-Wide Edge Peek & Quick Settings Customization**
-   - [ ] **In-app edge Peek overlay** in `QuickstepService` showing unread Hub count/icons and quick preview while inside any app (`priv-app`).
-   - [ ] **Customizable Quick Settings** tile order and visibility in Settings.
+   - [x] **In-app edge Peek overlay** in `QuickstepService` showing unread Hub count and quick preview on bottom-up-then-right gesture (`priv-app`).
+   - [x] **Customizable Quick Settings** tile order and visibility in Settings.
 7. **Engineering, Startup & Release Polish**
-   - [ ] **Baseline / Startup Profile** (`baseline-prof.txt`) for faster cold starts on fresh installs without manual `bg-dexopt-job`.
-   - [ ] **On-demand update check** in Settings → About comparing installed version against GitHub Releases.
-   - [ ] **Release keystore secrets** configured in GitHub Actions so CI builds share the same signing key across upgrades.
+   - [x] **Baseline / Startup Profile** (`baseline-prof.txt`) compiled into release ART profile for faster cold starts on fresh installs.
+   - [x] **On-demand update check** in Settings → About comparing installed version against GitHub Releases.
+   - [x] **Release keystore runbook** (`docs/runbooks/release-signing.md`) for configuring CI signing secrets.

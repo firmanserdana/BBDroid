@@ -15,6 +15,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -42,8 +44,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -67,6 +71,9 @@ import androidx.compose.ui.unit.sp
 import dev.example.bbdroid.data.AppRepository
 import dev.example.bbdroid.data.ContactEntry
 import dev.example.bbdroid.domain.AppEntry
+import dev.example.bbdroid.domain.AppFolder
+import dev.example.bbdroid.domain.GridSlot
+import dev.example.bbdroid.domain.InstantAction
 import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +101,7 @@ fun AppTile(
     app: AppEntry,
     repository: AppRepository,
     isPinned: Boolean = false,
+    unreadCount: Int = 0,
     onOpen: (AppEntry) -> Unit,
     onLongPress: () -> Unit = {},
 ) {
@@ -113,33 +121,47 @@ fun AppTile(
             .semantics { contentDescription = app.label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .size(58.dp)
-                .background(t.iconTileBrush, LocalBBShapes.current.icon)
-                .border(
-                    1.dp,
-                    when {
-                        isPinned -> BB.Accent.copy(alpha = 0.85f)
-                        translucent -> BB.IconBorderGlass
-                        else -> BB.IconBorder
-                    },
-                    LocalBBShapes.current.icon,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIconImage(app, repository, 42.dp)
-            if (isPinned) {
-                Box(
-                    Modifier
+        Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(58.dp)
+                    .background(t.iconTileBrush, LocalBBShapes.current.icon)
+                    .border(
+                        1.dp,
+                        when {
+                            isPinned -> BB.Accent.copy(alpha = 0.85f)
+                            translucent -> BB.IconBorderGlass
+                            else -> BB.IconBorder
+                        },
+                        LocalBBShapes.current.icon,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIconImage(app, repository, 42.dp)
+                if (isPinned && unreadCount <= 0) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(7.dp)
+                            .background(BB.Accent, CircleShape),
+                    )
+                }
+            }
+            if (unreadCount > 0) {
+                Text(
+                    if (unreadCount > 99) "99+" else unreadCount.toString(),
+                    color = BB.Background,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(7.dp)
-                        .background(BB.Accent, CircleShape),
+                        .background(BB.Accent, PillShape)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             app.label,
             color = if (translucent) Color.White else BB.TextIcon,
@@ -153,14 +175,165 @@ fun AppTile(
 }
 
 @Composable
-fun AppGridPage(
+fun FolderTile(
+    folder: AppFolder,
     apps: List<AppEntry>,
+    repository: AppRepository,
+    unreadCount: Int = 0,
+    onOpen: () -> Unit,
+) {
+    val t = LocalBBTransparency.current
+    val translucent = t.launcherTranslucent
+    Column(
+        Modifier
+            .clickable(onClick = onOpen)
+            .padding(vertical = 6.dp)
+            .semantics { contentDescription = "Folder ${folder.name}" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier
+                    .size(58.dp)
+                    .background(t.iconTileBrush, LocalBBShapes.current.icon)
+                    .border(
+                        1.dp,
+                        if (translucent) BB.IconBorderGlass else BB.IconBorder,
+                        LocalBBShapes.current.icon,
+                    )
+                    .padding(7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                for (r in 0 until 2) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (c in 0 until 2) {
+                            val member = apps.getOrNull(r * 2 + c)
+                            if (member != null) {
+                                AppIconImage(member, repository, 20.dp)
+                            } else {
+                                Spacer(Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (unreadCount > 0) {
+                Text(
+                    if (unreadCount > 99) "99+" else unreadCount.toString(),
+                    color = BB.Background,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .background(BB.Accent, PillShape)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            folder.name,
+            color = if (translucent) Color.White else BB.TextIcon,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = t.labelShadowStyle,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+@Composable
+fun FolderSheet(
+    folder: AppFolder,
+    apps: List<AppEntry>,
+    repository: AppRepository,
+    unreadByPackage: Map<String, Int>,
+    onOpenApp: (AppEntry) -> Unit,
+    onRemoveApp: (AppEntry) -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var editingName by remember(folder.id) { mutableStateOf(false) }
+    var nameDraft by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.65f))
+            .clickable(interactionSource = null, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth(0.9f)
+                .background(BB.Header, LocalBBShapes.current.frame)
+                .border(1.dp, BB.Accent.copy(alpha = 0.6f), LocalBBShapes.current.frame)
+                .clickable(interactionSource = null, indication = null) {}
+                .padding(16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (editingName) {
+                    BBTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
+                        placeholder = "Folder name",
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            onRename(nameDraft)
+                            editingName = false
+                        }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconAction(BBIcons.done, "Save name", tint = BB.Accent, onClick = {
+                        onRename(nameDraft)
+                        editingName = false
+                    })
+                } else {
+                    Text(
+                        folder.name,
+                        color = BB.Text,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).clickable { editingName = true },
+                    )
+                    IconAction(BBIcons.delete, "Delete folder", tint = BB.Danger, size = 18.dp, onClick = onDelete)
+                    IconAction(BBIcons.close, "Close folder", tint = BB.Muted, size = 16.dp, onClick = onDismiss)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Tap to open · Long-press an app to remove from folder", color = BB.Muted, fontSize = 11.sp)
+            HorizontalDivider(color = BB.Accent, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.fillMaxWidth().height(260.dp),
+            ) {
+                items(apps, key = { it.key }) { app ->
+                    AppTile(
+                        app = app,
+                        repository = repository,
+                        unreadCount = unreadByPackage[app.packageName] ?: 0,
+                        onOpen = { onDismiss(); onOpenApp(it) },
+                        onLongPress = { onRemoveApp(app) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppGridPage(
+    slots: List<GridSlot>,
     loading: Boolean,
     columns: Int,
     rows: Int,
     repository: AppRepository,
     pinnedKeys: Set<String> = emptySet(),
+    unreadByPackage: Map<String, Int> = emptyMap(),
     onOpen: (AppEntry) -> Unit,
+    onOpenFolder: (GridSlot.FolderSlot) -> Unit = {},
     onLongPressApp: (AppEntry) -> Unit = {},
 ) {
     val t = LocalBBTransparency.current
@@ -175,14 +348,23 @@ fun AppGridPage(
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 for (c in 0 until columns) {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                        apps.getOrNull(r * columns + c)?.let { app ->
-                            AppTile(
-                                app = app,
+                        when (val slot = slots.getOrNull(r * columns + c)) {
+                            is GridSlot.AppSlot -> AppTile(
+                                app = slot.app,
                                 repository = repository,
-                                isPinned = app.key in pinnedKeys,
+                                isPinned = slot.app.key in pinnedKeys,
+                                unreadCount = unreadByPackage[slot.app.packageName] ?: 0,
                                 onOpen = onOpen,
-                                onLongPress = { onLongPressApp(app) },
+                                onLongPress = { onLongPressApp(slot.app) },
                             )
+                            is GridSlot.FolderSlot -> FolderTile(
+                                folder = slot.folder,
+                                apps = slot.apps,
+                                repository = repository,
+                                unreadCount = slot.apps.sumOf { unreadByPackage[it.packageName] ?: 0 },
+                                onOpen = { onOpenFolder(slot) },
+                            )
+                            null -> Unit
                         }
                     }
                 }
@@ -191,18 +373,28 @@ fun AppGridPage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppActionSheet(
     app: AppEntry,
     repository: AppRepository,
     isPinned: Boolean,
     canUninstall: Boolean,
+    folders: List<AppFolder> = emptyList(),
+    assignedShortcut: Char? = null,
     onTogglePin: () -> Unit,
+    onAddToFolder: (String) -> Unit = {},
+    onCreateFolder: (String) -> Unit = {},
+    onAssignShortcut: (Char?) -> Unit = {},
     onAppInfo: () -> Unit,
     onHide: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var folderMode by remember(app.key) { mutableStateOf(false) }
+    var newFolderName by remember(app.key) { mutableStateOf("") }
+    var shortcutMode by remember(app.key) { mutableStateOf(false) }
+    var shortcutDraft by remember(app.key, assignedShortcut) { mutableStateOf(assignedShortcut?.toString().orEmpty()) }
     Box(
         Modifier
             .fillMaxSize()
@@ -217,6 +409,7 @@ fun AppActionSheet(
                 .border(1.dp, BB.FrameBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .clickable(interactionSource = null, indication = null) {}
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(bottom = 12.dp),
         ) {
             Row(
@@ -231,11 +424,82 @@ fun AppActionSheet(
                 IconAction(BBIcons.close, "Close", tint = BB.Muted, size = 16.dp, onClick = onDismiss)
             }
             HorizontalDivider(color = BB.Accent, thickness = 1.dp)
-            ActionSheetRow(BBIcons.star, if (isPinned) "Unpin from top" else "Pin to top", tint = BB.Accent, onClick = onTogglePin)
-            ActionSheetRow(BBIcons.settings, "App info", onClick = onAppInfo)
-            ActionSheetRow(BBIcons.close, "Hide from App Grid", onClick = onHide)
-            if (canUninstall) {
-                ActionSheetRow(BBIcons.delete, "Uninstall", tint = BB.Danger, textColor = BB.Danger, onClick = onUninstall)
+            when {
+                folderMode -> {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Add to folder", color = BB.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        if (folders.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                folders.forEach { folder ->
+                                    Choice(folder.name, app.key in folder.appKeys) { onAddToFolder(folder.id) }
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            BBTextField(
+                                value = newFolderName,
+                                onValueChange = { newFolderName = it },
+                                placeholder = "New folder name",
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    if (newFolderName.isNotBlank()) onCreateFolder(newFolderName)
+                                }),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Create",
+                                color = BB.Accent,
+                                fontSize = 14.sp,
+                                modifier = Modifier.clickable { onCreateFolder(newFolderName.ifBlank { "Folder" }) }.padding(10.dp),
+                            )
+                        }
+                    }
+                }
+                shortcutMode -> {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Keyboard shortcut (long-press or Alt + letter)", color = BB.Text, fontSize = 14.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BBTextField(
+                                value = shortcutDraft,
+                                onValueChange = { raw ->
+                                    shortcutDraft = raw.uppercase().filter { it in 'A'..'Z' }.take(1)
+                                },
+                                placeholder = "A–Z",
+                                modifier = Modifier.width(88.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "Save",
+                                color = BB.Accent,
+                                fontSize = 14.sp,
+                                modifier = Modifier.clickable { onAssignShortcut(shortcutDraft.firstOrNull()) }.padding(10.dp),
+                            )
+                            if (assignedShortcut != null) {
+                                Text(
+                                    "Clear",
+                                    color = BB.Danger,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.clickable { onAssignShortcut(null) }.padding(10.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    ActionSheetRow(BBIcons.star, if (isPinned) "Unpin from top" else "Pin to top", tint = BB.Accent, onClick = onTogglePin)
+                    ActionSheetRow(BBIcons.widget, "Add to folder…", onClick = { folderMode = true })
+                    ActionSheetRow(
+                        BBIcons.settings,
+                        assignedShortcut?.let { "Shortcut key: Alt+$it" } ?: "Assign shortcut key…",
+                        onClick = { shortcutMode = true },
+                    )
+                    ActionSheetRow(BBIcons.settings, "App info", onClick = onAppInfo)
+                    ActionSheetRow(BBIcons.close, "Hide from App Grid", onClick = onHide)
+                    if (canUninstall) {
+                        ActionSheetRow(BBIcons.delete, "Uninstall", tint = BB.Danger, textColor = BB.Danger, onClick = onUninstall)
+                    }
+                }
             }
         }
     }
@@ -362,9 +626,11 @@ fun SearchPanel(
     onOpenContact: (ContactEntry) -> Unit,
     onAllowContacts: () -> Unit,
     onWebSearch: (String) -> Unit,
+    onInstantAction: (InstantAction) -> Unit = {},
     onClose: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
+    val instantAction = remember(query) { InstantAction.parse(query) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxSize().background(BB.AppBackground).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(
@@ -374,11 +640,16 @@ fun SearchPanel(
             BBTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = "Search apps, contacts and the web",
+                placeholder = "Search apps, contacts, math (25*4), call…",
                 leadingIcon = BBIcons.search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    results.firstOrNull()?.let(onOpen) ?: if (query.isNotBlank()) onWebSearch(query) else Unit
+                    when {
+                        instantAction is InstantAction.Calculate -> onInstantAction(instantAction)
+                        instantAction != null && results.isEmpty() -> onInstantAction(instantAction)
+                        results.isNotEmpty() -> onOpen(results.first())
+                        query.isNotBlank() -> onWebSearch(query)
+                    }
                 }),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
@@ -386,6 +657,30 @@ fun SearchPanel(
         }
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         LazyColumn(Modifier.fillMaxSize()) {
+            if (instantAction != null) {
+                item(key = "instant") {
+                    SectionHeader("Instant action")
+                    val (title, subtitle, icon) = when (instantAction) {
+                        is InstantAction.Calculate -> Triple("= ${instantAction.result}", "Tap to copy ${instantAction.expression}", BBIcons.done)
+                        is InstantAction.Call -> Triple("Call ${instantAction.target}", "Open Phone dialer", BBIcons.phone)
+                        is InstantAction.Mail -> Triple("Mail ${instantAction.target}", "Compose email", BBIcons.mail)
+                        is InstantAction.Toggle -> Triple(instantAction.label, "Quick shortcut", BBIcons.settings)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().background(BB.Accent.copy(alpha = 0.14f))
+                            .clickable { onInstantAction(instantAction) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BBIcon(icon, null, tint = BB.Accent, size = 22.dp)
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Text(title, color = BB.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(subtitle, color = BB.Muted, fontSize = 12.sp)
+                        }
+                    }
+                    HorizontalDivider(color = BB.Divider)
+                }
+            }
             if (query.isNotBlank() && results.isNotEmpty()) item { SectionHeader("Apps") }
             items(results, key = { it.key }) { app ->
                 Row(

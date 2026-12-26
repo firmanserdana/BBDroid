@@ -13,8 +13,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.example.bbdroid.domain.HardwareKeyAction
 import dev.example.bbdroid.domain.HardwareKeyRouter
+import dev.example.bbdroid.ui.theme.BBAccent
 import dev.example.bbdroid.ui.theme.BBDroidTheme
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,7 +59,9 @@ class HomeActivity : ComponentActivity() {
         Log.i(TAG, "HomeActivity created")
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            BBDroidTheme {
+            val accentId by viewModel.accentId.collectAsStateWithLifecycle()
+            val accentColor = BBAccent.resolveColor(BBAccent.fromId(accentId), this)
+            BBDroidTheme(accent = accentColor) {
                 HomeScreen(
                     viewModel = viewModel,
                     homePressed = homePressed,
@@ -79,6 +84,7 @@ class HomeActivity : ComponentActivity() {
         viewModel.hub.refreshAccess()
         viewModel.refreshContactsAccess()
         viewModel.refreshRecents()
+        viewModel.mediaFrames.refresh()
     }
 
     override fun onPause() {
@@ -92,13 +98,14 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (event.repeatCount == 0) {
+        if (event.repeatCount == 0 || event.isLongPress) {
             val action = HardwareKeyRouter.route(
                 keyCode = keyCode,
                 unicodeChar = event.unicodeChar,
                 isCtrlPressed = event.isCtrlPressed,
                 isAltPressed = event.isAltPressed,
                 isMetaPressed = event.isMetaPressed,
+                isLongPress = event.isLongPress,
             )
             if (action != null && hardwareKeys.tryEmit(action)) return true
         }
@@ -117,7 +124,9 @@ class HomeActivity : ComponentActivity() {
     /** New-mail notification taps (open the Hub, or one mail in the reader) and the Microsoft sign-in redirect. */
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
-            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB -> viewModel.hub.show(null)
+            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB,
+            "${packageName}.SHOW_HUB",
+            -> viewModel.hub.show(null)
             dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB_ITEM ->
                 viewModel.hub.show(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
             OAuthRedirectActivity.ACTION -> intent.data?.let(viewModel.hub::finishMicrosoft)

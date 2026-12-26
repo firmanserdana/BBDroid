@@ -145,4 +145,21 @@ class BottomGestureDetectorTest {
         assertEquals(HomePages.FRAMES, HomePages.swipeUpTarget(HomePages.FIRST_APPS, hasFrames = true, swipeUpToApps = true))
         assertEquals(HomePages.FIRST_APPS, HomePages.swipeUpTarget(HomePages.FIRST_APPS, hasFrames = false, swipeUpToApps = true))
     }
+
+    @Test
+    fun bottomUpThenRightTriggersSystemWidePeek() {
+        val d = BottomGestureDetector()
+        val startX = 300f
+        val startY = screenHeight - 20f
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_DOWN, startX, startY))
+        // Move up 30dp (past 28dp peek arming threshold, below 36dp GO_HOME).
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, startX, startY - 30f * density))
+        // Sweep right 20dp -> peekProgress ramps.
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_MOVE, startX + 20f * density, startY - 30f * density))
+        assertTrue(d.peekProgress in 0.4f..0.7f)
+        // Sweep right past 36dp -> triggers PEEK_HUB.
+        assertEquals(GestureAction.PEEK_HUB, event(d, MotionEvent.ACTION_MOVE, startX + 42f * density, startY - 30f * density))
+        assertEquals(GestureAction.NONE, event(d, MotionEvent.ACTION_UP, startX + 42f * density, startY - 30f * density))
+        assertEquals(0f, d.peekProgress, 0.001f)
+    }
 }
