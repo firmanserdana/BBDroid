@@ -78,13 +78,11 @@ object AppGridOrder {
         val pinnedApps = pinnedKeys.distinct().mapNotNull { standaloneByKey[it] }
         val pinnedSet = pinnedApps.mapTo(mutableSetOf()) { it.key }
 
-        val remaining = standalone.filterNot { it.key in pinnedSet }.let { list ->
+        // Same accent-insensitive order as Search ("Écran" next to "Ebay", not after "Zoom").
+        val remaining = AppSearch.sortByLabel(standalone.filterNot { it.key in pinnedSet }).let { list ->
             when (sortMode) {
-                AppSortMode.AZ -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
-                AppSortMode.MOST_USED -> list.sortedWith(
-                    compareByDescending<AppEntry> { launchCounts[it.key] ?: 0 }
-                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label },
-                )
+                AppSortMode.AZ -> list
+                AppSortMode.MOST_USED -> list.sortedByDescending { launchCounts[it.key] ?: 0 }
             }
         }
 

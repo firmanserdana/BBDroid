@@ -7,7 +7,9 @@ import java.util.Locale
 object AppSearch {
 
     fun sortByLabel(apps: List<AppEntry>): List<AppEntry> =
-        apps.sortedWith(compareBy<AppEntry> { normalize(it.label) }.thenBy { it.packageName })
+        apps.map { normalize(it.label) to it }
+            .sortedWith(compareBy<Pair<String, AppEntry>> { it.first }.thenBy { it.second.packageName })
+            .map { it.second }
 
     /**
      * Ranks matches: label prefix, then word prefix, then substring, then package name substring.
@@ -30,8 +32,9 @@ object AppSearch {
             .map { it.second }
     }
 
+    private val MARKS = Regex("\\p{M}+")
+
     internal fun normalize(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-            .lowercase(Locale.ROOT)
+        if (s.all { it.code < 0x80 }) s.lowercase(Locale.ROOT)
+        else Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
 }

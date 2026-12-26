@@ -49,3 +49,35 @@ object HardwareKeyRouter {
             null
         }
 }
+
+/**
+ * Tells a typed letter from a speed-dial long-press. A letter that has an app assigned is held back until its key goes
+ * up (type-to-search) or repeats as a long-press (speed-dial); every other key acts at once. Order is always kept.
+ */
+class SpeedDialKeys(private val hasSpeedDial: (Char) -> Boolean) {
+    private var heldKeyCode = KeyEvent.KEYCODE_UNKNOWN
+    private var held: HardwareKeyAction.TypeChar? = null
+
+    fun onDown(keyCode: Int, action: HardwareKeyAction?): List<HardwareKeyAction> {
+        if (action is HardwareKeyAction.SpeedDial && keyCode == heldKeyCode) {
+            clear()
+            return listOf(action)
+        }
+        val before = flush()
+        if (action is HardwareKeyAction.TypeChar && hasSpeedDial(action.ch)) {
+            heldKeyCode = keyCode
+            held = action
+            return before
+        }
+        return before + listOfNotNull(action)
+    }
+
+    fun onUp(keyCode: Int): List<HardwareKeyAction> = if (keyCode == heldKeyCode) flush() else emptyList()
+
+    fun clear() {
+        heldKeyCode = KeyEvent.KEYCODE_UNKNOWN
+        held = null
+    }
+
+    private fun flush(): List<HardwareKeyAction> = listOfNotNull(held).also { clear() }
+}

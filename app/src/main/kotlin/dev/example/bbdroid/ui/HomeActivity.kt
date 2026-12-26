@@ -2,8 +2,10 @@ package dev.example.bbdroid.ui
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -14,9 +16,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.example.bbdroid.BuildConfig
 import dev.example.bbdroid.domain.HardwareKeyAction
 import dev.example.bbdroid.domain.HardwareKeyRouter
+import dev.example.bbdroid.domain.SpeedDialKeys
 import dev.example.bbdroid.ui.theme.BBAccent
 import dev.example.bbdroid.ui.theme.BBDroidTheme
 import kotlinx.coroutines.channels.BufferOverflow
@@ -40,8 +45,9 @@ class HomeActivity : ComponentActivity() {
 
     /** Hardware keyboard actions (BB10 type-to-search, Ctrl+H, Escape, DPAD page switching). */
     private val hardwareKeys = MutableSharedFlow<HardwareKeyAction>(
-        extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
+    private val speedDialKeys = SpeedDialKeys { viewModel.appForSpeedDial(it) != null }
 
     /** System dialog asking the user to allow BBDroid to host a widget. */
     private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -89,6 +95,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onPause() {
         dev.example.bbdroid.quickstep.QuickstepService.homeResumed = false
+        speedDialKeys.clear()
         super.onPause()
     }
 
@@ -107,29 +114,34 @@ class HomeActivity : ComponentActivity() {
                 isMetaPressed = event.isMetaPressed,
                 isLongPress = event.isLongPress,
             )
-            if (action != null && hardwareKeys.tryEmit(action)) return true
+            speedDialKeys.onDown(keyCode, action).forEach(hardwareKeys::tryEmit)
+            if (action != null) return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val typed = speedDialKeys.onUp(keyCode)
+        if (typed.isEmpty()) return super.onKeyUp(keyCode, event)
+        if (!event.isCanceled) typed.forEach(hardwareKeys::tryEmit)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             val fromSwipeUp = intent.getBooleanExtra(dev.example.bbdroid.quickstep.QuickstepService.EXTRA_FROM_SWIPE_UP, false)
-            homePressed.tryEmit(fromSwipeUp)
+            if (!intent.hasExtra(EXTRA_REQUEST)) homePressed.tryEmit(fromSwipeUp)
         }
         handleIntent(intent)
     }
 
     /** New-mail notification taps (open the Hub, or one mail in the reader) and the Microsoft sign-in redirect. */
     private fun handleIntent(intent: Intent?) {
-        when (intent?.action) {
-            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB,
-            "${packageName}.SHOW_HUB",
-            -> viewModel.hub.show(null)
-            dev.example.bbdroid.data.mail.MailNotifier.ACTION_OPEN_HUB_ITEM ->
-                viewModel.hub.show(intent.getStringExtra(dev.example.bbdroid.data.mail.MailNotifier.EXTRA_HUB_KEY))
-            OAuthRedirectActivity.ACTION -> intent.data?.let(viewModel.hub::finishMicrosoft)
+        val argument = intent?.getStringExtra(EXTRA_ARGUMENT)
+        when (intent?.getStringExtra(EXTRA_REQUEST)) {
+            REQUEST_HUB -> viewModel.hub.show(argument)
+            REQUEST_MICROSOFT -> argument?.let { viewModel.hub.finishMicrosoft(it.toUri()) }
         }
     }
 
@@ -182,5 +194,31 @@ class HomeActivity : ComponentActivity() {
     private fun cancelPending(id: Int) {
         viewModel.widgets.discard(id)
         viewModel.pendingWidgetId = null
+    }
+
+    companion object {
+        private const val EXTRA_REQUEST = "${BuildConfig.APPLICATION_ID}.REQUEST"
+        private const val EXTRA_ARGUMENT = "${BuildConfig.APPLICATION_ID}.ARGUMENT"
+        private const val REQUEST_HUB = "hub"
+        private const val REQUEST_MICROSOFT = "microsoft"
+
+        /** Shows the Hub, with the item [key] open in the reader if given. */
+        fun hubIntent(context: Context, key: String? = null): Intent = homeIntent(context, REQUEST_HUB, key)
+
+        /** Finishes the Microsoft sign-in the browser came back from. */
+        fun microsoftIntent(context: Context, redirect: Uri): Intent = homeIntent(context, REQUEST_MICROSOFT, redirect.toString())
+
+        /**
+         * The same kind of HOME intent the swipe-up gesture sends, so both reach the same home screen. As a priv-app
+         * BBDroid is also the system's recents component, and Android opens its other intents in a separate task.
+         */
+        private fun homeIntent(context: Context, request: String, argument: String?): Intent =
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .setPackage(context.packageName)
+                .setIdentifier("$request:${argument.orEmpty()}") // PendingIntents ignore extras when comparing
+                .putExtra(EXTRA_REQUEST, request)
+                .putExtra(EXTRA_ARGUMENT, argument)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

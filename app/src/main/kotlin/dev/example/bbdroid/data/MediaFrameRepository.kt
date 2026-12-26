@@ -44,7 +44,11 @@ class MediaFrameRepository(context: Context) {
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = emitFrom(activeController)
-        override fun onPlaybackStateChanged(state: PlaybackState?) = emitFrom(activeController)
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            // Players post this on every seek/buffer tick: keep the artwork, only the button changes.
+            val current = _state.value ?: return emitFrom(activeController)
+            _state.value = current.copy(isPlaying = state?.state == PlaybackState.STATE_PLAYING)
+        }
         override fun onSessionDestroyed() {
             activeController = null
             _state.value = null

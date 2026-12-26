@@ -457,7 +457,7 @@ private fun MediaFrameCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
-            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+            .combinedClickable(onClick = { if (!editMode) onOpen() }, onLongClick = onLongPress),
     ) {
         media.artwork?.let { art ->
             Image(

@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -19,9 +18,6 @@ import dev.example.bbdroid.data.hub.HubItem
  */
 object MailNotifier {
     const val CHANNEL = "mail"
-    val ACTION_OPEN_HUB = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.OPEN_HUB"
-    val ACTION_OPEN_HUB_ITEM = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.OPEN_HUB_ITEM"
-    val EXTRA_HUB_KEY = "${dev.example.bbdroid.BuildConfig.APPLICATION_ID}.HUB_KEY"
     private const val MAX_INDIVIDUAL = 5
 
     fun ensureChannel(context: Context) {
@@ -84,10 +80,7 @@ object MailNotifier {
     fun cancel(context: Context, key: String) = NotificationManagerCompat.from(context).cancel(key, 0)
 
     private fun openIntent(context: Context, key: String?): PendingIntent {
-        val intent = Intent(context, dev.example.bbdroid.ui.HomeActivity::class.java)
-            .setAction(if (key == null) ACTION_OPEN_HUB else ACTION_OPEN_HUB_ITEM)
-            .putExtra(EXTRA_HUB_KEY, key)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val intent = dev.example.bbdroid.ui.HomeActivity.hubIntent(context, key)
         return PendingIntent.getActivity(
             context, key?.hashCode() ?: 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )

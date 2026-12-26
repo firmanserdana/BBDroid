@@ -107,4 +107,13 @@ class LauncherPolishTest {
         assertEquals(listOf(beta, gamma), folderSlot.apps)
         assertEquals(GridSlot.AppSlot(alpha), slots[2])
     }
+
+    @Test fun gridSortIgnoresAccentsAndCase() {
+        val apps = listOf(app("Zoom", "z"), app("Écran", "e1"), app("ebay", "e0"), app("Files", "f"))
+        fun labels(mode: AppSortMode, counts: Map<String, Int> = emptyMap()) =
+            AppGridOrder.buildSlots(apps, emptyList(), emptySet(), emptyList(), mode, counts)
+                .map { (it as GridSlot.AppSlot).app.label }
+        assertEquals(listOf("ebay", "Écran", "Files", "Zoom"), labels(AppSortMode.AZ))
+        assertEquals(listOf("Files", "ebay", "Écran", "Zoom"), labels(AppSortMode.MOST_USED, mapOf(apps[3].key to 3)))
+    }
 }

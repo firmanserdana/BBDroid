@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -321,7 +323,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             RecentsMode.USAGE_STATS -> {
                 _recentFrames.value = emptyList()
                 recentsJob = viewModelScope.launch {
-                    val launchable = apps.value.orEmpty().map { it.packageName }.toSet()
+                    val launchable = apps.filterNotNull().first().map { it.packageName }.toSet() // cold start: not loaded yet
                     _usagePackages.value = recents.loadUsagePackages(launchable)
                 }
             }

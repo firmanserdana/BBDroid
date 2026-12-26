@@ -641,6 +641,7 @@ fun SearchPanel(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = "Search apps, contacts, math (25*4), call…",
+                cursorAtEnd = true, // type-to-search opens with the first letter already there
                 leadingIcon = BBIcons.search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {

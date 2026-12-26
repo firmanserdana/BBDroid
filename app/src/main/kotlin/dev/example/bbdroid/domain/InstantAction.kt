@@ -22,7 +22,19 @@ sealed interface InstantAction {
     companion object {
         private val MATH_CHARS = Regex("""^[0-9+\-*/().%\s^]+$""")
         private val HAS_OPERATOR = Regex("""[+\-*/%^]""")
-        private val PHONE_RE = Regex("""^[+]?[0-9][0-9\s\-()]{4,}$""")
+        private val PHONE_RE = Regex("""^[+]?[0-9(][0-9\s\-()]{4,}$""")
+
+        /**
+         * "100-25" is a sum and "555-1234" is a number to call. Without a minus or brackets it can only be a phone
+         * number; otherwise it must look like one: international or trunk prefix, or 7+ digits ending in a group of 4+.
+         */
+        private fun isPhoneNumber(q: String): Boolean {
+            if (!PHONE_RE.matches(q)) return false
+            if (q.none { it == '-' || it == '(' }) return true
+            if (q.startsWith('+') || q.startsWith('0')) return true
+            return q.count(Char::isDigit) >= 7 && q.takeLastWhile(Char::isDigit).length >= 4 && !SPACED_MINUS.containsMatchIn(q)
+        }
+        private val SPACED_MINUS = Regex("""\s-\s""")
 
         fun parse(rawQuery: String): InstantAction? {
             val q = rawQuery.trim()
@@ -38,7 +50,7 @@ sealed interface InstantAction {
                     val target = q.substring(5).trim()
                     if (target.isNotEmpty()) return Call(target)
                 }
-                PHONE_RE.matches(q) -> return Call(q)
+                isPhoneNumber(q) -> return Call(q)
                 lower.startsWith("mail ") || lower.startsWith("email ") -> {
                     val target = q.substringAfter(' ').trim()
                     if (target.isNotEmpty()) return Mail(target)

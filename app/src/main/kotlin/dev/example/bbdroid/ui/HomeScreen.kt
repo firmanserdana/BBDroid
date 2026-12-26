@@ -307,7 +307,11 @@ fun HomeScreen(
         )
     }
     // Before apps finish loading, `frames` is empty; fall back to the saved state.
-    val hasFrames = if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty() || recentFrames.isNotEmpty()
+    // Kept in a State because goHome() below reads it: `::goHome` references compare equal across recompositions, so the
+    // Home-press collector keeps the first one, and a plain value would stay as it was before the app list loaded.
+    val hasFrames by rememberUpdatedState(
+        if (apps == null) viewModel.startsWithFrames else frames.isNotEmpty() || widgetIds.isNotEmpty() || recentFrames.isNotEmpty(),
+    )
 
     val appPages = remember(gridSlots, gridSpec.appColumns, gridSpec.appRows) {
         paginate(gridSlots, gridSpec.appColumns * gridSpec.appRows)
@@ -329,8 +333,10 @@ fun HomeScreen(
     fun releaseQs() = setQs(qs.value >= GestureConfig.QS_OPEN_FRACTION)
 
     fun goHome(fromSwipeUp: Boolean = false) {
-        val hadOverlay = searchOpen || settingsOpen || editMode || pickerOpen || actionApp != null || qs.value > 0f
+        val hadOverlay = searchOpen || settingsOpen || editMode || pickerOpen || actionApp != null ||
+            openFolderId != null || qs.value > 0f
         actionApp = null
+        openFolderId = null
         searchOpen = false
         scope.launch { qs.snapTo(0f) }
         viewModel.setQuery("")
@@ -365,43 +371,45 @@ fun HomeScreen(
 
     val latestGoHome by rememberUpdatedState(::goHome)
     LaunchedEffect(homePressed) { homePressed.collect { latestGoHome(it) } }
+    /** Closes whatever is on top, one layer at a time. False when there is nothing to close. */
+    fun closeTopLayer(): Boolean {
+        val onHub = pager.currentPage == HomePages.HUB
+        when {
+            actionApp != null -> actionApp = null
+            settingsOpen -> viewModel.setSettingsOpen(false)
+            qs.value > 0f -> setQs(false)
+            pickerOpen -> viewModel.setPickerOpen(false)
+            openFolderId != null -> openFolderId = null
+            searchOpen -> { searchOpen = false; viewModel.setQuery("") }
+            editMode -> viewModel.setEditMode(false)
+            composeDraft != null && onHub -> hub.closeCompose()
+            hubReading != null && onHub -> hub.closeReader()
+            (hubSearchOpen || hubQuery.isNotEmpty()) && onHub -> hub.closeSearch()
+            else -> return false
+        }
+        return true
+    }
     val handleHardwareKey by rememberUpdatedState { action: HardwareKeyAction ->
+        val covered = settingsOpen || pickerOpen || editMode || actionApp != null || openFolderId != null || qs.value > 0f
+        val idle = !covered && !searchOpen
         val hubBusy = pager.currentPage == HomePages.HUB && (hubSearchOpen || hubReading != null || composeDraft != null)
         when (action) {
-            HardwareKeyAction.Escape -> when {
-                actionApp != null -> actionApp = null
-                settingsOpen -> viewModel.setSettingsOpen(false)
-                qs.value > 0f -> setQs(false)
-                pickerOpen -> viewModel.setPickerOpen(false)
-                editMode -> viewModel.setEditMode(false)
-                searchOpen -> { searchOpen = false; viewModel.setQuery("") }
-                else -> latestGoHome(false)
-            }
-            is HardwareKeyAction.TypeChar -> {
-                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
+            HardwareKeyAction.Escape -> if (!closeTopLayer()) latestGoHome(false)
+            is HardwareKeyAction.TypeChar -> when {
+                idle && !hubBusy -> {
                     viewModel.setQuery(action.ch.toString())
                     searchOpen = true
                 }
+                // Fast typing: the next letters can arrive before the search field has the focus.
+                searchOpen && !covered -> viewModel.setQuery(viewModel.query.value + action.ch)
             }
-            is HardwareKeyAction.SpeedDial -> {
-                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
-                    viewModel.appForSpeedDial(action.letter)?.let(::launch)
-                }
+            is HardwareKeyAction.SpeedDial -> if (idle && !hubBusy) viewModel.appForSpeedDial(action.letter)?.let(::launch)
+            HardwareKeyAction.OpenHub -> if (idle) scope.launch { pager.animateScrollToPage(HomePages.HUB) }
+            HardwareKeyAction.PrevPage -> if (idle && !hubBusy) {
+                scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) }
             }
-            HardwareKeyAction.OpenHub -> {
-                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f) {
-                    scope.launch { pager.animateScrollToPage(HomePages.HUB) }
-                }
-            }
-            HardwareKeyAction.PrevPage -> {
-                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
-                    scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) }
-                }
-            }
-            HardwareKeyAction.NextPage -> {
-                if (!searchOpen && !settingsOpen && !pickerOpen && !editMode && actionApp == null && qs.value == 0f && !hubBusy) {
-                    scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(pager.pageCount - 1)) }
-                }
+            HardwareKeyAction.NextPage -> if (idle && !hubBusy) {
+                scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(pager.pageCount - 1)) }
             }
         }
     }
@@ -409,23 +417,12 @@ fun HomeScreen(
     // A new-mail notification was tapped: show the Hub (the reader is already pointed at the mail).
     LaunchedEffect(Unit) {
         hub.showRequests.collect {
-            searchOpen = false; viewModel.setSettingsOpen(false); hub.closeCompose()
+            searchOpen = false; actionApp = null; openFolderId = null
+            viewModel.setSettingsOpen(false); hub.closeCompose()
             pager.animateScrollToPage(HomePages.HUB)
         }
     }
-    BackHandler {
-        when {
-            actionApp != null -> actionApp = null
-            settingsOpen -> viewModel.setSettingsOpen(false)
-            qs.value > 0f -> setQs(false)
-            pickerOpen -> viewModel.setPickerOpen(false)
-            editMode -> viewModel.setEditMode(false)
-            composeDraft != null && pager.currentPage == HomePages.HUB -> hub.closeCompose()
-            hubReading != null && pager.currentPage == HomePages.HUB -> hub.closeReader()
-            (hubSearchOpen || hubQuery.isNotEmpty()) && pager.currentPage == HomePages.HUB -> hub.closeSearch()
-            else -> goHome()
-        }
-    }
+    BackHandler { if (!closeTopLayer()) goHome() }
 
     // Peek: 0 = hidden, 1 = Hub fully over Home. Driven by the left edge or bottom-bar-up-then-right.
     val peek = remember { Animatable(0f) }
@@ -658,11 +655,11 @@ fun HomeScreen(
                             android.widget.Toast.makeText(context, "Copied ${act.result}", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         is InstantAction.Call -> {
-                            context.startSafely(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:${act.target}")))
+                            context.startSafely(Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", act.target, null)))
                             searchOpen = false; viewModel.setQuery("")
                         }
                         is InstantAction.Mail -> {
-                            context.startSafely(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:${act.target}")))
+                            context.startSafely(Intent(Intent.ACTION_SENDTO, android.net.Uri.fromParts("mailto", act.target, null)))
                             searchOpen = false; viewModel.setQuery("")
                         }
                         is InstantAction.Toggle -> {
@@ -834,5 +831,8 @@ internal fun Context.startSafely(intent: Intent) {
     } catch (e: ActivityNotFoundException) {
         Log.w("BBDroid", "No activity for ${intent.action}", e)
         android.widget.Toast.makeText(this, "No app available for this action", android.widget.Toast.LENGTH_SHORT).show()
+    } catch (e: SecurityException) { // the target activity is not exported, or wants a permission BBDroid doesn't have
+        Log.w("BBDroid", "Not allowed to open ${intent.action}", e)
+        android.widget.Toast.makeText(this, "Android doesn't allow opening this", android.widget.Toast.LENGTH_SHORT).show()
     }
 }

@@ -169,11 +169,27 @@ fun BBTextField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    /** Puts the cursor after text set from outside, instead of keeping it where it was (at the start for a new field). */
+    cursorAtEnd: Boolean = false,
 ) {
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Same as BasicTextField's own String version, plus the cursor position.
+    var field by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value))
+    }
+    val shown = when {
+        field.text == value && !(cursorAtEnd && !focused) -> field
+        cursorAtEnd -> field.copy(text = value, selection = androidx.compose.ui.text.TextRange(value.length))
+        else -> field.copy(text = value)
+    }
+    androidx.compose.runtime.SideEffect { if (shown != field) field = shown }
+    var lastText by androidx.compose.runtime.remember(value) { androidx.compose.runtime.mutableStateOf(value) }
     androidx.compose.foundation.text.BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = shown,
+        onValueChange = {
+            field = it
+            if (lastText != it.text) { lastText = it.text; onValueChange(it.text) }
+        },
         singleLine = singleLine,
         minLines = minLines,
         maxLines = if (singleLine) 1 else 8,

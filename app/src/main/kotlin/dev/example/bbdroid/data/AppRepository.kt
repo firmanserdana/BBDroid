@@ -31,8 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 private const val TAG = "BBDroid"
@@ -80,7 +81,7 @@ class AppRepository(context: Context) {
 
     /** Emits the sorted app list now and again whenever packages change. */
     fun apps(): Flow<List<AppEntry>> = callbackFlow {
-        fun push() { launch(Dispatchers.IO) { trySend(load()) } }
+        fun push() { trySend(Unit) }
         val callback = object : LauncherApps.Callback() {
             override fun onPackageRemoved(packageName: String, user: UserHandle) = push()
             override fun onPackageAdded(packageName: String, user: UserHandle) = push()
@@ -92,10 +93,11 @@ class AppRepository(context: Context) {
             override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
             override fun onPackagesUnavailable(p: Array<out String>, user: UserHandle, r: Boolean) = push()
         }
-        trySend(load())
+        // Listen first, then load: a package change in between is not missed. Bursts of changes reload once.
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
+        push()
         awaitClose { launcherApps.unregisterCallback(callback) }
-    }.flowOn(Dispatchers.IO)
+    }.conflate().map { load() }.flowOn(Dispatchers.IO)
 
     private fun load(): List<AppEntry> {
         val self = appContext.packageName
@@ -166,6 +168,7 @@ class AppRepository(context: Context) {
 
     fun uninstallIntent(app: AppEntry): Intent =
         Intent(Intent.ACTION_DELETE, "package:${app.packageName}".toUri())
+            .apply { userFor(app)?.let { putExtra(Intent.EXTRA_USER, it) } } // work-profile copy, not the personal one
 
     private fun userFor(app: AppEntry): UserHandle? = userManager.getUserForSerialNumber(app.userSerial)
 

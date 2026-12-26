@@ -36,4 +36,14 @@ class InstantActionTest {
         assertEquals(QuickToggleKind.SETTINGS, (InstantAction.parse("settings") as InstantAction.Toggle).kind)
         assertTrue(InstantAction.parse("chrome") == null)
     }
+
+    @Test fun tellsSubtractionFromPhoneNumbers() {
+        assertEquals("75", (InstantAction.parse("100-25") as InstantAction.Calculate).result)
+        assertEquals("500", (InstantAction.parse("1000-500") as InstantAction.Calculate).result)
+        assertEquals("5", (InstantAction.parse("(10)-(5)") as InstantAction.Calculate).result)
+        assertEquals("990000", (InstantAction.parse("1000000 - 10000") as InstantAction.Calculate).result)
+        listOf("555-1234", "(212) 555-1234", "050-1234", "+1 212-555-1234", "347 1234567").forEach {
+            assertEquals(InstantAction.Call(it), InstantAction.parse(it))
+        }
+    }
 }
