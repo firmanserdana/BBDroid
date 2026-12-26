@@ -53,6 +53,9 @@ See `docs/ROM-PLAN.md` and `docs/runbooks/privapp-install.md`.
 - [~] **Connect real email accounts in Hub** (U/C): Notification Access (`HubListenerService`) enabled and verified (`Hub listener connected`); IMAP/Gmail/Microsoft options and `Add email account` form verified on Android 15 `priv-app`. Waiting for user to sign into a personal mailbox / configure OAuth (`docs/runbooks/gmail-api-setup.md`, `docs/runbooks/microsoft-mail-setup.md`).
 - [~] **24 h battery soak & real-world polish** (U/C): added `scripts/device/battery-soak-check.sh` and reset `batterystats`/`gfxinfo` baseline on Note 10 (`0%` idle CPU, `0` app wakelocks, `0` WebViews). Re-run `./scripts/device/battery-soak-check.sh` after 24 h of normal use.
 
+- [ ] **One home screen instance on priv-app installs** (C/U): the recents overlay names `HomeActivity` itself, so Android runs a second copy of it (type `recents`) next to the real home. Give the overlay a small separate recents activity, then re-check the permissions, Quickstep binding, HOME key and Recents key on the Note 10.
+- [ ] **Check gestures with a screen lock set** (U/C): before the first unlock after a reboot, touches must not crash `QuickstepService` (fixed in code 2026-12-26; the test phone has no PIN, so not seen on device).
+
 ## Phase 5: Tier 3, SystemUI fork (stretch)
 Only after Phase 4 is stable. System-wide Peek, Hub and card switcher in SystemUI/Launcher3 Quickstep. Re-plan before starting.
 

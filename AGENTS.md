@@ -123,8 +123,13 @@ Release checklist:
 - **Keystore & backup safety:** Secrets are AES-GCM Keystore encrypted and `android:allowBackup="false"` excludes all backup/transfer domains. Do not weaken `isSafeMailUrl` or WebView restrictions in `MailHtmlView`.
 - **v0.11 invariants:**
   - Keep `BB.Accent` initialized to a pure default `Color(0xFF00A8DF)` (safe for unit tests with no Android `Context`).
-  - Keep `HubRow` swipe strictly left-to-right (`dx > 0`) on page 0 so right-to-left paging back to Active Frames never stutters.
+  - Keep `HubRow` swipe strictly left-to-right on page 0 with `detectRightDrag` (`ui/Gestures.kt`). `detectHorizontalDragGestures` claims both directions and blocks paging back to Active Frames.
   - Wrap `MediaSessionManager.getActiveSessions` in `runCatching` (throws `SecurityException` when Notification Access is off).
   - Keep `EdgePeekOverlay` using `TYPE_NAVIGATION_BAR_PANEL = 2024` (not unresolved public SDK symbol) and guarded by `INTERNAL_SYSTEM_WINDOW`.
   - Keep `app/src/main/baseline-prof.txt` valid for AGP 9.5 `profgen` (verify `compileReleaseArtProfile` passes on release builds).
+- **Shizuku tier:** `rikka.shizuku.ShizukuProvider` must stay declared in the manifest (the library doesn't add it), and `Landroid/content/pm/` must stay in the `HiddenApiBypass` exemptions (`ParceledListSlice.getList`). Without either, previews are silently empty. The priv-app tier doesn't show the problem.
+- **Direct boot:** `QuickstepService` runs before the first unlock. Anything it reads from `SharedPreferences` or Room must tolerate locked storage.
+- **Starting Home:** Use `HomeActivity.hubIntent()` / `microsoftIntent()`, never an explicit `Intent(context, HomeActivity::class.java)`.
+- **State read by `goHome()` in `HomeScreen`:** must be a Compose `State`, not a plain `val`: `::goHome` references compare equal, so the Home-press collector keeps the first one.
+- **Known issue (priv-app):** `config_recentsComponentName` points at `HomeActivity`, so Android keeps two copies of it: type `recents` (created at boot, used by the HOME key) and type `home` (swipe-up, Recents, Back, Peek). Don't "fix" it by finishing one of them; both are in use. See `docs/PLAN.md`.
 - **Git hygiene:** Keep commits small and focused; never commit scratch screenshots or `build/` outputs.

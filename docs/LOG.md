@@ -357,3 +357,18 @@
   - Visually verified `screencap` screenshots: Active Frames, App Grid page 1 & page 2 (**Gmail `23`** and **Google `2`** unread cyan badges), Hub (**`Unread`** tab + translucent list), Search Instant Action (**`25*4` → `= 100`**), and Settings (**Grid size**, **App sort order**, **Swipe right on Hub row**).
   - Quick Note 10 sanity benchmark: `TOTAL PSS: 146.9 MB`, `Native Heap: 28.3 MB`, `Graphics: 76.6 MB`, `Janky frames: 5.21% (15/288)`, `p50: 16ms`, `p90: 32ms`, `p95: 34ms`, `Missed Vsync: 2`, `Slow UI thread: 9`.
 - Bumped version to `0.11.0` (`versionCode = 5`), updated `AGENTS.md` + added `.github/copilot-instructions.md`, and published GitHub Release **`v0.11.0`** with `BBDroid-release.apk`, `bbdroid-privapp-module.zip`, and `SHA256SUMS.txt`.
+
+## 2026-12-26: Review of launcher and system side, bug fixes
+- **System / Quickstep:** quick-switch now steps back and forth (`QuickSwitch` keeps the order from the first swipe; before, going back stayed on the same app) and no longer loads previews to do so. Settings are read once per touch and tolerate locked storage before the first unlock. The swipe bar no longer comes back after Home was triggered. The Peek preview uses small queries instead of loading the whole Hub, and opens the same home screen as swipe-up.
+- **Shizuku (no root):** never worked before: the provider was missing from the manifest and `ParceledListSlice` from the hidden-API exemptions. Missing system methods are now logged.
+- **Launcher:** Home returns to Active Frames when the previews load after start. Uninstall works (`REQUEST_DELETE_PACKAGES`). Back, Home and Escape close an open folder. Type-to-search keeps the letters in order. Long-press speed-dial works. `100-25` is calculated instead of offered as a call. Accented app names sort where they belong. Now Playing doesn't open the player in edit mode.
+- **Hub:** swiping left on a row pages to Active Frames again (the row swipe blocked it). Snoozing covers the whole mail conversation, a new message brings a snoozed chat back, deleting an item cancels its reminder, and badges, frames and account counts leave out snoozed items.
+- **Mail:** unusable addresses, a twice-rejected Gmail token and other unexpected errors show a message instead of crashing the launcher. Mail written while Google is unreachable, or refused with HTTP 429/503, waits in the outbox. Unchanged mail is no longer rewritten on every sync.
+- **Tests:** `QuickSwitchTest`, `SpeedDialKeysTest`, and new cases for instant actions, grid order, gestures, snooze and mail (76 unit tests).
+- **Verified:**
+  - Host: unit tests, lint (0 errors), debug and release builds, APK and module packaging (0 `.idsig` files).
+  - Emulator (Android 16, plain install): 5 instrumented tests; Hub paging, typing order, folder Back/Home, uninstall dialog, speed-dial short and long press, snooze and new message, Shizuku 13.6.0 permission and live previews, Home landing. The first four and the missing Shizuku connection were reproduced on the old build first.
+  - Note 10 (Android 15, priv-app module installed through KernelSU-Next, normal reboot): Quickstep bound, no BBDroid crashes, quick-switch across three apps, Hub paging, Home landing, swipe-up and Peek. `TOTAL PSS` 191 MB two minutes after boot (370 MB right after it).
+- **Not verified:** anything that needs a mail account (mail error handling, outbox, conversation snooze; unit tests only), touches before the first unlock with a PIN set, Shizuku on a real unrooted phone, work profile uninstall.
+- **Known issue:** two `HomeActivity` copies on priv-app installs, see `docs/PLAN.md`.
+- Version not bumped and nothing released: the Note 10 runs this build as `0.11.0`.

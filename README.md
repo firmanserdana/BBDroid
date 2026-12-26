@@ -104,7 +104,7 @@ The **exact same BBDroid APK** automatically enables the best backend available 
 | Milestone | State |
 |---|---|
 | M1: skeleton, home app, adaptive app grid, search, hardware keyboard, theme | Done on emulator and Note10 (`SM-N970F`, `d1`, LineageOS Android 15) |
-| M2: widget frames, long-press edit mode, live `TaskSnapshot` previews (`priv-app` / Shizuku) | Done on emulator and Note10 (via KernelSU-Next `priv-app` module; Shizuku runtime unverified on unrooted phone) |
+| M2: widget frames, long-press edit mode, live `TaskSnapshot` previews (`priv-app` / Shizuku) | Done on emulator and Note10 (via KernelSU-Next `priv-app` module; Shizuku verified on the Android 16 emulator, not yet on an unrooted phone) |
 | M3: Hub (notification listener, IMAP/Gmail/Microsoft mail, reply, Peek, unread dot) | Done on emulator and Note10 (Notification Access active; Gmail ingest ~228 ms) |
 | M4: quick settings, contacts search, Quickstep swipe-up overlay & haptics | Done on emulator and Note10 (`OverviewProxyService` connected on boot) |
 | M5: BB10 look and feel: icon set, uniform icons, corners, **per-surface transparency** (App Grid / Frames / Hub) | Done on emulator and Note10 ([plan](docs/THEME-PLAN.md)) |
