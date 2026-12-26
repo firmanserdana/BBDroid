@@ -208,7 +208,7 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
                     Choice(a.label, accentId == a.id) { viewModel.setAccent(a) }
                 }
             }
-            Option("Grid size", "Auto adapts for tall phones, square screens, and landscape.") {
+            Option("Grid size", "Auto adapts to your screen; denser options shrink icons to fit more apps per page.") {
                 dev.example.bbdroid.domain.GridDensity.entries.forEach { d ->
                     Choice(d.label, gridDensity == d) { viewModel.setGridDensity(d) }
                 }

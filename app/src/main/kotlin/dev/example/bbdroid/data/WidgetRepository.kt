@@ -72,7 +72,7 @@ class WidgetRepository private constructor(context: Context) {
     }
 
     private fun load(): List<Int> =
-        prefs.getString(KEY, "")!!.split(',').mapNotNull { it.toIntOrNull() }
+        prefs.getString(KEY, "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
 
     private fun save(list: List<Int>) {
         _ids.value = list
@@ -82,6 +82,7 @@ class WidgetRepository private constructor(context: Context) {
     companion object {
         private const val HOST_ID = 0xBB10
         private const val KEY = "ids"
+        @android.annotation.SuppressLint("StaticFieldLeak")
         @Volatile private var instance: WidgetRepository? = null
         fun get(context: Context): WidgetRepository =
             instance ?: synchronized(this) { instance ?: WidgetRepository(context).also { instance = it } }

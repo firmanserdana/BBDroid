@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import android.graphics.ColorSpace
 import android.hardware.HardwareBuffer
 import android.os.Bundle
@@ -385,7 +386,7 @@ class RecentsRepository(context: Context) {
                 ?: return@runCatching null
             val (dstW, dstH) = computeScaledSize(copied.width, copied.height)
             val finalBitmap = if (dstW != copied.width || dstH != copied.height) {
-                Bitmap.createScaledBitmap(copied, dstW, dstH, true).also {
+                copied.scale(dstW, dstH).also {
                     if (it !== copied) copied.recycle()
                 }
             } else {

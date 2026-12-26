@@ -84,7 +84,7 @@ class EdgePeekOverlay(
             }
         }
         val header = TextView(context).apply {
-            text = "Hub"
+            text = context.getString(dev.example.bbdroid.R.string.peek_hub_title)
             setTextColor(0xFF00A8DF.toInt())
             textSize = 18f
             setPadding(0, 0, 0, dp(10f))
@@ -135,13 +135,17 @@ class EdgePeekOverlay(
                     dao.unreadKeys().count { it !in snoozed }
             }.getOrDefault(emptyList<HubItem>() to 0)
             handler.post {
-                headerView?.text = if (unreadTotal > 0) "Hub · $unreadTotal unread" else "Hub"
+                headerView?.text = if (unreadTotal > 0) {
+                    context.getString(dev.example.bbdroid.R.string.peek_hub_unread, unreadTotal)
+                } else {
+                    context.getString(dev.example.bbdroid.R.string.peek_hub_title)
+                }
                 itemViews.forEachIndexed { idx, tv ->
                     val item = items.getOrNull(idx)
                     if (item != null) {
-                        tv.text = "${item.title}\n${item.text}"
+                        tv.text = context.getString(dev.example.bbdroid.R.string.peek_item_preview, item.title, item.text)
                     } else if (idx == 0 && items.isEmpty()) {
-                        tv.text = "All caught up"
+                        tv.text = context.getString(dev.example.bbdroid.R.string.peek_all_caught_up)
                     } else {
                         tv.text = ""
                     }

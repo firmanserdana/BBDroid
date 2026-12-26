@@ -15,6 +15,7 @@ import dev.example.bbdroid.data.hub.HubSettings
 import dev.example.bbdroid.data.hub.HubSnooze
 import dev.example.bbdroid.data.hub.ReplyResult
 import dev.example.bbdroid.data.hub.SnoozeDuration
+import dev.example.bbdroid.data.hub.activeSnoozedCount
 import dev.example.bbdroid.data.hub.hiddenBySnooze
 import dev.example.bbdroid.data.hub.snoozesEndedByReply
 import dev.example.bbdroid.data.hub.mailConversation
@@ -275,8 +276,9 @@ class HubController(
     }
 
     /** How many items (conversations count once) wait behind "snoozed". */
-    val snoozedCount: StateFlow<Int> = combine(items, snoozed) { list, map -> list.count { it.key in map } }
-        .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, 0)
+    val snoozedCount: StateFlow<Int> = combine(items, snoozed) { list, map ->
+        activeSnoozedCount(list, map, System.currentTimeMillis())
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, 0)
 
     private data class HubExtraFilter(
         val unreadOnly: Boolean,
@@ -794,6 +796,7 @@ class HubController(
      */
     private var mailWatch: Job? = null
     fun startMailWatch() {
+        HubSnooze.purgeExpired(app)
         if (mailWatch?.isActive == true) return
         // Anything waiting in the outbox gets another go when the launcher comes back.
         if (outboxCount.value > 0) Outbox.schedule(app)

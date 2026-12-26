@@ -3,6 +3,7 @@ package dev.example.bbdroid.domain
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LauncherPolishTest {
@@ -81,6 +82,28 @@ class LauncherPolishTest {
         assertEquals(GridSpec(4, 6, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D4X6))
         assertEquals(GridSpec(5, 5, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D5X5))
         assertEquals(GridSpec(4, 5, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D4X5))
+        assertEquals(GridSpec(5, 6, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D5X6))
+        assertEquals(GridSpec(5, 7, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D5X7))
+        assertEquals(GridSpec(6, 6, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D6X6))
+        assertEquals(GridSpec(6, 7, 2, 0.62f), GridSpec.forScreen(485, 1025, GridDensity.D6X7))
+        GridDensity.entries.forEach { d ->
+            assertEquals(d, GridDensity.fromId(d.id))
+        }
+    }
+
+    @Test fun tileSizingScalesDownForDenserGridsAndFitsFolders() {
+        assertEquals(TileSizing.STANDARD, TileSizing.forGrid(4, 5))
+        assertEquals(TileSizing.MEDIUM, TileSizing.forGrid(4, 6))
+        assertEquals(TileSizing.MEDIUM, TileSizing.forGrid(5, 6))
+        assertEquals(TileSizing.COMPACT, TileSizing.forGrid(5, 7))
+        assertEquals(TileSizing.COMPACT, TileSizing.forGrid(6, 7))
+        GridDensity.entries.forEach { d ->
+            val spec = GridSpec.forScreen(485, 1025, d)
+            val s = TileSizing.forGrid(spec.appColumns, spec.appRows)
+            val folderContentWidth = 2 * s.folderIconDp + s.folderGapDp + 2 * s.folderPadDp
+            assertTrue("Folder overflows for $d: $folderContentWidth > ${s.boxDp}", folderContentWidth <= s.boxDp)
+            assertTrue("Icon sizing invalid for $d", s.iconDp < s.boxDp && s.boxDp <= s.outerDp)
+        }
     }
 
     @Test fun buildSlotsGroupsFoldersPinsAndSortsMostUsed() {

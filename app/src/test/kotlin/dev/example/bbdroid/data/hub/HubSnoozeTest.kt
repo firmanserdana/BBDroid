@@ -63,4 +63,22 @@ class HubSnoozeTest {
     @Test fun expiredSnoozeHidesNothing() {
         assertEquals(emptySet<String>(), hidden(listOf("a/2", "a/1"), mapOf("a/2" to 100L)))
     }
+
+    @Test fun snoozeWorkNameIsDeterministicAndCollisionFree() {
+        // "Aa" and "BB" share the same 32-bit String.hashCode() (2112).
+        assertEquals("Aa".hashCode(), "BB".hashCode())
+        val a = snoozeWorkName("Aa")
+        val b = snoozeWorkName("BB")
+        assertTrue(a.startsWith("hub_snooze_"))
+        assertTrue(b.startsWith("hub_snooze_"))
+        assertEquals(a, snoozeWorkName("Aa"))
+        assertTrue(a != b)
+    }
+
+    @Test fun activeSnoozedCountIgnoresExpiredAndMissingItems() {
+        val hub = listOf(item("a"), item("b"), item("c"))
+        val snoozed = mapOf("a" to 200L, "b" to 100L, "missing" to 300L)
+        assertEquals(1, activeSnoozedCount(hub, snoozed, now = 100L))
+        assertEquals(0, activeSnoozedCount(hub, snoozed, now = 200L))
+    }
 }

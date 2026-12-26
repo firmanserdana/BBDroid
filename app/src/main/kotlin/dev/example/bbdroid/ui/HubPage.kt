@@ -861,9 +861,10 @@ fun PackageIcon(pkg: String, sizeDp: Int) {
     val context = LocalContext.current
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { sizeDp.dp.roundToPx() }
     val cacheKey = "$pkg@$px"
-    val bitmap by produceState<ImageBitmap?>(packageIconCache.get(cacheKey), cacheKey) {
-        if (value == null) {
-            value = withContext(Dispatchers.IO) {
+    var bitmap by remember(cacheKey) { mutableStateOf(packageIconCache.get(cacheKey)) }
+    androidx.compose.runtime.LaunchedEffect(cacheKey) {
+        if (bitmap == null) {
+            bitmap = withContext(Dispatchers.IO) {
                 runCatching { context.packageManager.getApplicationIcon(pkg).toBitmapSafe(px) }
                     .getOrNull()?.also { packageIconCache.put(cacheKey, it) }
             }

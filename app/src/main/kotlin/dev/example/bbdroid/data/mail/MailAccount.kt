@@ -145,6 +145,7 @@ class MailAccounts private constructor(private val context: Context) {
     }.getOrDefault(emptyList())
 
     companion object {
+        @android.annotation.SuppressLint("StaticFieldLeak")
         @Volatile private var instance: MailAccounts? = null
         fun get(context: Context): MailAccounts = instance ?: synchronized(this) {
             instance ?: MailAccounts(context.applicationContext).also { instance = it }

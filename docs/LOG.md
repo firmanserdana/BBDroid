@@ -400,3 +400,18 @@
 - `AGENTS.md`: how the parts connect, where to make common changes, the release steps actually used for v0.11.1 and v0.12.0, known gaps. New `docs/TESTING.md`: emulator, local mail server, Note 10, known traps.
 - New `scripts/device/ui.sh` drives the app over adb and stops when the phone is locked. No app code changed.
 - **Verified on the Note 10 with v0.12.0:** module install, reboot, `health`, `gestures`, `undo`, `notify` and `unnotify`. Not run on the emulator.
+
+## 2026-12-26: Review hardening, denser App Grid, and stale-icon fix
+- **Review fixes & cleanup:**
+  - `HubSnooze`: collision-free SHA-256 WorkManager unique work names, `activeSnoozedCount` ignoring expired snoozes, and `purgeExpired` called in `HubController.startMailWatch()`.
+  - `MailCompose`: guarded **Use mail app** and **Discard** while sending and muted disabled bottom actions.
+  - `Outbox`: serialized `discard`, `purgeAccount`, and `retryAll` DB updates behind `flushLock`.
+  - Null safety: removed `!!` force-unwraps in `LayoutBackup` (descriptive `IOException` + extracted `parseBackupJson`), `WidgetRepository`, `HomeViewModel`, and `ImapProvider`.
+  - Attachment downloads & HTML mail: added 25 MB `copyBounded` and streaming `decodeBase64UrlToStream` (`ImapProvider` / `GmailProvider`), deleting partial files on error; hardened `MailHtmlView.shouldInterceptRequest` to lowercase schemes and allow only `http`, `https`, `data`, and `about`.
+  - Lint & docs: cleaned 12 non-pinned warnings (`LocalWindowInfo` in `HomeScreen`, `EdgePeekOverlay` strings moved to `strings.xml`, KTX `.scale(...)`, `@SuppressLint("StaticFieldLeak")` on `applicationContext` singletons, `tools:ignore="VectorPath"` on `ic_bb_web.xml`) and fixed the `README.md` Peek note.
+- **Denser App Grid:** added `5×6`, `5×7`, `6×6`, and `6×7` options in `GridDensity` with adaptive `TileSizing` tiers (`STANDARD`, `MEDIUM`, `COMPACT`), centered rows when `rows >= 6`, and matching icon prewarming size/count.
+- **Stale-icon fix:** visual testing on the Note 10 caught `AppIconImage` keeping the previous app's icon when switching grid density live (`produceState` does not reset `value` when keys change in reused slots). Switched `AppIconImage` and `PackageIcon` to `remember(key) { mutableStateOf(...) }` + `LaunchedEffect(key)` and keyed `AppTile`/`FolderTile` slots in `AppGridPage`.
+- **Verified:**
+  - Host: 86 unit tests passing, lint 0 errors / 10 warnings (pinned/update notices + `PluralsCandidate` on `peek_hub_unread`), debug and R8 release builds (including `compileReleaseArtProfile`), module zip with 0 `.idsig` files.
+  - Note 10 (`SM-N970F`, Android 15, priv-app module via KernelSU-Next, normal reboot): `health` (`Quickstep: isConnected=true`, `MANAGE_ACTIVITY_TASKS` and `READ_FRAME_BUFFER` granted, 0 BBDroid crashes), all 7 `gestures` checks, all 5 `undo` checks (on first module build before the icon-only fix); after reinstalling with the stale-icon fix, `health` passed and visual checks of `Settings > Grid size`, `5×6`, and live-switched `6×7` confirmed every icon matched its label with clean spacing. `TOTAL PSS`: 140 MB post-boot idle, 274 MB after switching through three icon densities (0 crashes). Restored `Auto` grid size and `stayon false`.
+- **Not verified:** `LayoutBackupTest` instrumented test (compiled, not run on emulator/device); real Gmail and Outlook mail; `gestures`/`undo` were not re-run after the `AppIconImage`/`PackageIcon` edit.

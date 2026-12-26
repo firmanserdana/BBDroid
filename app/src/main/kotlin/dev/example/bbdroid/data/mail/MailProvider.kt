@@ -120,3 +120,34 @@ internal fun isSafeMailUrl(url: String): Boolean {
     val scheme = trimmed.substring(0, colon).lowercase()
     return scheme == "http" || scheme == "https" || scheme == "mailto"
 }
+
+internal const val MAX_ATTACHMENT_DOWNLOAD_BYTES = 25L * 1024L * 1024L
+
+/** Copies [input] to [output] using an 8 KB buffer, throwing [MailException] if total exceeds [maxBytes]. */
+internal fun copyBounded(
+    input: java.io.InputStream,
+    output: java.io.OutputStream,
+    maxBytes: Long = MAX_ATTACHMENT_DOWNLOAD_BYTES,
+): Long {
+    val buffer = ByteArray(8 * 1024)
+    var total = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > maxBytes) {
+            throw MailException("Attachment is too large to download (over ${maxBytes / (1024 * 1024)} MB).")
+        }
+        output.write(buffer, 0, read)
+    }
+    return total
+}
+
+/** Streams unpadded URL-safe Base64 to [output] with a byte limit, avoiding a full decoded [ByteArray] in RAM. */
+internal fun decodeBase64UrlToStream(
+    base64Url: String,
+    output: java.io.OutputStream,
+    maxBytes: Long = MAX_ATTACHMENT_DOWNLOAD_BYTES,
+): Long = java.util.Base64.getUrlDecoder()
+    .wrap(base64Url.byteInputStream(Charsets.US_ASCII))
+    .use { decoded -> copyBounded(decoded, output, maxBytes) }

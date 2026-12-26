@@ -92,10 +92,21 @@ internal fun mailConversation(item: HubItem): String? =
     if (!MailAccount.isMailPackage(item.packageName)) null
     else MailMeta.decode(item.meta)?.conversation?.takeIf { it.isNotBlank() }?.let { "${item.packageName}|$it" }
 
+/** Active snoozed item count matching items currently in the Hub. */
+internal fun activeSnoozedCount(items: List<HubItem>, snoozed: Map<String, Long>, now: Long): Int =
+    items.count { snoozed[it.key]?.let { wakeAt -> wakeAt > now } == true }
+
+private fun sha256Hex(input: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
+/** Collision-free WorkManager unique work name for a snoozed Hub item. */
+internal fun snoozeWorkName(itemKey: String): String = "hub_snooze_${sha256Hex(itemKey)}"
+
 /** Persists snoozed Hub item keys (`itemKey -> wakeAtMillis`) and schedules WorkManager wake-ups. */
 object HubSnooze {
     private const val PREFS = "hub_snooze"
-    private const val WORK_PREFIX = "hub_snooze_"
     const val CHANNEL_ID = "bbdroid_snooze"
     const val KEY_ITEM_KEY = "item_key"
     const val KEY_TITLE = "title"
@@ -147,7 +158,7 @@ object HubSnooze {
             .setInputData(Data.Builder().putString(KEY_ITEM_KEY, itemKey).putString(KEY_TITLE, title).build())
             .build()
         WorkManager.getInstance(ctx).enqueueUniqueWork(
-            "$WORK_PREFIX${itemKey.hashCode()}",
+            snoozeWorkName(itemKey),
             ExistingWorkPolicy.REPLACE,
             req,
         )
@@ -158,7 +169,7 @@ object HubSnooze {
         ensureLoaded(ctx)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove(itemKey) }
         _snoozed.update { it - itemKey }
-        WorkManager.getInstance(ctx).cancelUniqueWork("$WORK_PREFIX${itemKey.hashCode()}")
+        WorkManager.getInstance(ctx).cancelUniqueWork(snoozeWorkName(itemKey))
     }
 
     fun unsnoozeAll(context: Context) {
@@ -168,7 +179,7 @@ object HubSnooze {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
         _snoozed.value = emptyMap()
         val wm = WorkManager.getInstance(ctx)
-        keys.forEach { wm.cancelUniqueWork("$WORK_PREFIX${it.hashCode()}") }
+        keys.forEach { wm.cancelUniqueWork(snoozeWorkName(it)) }
     }
 
     fun purgeExpired(context: Context, now: Long = System.currentTimeMillis()) {

@@ -34,7 +34,7 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   Widgets are drawn in a dark theme with BBDroid's accent palette instead of stock Material You colours.
   The grid adapts automatically for tall phones, compact/square screens (like the Unihertz Titan 2 Elite), and landscape.
   Long-press to edit: add widgets, **pin favorite frames**, reorder (◀ ▶), swipe up to close or tap ✕, or **Close all** unpinned app frames.
-- **App grid:** adaptive paged grid (with optional `4×5`, `4×6`, `5×5` density override and **A–Z / Most used** sorting) featuring frosted glass tiles, **BB10 folders** (2×2 preview, inline sheet, rename/delete), and live **unread accent badges** fed by the Hub.
+- **App grid:** adaptive paged grid (with optional `4×5` up to `6×7` density override and **A–Z / Most used** sorting) featuring frosted glass tiles, **BB10 folders** (2×2 preview, inline sheet, rename/delete), and live **unread accent badges** fed by the Hub.
   Long-press any app for its own **shortcuts** (like "New tab"), or to **Pin to top**, **Add to folder…**, **Assign shortcut key…**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
   Supports hardware keyboard shortcuts: type-to-search, **Speed-Dial (`Alt` or long-press `A–Z`)**, `Ctrl+H` for Hub, `Escape` to dismiss/go home, and `DPAD` left/right to switch pages.
 - **Bottom bar & Search:** Phone, Search, Camera. Search finds apps, contacts, web search, and **Instant Actions** (inline calculator like `25*4`, `call`, `mail`, and quick toggles like `torch`, `dnd`, `wifi`, `bt`, `settings`).
@@ -97,8 +97,8 @@ The **exact same BBDroid APK** automatically enables the best backend available 
 ### Honest limits of Android
 - **Plain no-root install** shows icon/Hub frames (optionally tracking every app with **Usage access**).
 - **No-root + Shizuku** unlocks real live `TaskSnapshot` previews on locked-bootloader stock Android 12–16 (Shizuku runs via Wireless Debugging; no root or unlock needed).
-- **Root (`priv-app` module) / custom ROM** adds `QuickstepService` (custom bottom-edge swipe-up overlay, quick-switch, and haptics) — see [`docs/runbooks/privapp-install.md`](docs/runbooks/privapp-install.md).
-- System-wide Peek (over other apps) needs a SystemUI change (Tier 3).
+- **Root (`priv-app` module) / custom ROM** adds `QuickstepService` (custom bottom-edge swipe-up overlay, quick-switch, haptics, and system-wide bottom-up-then-right Peek via `EdgePeekOverlay`) — see [`docs/runbooks/privapp-install.md`](docs/runbooks/privapp-install.md).
+- Replacing stock Overview/Recents animations inside SystemUI itself requires a SystemUI change (Tier 3).
 
 ## Status
 | Milestone | State |

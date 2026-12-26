@@ -244,7 +244,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val frameStack = MutableStateFlow(
-        FrameStack(prefs.getString(KEY_FRAMES, "")!!.split('\n').filter { it.isNotBlank() }),
+        FrameStack(prefs.getString(KEY_FRAMES, "").orEmpty().split('\n').filter { it.isNotBlank() }),
     )
 
     private val _query = MutableStateFlow("")

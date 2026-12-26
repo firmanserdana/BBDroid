@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">BBDroid</string>
     <string name="hub_listener_label">BBDroid Hub</string>
+    <string name="peek_hub_title">Hub</string>
+    <string name="peek_hub_unread">Hub · %1$d unread</string>
+    <string name="peek_item_preview">%1$s\n%2$s</string>
+    <string name="peek_all_caught_up">All caught up</string>
 </resources>

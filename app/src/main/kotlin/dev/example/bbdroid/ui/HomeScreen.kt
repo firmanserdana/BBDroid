@@ -70,11 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
@@ -88,6 +88,7 @@ import dev.example.bbdroid.domain.HardwareKeyAction
 import dev.example.bbdroid.domain.HomePages
 import dev.example.bbdroid.domain.InstantAction
 import dev.example.bbdroid.domain.QuickToggleKind
+import dev.example.bbdroid.domain.TileSizing
 import dev.example.bbdroid.domain.paginate
 import dev.example.bbdroid.ui.theme.BB
 import dev.example.bbdroid.ui.widgets.LongPressWidgetHostView
@@ -103,10 +104,13 @@ fun HomeScreen(
     onAddWidget: (AppWidgetProviderInfo) -> Unit,
 ) {
     val context = LocalContext.current
-    val config = LocalConfiguration.current
+    val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val screenWidthDp = if (windowSize.width > 0) with(density) { windowSize.width.toDp().value.toInt() } else 360
+    val screenHeightDp = if (windowSize.height > 0) with(density) { windowSize.height.toDp().value.toInt() } else 640
     val gridDensity by viewModel.gridDensity.collectAsStateWithLifecycle()
-    val gridSpec = remember(config.screenWidthDp, config.screenHeightDp, gridDensity) {
-        GridSpec.forScreen(config.screenWidthDp, config.screenHeightDp, gridDensity)
+    val gridSpec = remember(screenWidthDp, screenHeightDp, gridDensity) {
+        GridSpec.forScreen(screenWidthDp, screenHeightDp, gridDensity)
     }
     val scope = rememberCoroutineScope()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
@@ -196,11 +200,16 @@ fun HomeScreen(
             runCatching { win.setBackgroundBlurRadius(if (wallpaper) blurRadius else 0) }
         }
     }
-    val density = LocalDensity.current
-    val prewarmIconPx = with(density) { 42.dp.roundToPx() }
-    LaunchedEffect(gridApps, monoIcons, prewarmIconPx) {
+    val gridIconDp = remember(gridSpec.appColumns, gridSpec.appRows) {
+        TileSizing.forGrid(gridSpec.appColumns, gridSpec.appRows).iconDp
+    }
+    val prewarmIconPx = with(density) { gridIconDp.dp.roundToPx() }
+    val prewarmCount = remember(gridSpec.appColumns, gridSpec.appRows) {
+        (gridSpec.appColumns * gridSpec.appRows * 2).coerceAtLeast(40)
+    }
+    LaunchedEffect(gridApps, monoIcons, prewarmIconPx, prewarmCount) {
         if (gridApps.isNotEmpty()) {
-            viewModel.repository.prewarmIcons(gridApps, prewarmIconPx, monoIcons)
+            viewModel.repository.prewarmIcons(gridApps, prewarmIconPx, monoIcons, maxCount = prewarmCount)
         }
     }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

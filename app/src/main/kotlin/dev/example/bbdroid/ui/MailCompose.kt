@@ -190,10 +190,16 @@ fun MailCompose(draft: ComposeDraft, ui: HubUi) {
                 if (sending) return@ActionItem
                 ui.mail.onSendCompose(current()) { }
             }
-            ActionItem(BBIcons.attach, "Attach", mod) { if (!sending) runCatching { picker.launch(arrayOf("*/*")) } }
+            ActionItem(BBIcons.attach, "Attach", mod, tint = if (sending) BB.Muted else BB.Text) { if (!sending) runCatching { picker.launch(arrayOf("*/*")) } }
             // A mailto: hand-off can't carry attachments, so it is only offered without them.
-            if (draft.forwardedFiles.isEmpty() && ui.mail.attached.isEmpty()) ActionItem(BBIcons.right, "Use mail app", mod) { ui.mail.onComposeInApp(current()) }
-            ActionItem(BBIcons.delete, "Discard", mod) { ui.mail.onDiscardCompose() }
+            if (draft.forwardedFiles.isEmpty() && ui.mail.attached.isEmpty()) {
+                ActionItem(BBIcons.right, "Use mail app", mod, tint = if (sending) BB.Muted else BB.Text) {
+                    if (!sending) ui.mail.onComposeInApp(current())
+                }
+            }
+            ActionItem(BBIcons.delete, "Discard", mod, tint = if (sending) BB.Muted else BB.Text) {
+                if (!sending) ui.mail.onDiscardCompose()
+            }
         }
     }
 }

@@ -77,6 +77,7 @@ import dev.example.bbdroid.domain.AppEntry
 import dev.example.bbdroid.domain.AppFolder
 import dev.example.bbdroid.domain.GridSlot
 import dev.example.bbdroid.domain.InstantAction
+import dev.example.bbdroid.domain.TileSizing
 import dev.example.bbdroid.ui.theme.BB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,9 +89,9 @@ internal val PillShape = RoundedCornerShape(50)
 fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: Modifier = Modifier) {
     val px = with(LocalDensity.current) { size.roundToPx() }
     val mono = LocalMonoIcons.current
-    val initial = remember(app.key, px, mono) { repository.cachedIcon(app, px, mono) }
-    val bitmap by produceState<ImageBitmap?>(initial, app.key, px, mono) {
-        if (value == null) value = withContext(Dispatchers.IO) { repository.icon(app, px, mono) }
+    var bitmap by remember(app.key, px, mono) { mutableStateOf(repository.cachedIcon(app, px, mono)) }
+    LaunchedEffect(app.key, px, mono) {
+        if (bitmap == null) bitmap = withContext(Dispatchers.IO) { repository.icon(app, px, mono) }
     }
     Box(modifier.size(size)) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
@@ -105,11 +106,13 @@ fun AppTile(
     repository: AppRepository,
     isPinned: Boolean = false,
     unreadCount: Int = 0,
+    sizing: TileSizing = TileSizing.STANDARD,
     onOpen: (AppEntry) -> Unit,
     onLongPress: () -> Unit = {},
 ) {
     val t = LocalBBTransparency.current
     val translucent = t.launcherTranslucent
+    val labelPad = if (sizing.outerDp <= 50) 2.dp else 4.dp
     val tracker = rememberLaunchTracker()
     Column(
         Modifier
@@ -120,14 +123,14 @@ fun AppTile(
                 onClickLabel = "Open ${app.label}",
                 onLongClickLabel = "App options for ${app.label}",
             )
-            .padding(vertical = 6.dp)
+            .padding(vertical = sizing.verticalPadDp.dp)
             .semantics { contentDescription = app.label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(sizing.outerDp.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .size(58.dp)
+                    .size(sizing.boxDp.dp)
                     .background(t.iconTileBrush, LocalBBShapes.current.icon)
                     .border(
                         1.dp,
@@ -140,7 +143,7 @@ fun AppTile(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                AppIconImage(app, repository, 42.dp)
+                AppIconImage(app, repository, sizing.iconDp.dp)
                 if (isPinned && unreadCount <= 0) {
                     Box(
                         Modifier
@@ -164,15 +167,15 @@ fun AppTile(
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(sizing.labelGapDp.dp))
         Text(
             app.label,
             color = if (translucent) Color.White else BB.TextIcon,
-            fontSize = 11.sp,
+            fontSize = sizing.labelSp.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = t.labelShadowStyle,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = labelPad),
         )
     }
 }
@@ -183,39 +186,41 @@ fun FolderTile(
     apps: List<AppEntry>,
     repository: AppRepository,
     unreadCount: Int = 0,
+    sizing: TileSizing = TileSizing.STANDARD,
     onOpen: () -> Unit,
 ) {
     val t = LocalBBTransparency.current
     val translucent = t.launcherTranslucent
+    val labelPad = if (sizing.outerDp <= 50) 2.dp else 4.dp
     Column(
         Modifier
             .clickable(onClick = onOpen)
-            .padding(vertical = 6.dp)
+            .padding(vertical = sizing.verticalPadDp.dp)
             .semantics { contentDescription = "Folder ${folder.name}" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(sizing.outerDp.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier
-                    .size(58.dp)
+                    .size(sizing.boxDp.dp)
                     .background(t.iconTileBrush, LocalBBShapes.current.icon)
                     .border(
                         1.dp,
                         if (translucent) BB.IconBorderGlass else BB.IconBorder,
                         LocalBBShapes.current.icon,
                     )
-                    .padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(sizing.folderPadDp.dp),
+                verticalArrangement = Arrangement.spacedBy(sizing.folderGapDp.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 for (r in 0 until 2) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(sizing.folderGapDp.dp)) {
                         for (c in 0 until 2) {
                             val member = apps.getOrNull(r * 2 + c)
                             if (member != null) {
-                                AppIconImage(member, repository, 20.dp)
+                                AppIconImage(member, repository, sizing.folderIconDp.dp)
                             } else {
-                                Spacer(Modifier.size(20.dp))
+                                Spacer(Modifier.size(sizing.folderIconDp.dp))
                             }
                         }
                     }
@@ -234,15 +239,15 @@ fun FolderTile(
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(sizing.labelGapDp.dp))
         Text(
             folder.name,
             color = if (translucent) Color.White else BB.TextIcon,
-            fontSize = 11.sp,
+            fontSize = sizing.labelSp.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = t.labelShadowStyle,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = labelPad),
         )
     }
 }
@@ -340,33 +345,41 @@ fun AppGridPage(
     onLongPressApp: (AppEntry) -> Unit = {},
 ) {
     val t = LocalBBTransparency.current
+    val sizing = remember(columns, rows) { TileSizing.forGrid(columns, rows) }
+    val cellAlignment = if (rows >= 6) Alignment.Center else Alignment.TopCenter
     Column(
         Modifier
             .fillMaxSize()
             .background(if (t.wallpaper) BB.GridBackground.copy(alpha = t.launcherBgAlpha) else BB.GridBackground)
-            .padding(horizontal = 8.dp, vertical = 14.dp),
+            .padding(horizontal = sizing.gridHorizontalPadDp.dp, vertical = sizing.gridVerticalPadDp.dp),
     ) {
         if (loading) return@Column
         for (r in 0 until rows) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 for (c in 0 until columns) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = cellAlignment) {
                         when (val slot = slots.getOrNull(r * columns + c)) {
-                            is GridSlot.AppSlot -> AppTile(
-                                app = slot.app,
-                                repository = repository,
-                                isPinned = slot.app.key in pinnedKeys,
-                                unreadCount = unreadByPackage[slot.app.packageName] ?: 0,
-                                onOpen = onOpen,
-                                onLongPress = { onLongPressApp(slot.app) },
-                            )
-                            is GridSlot.FolderSlot -> FolderTile(
-                                folder = slot.folder,
-                                apps = slot.apps,
-                                repository = repository,
-                                unreadCount = slot.apps.sumOf { unreadByPackage[it.packageName] ?: 0 },
-                                onOpen = { onOpenFolder(slot) },
-                            )
+                            is GridSlot.AppSlot -> androidx.compose.runtime.key(slot.app.key) {
+                                AppTile(
+                                    app = slot.app,
+                                    repository = repository,
+                                    isPinned = slot.app.key in pinnedKeys,
+                                    unreadCount = unreadByPackage[slot.app.packageName] ?: 0,
+                                    sizing = sizing,
+                                    onOpen = onOpen,
+                                    onLongPress = { onLongPressApp(slot.app) },
+                                )
+                            }
+                            is GridSlot.FolderSlot -> androidx.compose.runtime.key("f:${slot.folder.id}") {
+                                FolderTile(
+                                    folder = slot.folder,
+                                    apps = slot.apps,
+                                    repository = repository,
+                                    unreadCount = slot.apps.sumOf { unreadByPackage[it.packageName] ?: 0 },
+                                    sizing = sizing,
+                                    onOpen = { onOpenFolder(slot) },
+                                )
+                            }
                             null -> Unit
                         }
                     }

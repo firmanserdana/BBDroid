@@ -95,13 +95,13 @@ object Outbox {
     }
 
     /** Removes a waiting mail (user discarded it). */
-    suspend fun discard(context: Context, entry: OutboxEntry) {
+    suspend fun discard(context: Context, entry: OutboxEntry) = flushLock.withLock {
         HubDatabase.get(context).dao().unqueue(entry.id)
         runCatching { decode(entry.payload).second?.deleteRecursively() }
     }
 
     /** Removes any queued mail and copied attachments belonging to a deleted account. */
-    suspend fun purgeAccount(context: Context, accountId: String) {
+    suspend fun purgeAccount(context: Context, accountId: String) = flushLock.withLock {
         val dao = HubDatabase.get(context).dao()
         dao.outbox().filter { it.accountId == accountId }.forEach { entry ->
             dao.unqueue(entry.id)
@@ -111,9 +111,11 @@ object Outbox {
 
     /** Gives failed mail another go (user tapped Retry). */
     suspend fun retryAll(context: Context) {
-        val dao = HubDatabase.get(context).dao()
-        dao.outbox().filter { it.lastError.startsWith(PERMANENT) }.forEach { e ->
-            dao.unqueue(e.id); dao.queue(e.copy(id = 0, attempts = 0, lastError = ""))
+        flushLock.withLock {
+            val dao = HubDatabase.get(context).dao()
+            dao.outbox().filter { it.lastError.startsWith(PERMANENT) }.forEach { e ->
+                dao.unqueue(e.id); dao.queue(e.copy(id = 0, attempts = 0, lastError = ""))
+            }
         }
         schedule(context)
     }

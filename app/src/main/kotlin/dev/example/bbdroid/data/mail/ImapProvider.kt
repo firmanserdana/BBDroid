@@ -259,7 +259,7 @@ class ImapProvider(
             m.peek = true
             val part = attachmentParts(m).getOrNull(index) ?: throw MailException("Attachment not found.")
             dest.parentFile?.mkdirs()
-            part.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
+            part.inputStream.use { input -> dest.outputStream().use { copyBounded(input, it) } }
             part.contentType.substringBefore(';').trim().lowercase()
         }
     }
@@ -267,7 +267,7 @@ class ImapProvider(
     override suspend fun watch(onChange: () -> Unit): Boolean = coroutineScope {
         val store = session.getStore(imapProtocol)
         // idle() blocks in socket I/O and ignores interrupts; closing the store from here is what ends it.
-        val closeOnCancel = coroutineContext[Job]!!.invokeOnCompletion { runCatching { store.close() } }
+        val closeOnCancel = coroutineContext[Job]?.invokeOnCompletion { runCatching { store.close() } }
         try {
             withContext(Dispatchers.IO) {
                 try {
@@ -296,7 +296,7 @@ class ImapProvider(
                 true
             }
         } finally {
-            closeOnCancel.dispose()
+            closeOnCancel?.dispose()
             runCatching { store.close() }
         }
     }

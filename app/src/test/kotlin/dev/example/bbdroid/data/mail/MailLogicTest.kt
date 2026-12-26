@@ -148,4 +148,29 @@ class MailLogicTest {
     @Test fun onlyTemporaryHttpErrorsAreRetried() {
         assertEquals(listOf(429, 503), listOf(400, 401, 403, 404, 429, 500, 503).filter(::isRetryableHttp))
     }
+
+    @Test fun copyBoundedAllowsUpToLimitAndRejectsLarger() {
+        val payload = ByteArray(100) { it.toByte() }
+        val out = java.io.ByteArrayOutputStream()
+        assertEquals(100L, copyBounded(payload.inputStream(), out, maxBytes = 100L))
+        org.junit.Assert.assertArrayEquals(payload, out.toByteArray())
+
+        val tooBig = org.junit.Assert.assertThrows(MailException::class.java) {
+            copyBounded(payload.inputStream(), java.io.ByteArrayOutputStream(), maxBytes = 99L)
+        }
+        assertFalse(tooBig.retryable)
+    }
+
+    @Test fun decodeBase64UrlToStreamDecodesUnpaddedUrlSafeAndEnforcesLimit() {
+        // Contains bytes that produce '-' and '_' in URL-safe Base64 and omits '=' padding.
+        val original = byteArrayOf(0xFB.toByte(), 0xEF.toByte(), 0xBE.toByte(), 0xFF.toByte(), 0x01, 0x02)
+        val encoded = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(original)
+        val out = java.io.ByteArrayOutputStream()
+        assertEquals(original.size.toLong(), decodeBase64UrlToStream(encoded, out, maxBytes = original.size.toLong()))
+        org.junit.Assert.assertArrayEquals(original, out.toByteArray())
+
+        org.junit.Assert.assertThrows(MailException::class.java) {
+            decodeBase64UrlToStream(encoded, java.io.ByteArrayOutputStream(), maxBytes = (original.size - 1).toLong())
+        }
+    }
 }

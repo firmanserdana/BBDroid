@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -160,7 +161,7 @@ class MediaFrameRepository(context: Context) {
     private fun downscale(src: Bitmap, maxEdge: Int): Bitmap {
         val (w, h) = computeScaledSize(src.width, src.height, maxEdge)
         return if (w != src.width || h != src.height) {
-            Bitmap.createScaledBitmap(src, w, h, true)
+            src.scale(w, h)
         } else {
             src
         }

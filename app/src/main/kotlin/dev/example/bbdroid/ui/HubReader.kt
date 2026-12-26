@@ -310,9 +310,10 @@ private fun MailHtmlView(html: String, images: Boolean, onLink: (String) -> Unit
                         link(request.url.toString()); return true
                     }
                     override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
-                        // Nothing leaves the phone until the user asks for images.
-                        val scheme = request.url.scheme.orEmpty()
-                        return if (!allowRemote.get() && (scheme == "http" || scheme == "https"))
+                        // Nothing leaves the phone until the user asks for images, and only web/data/about schemes are allowed.
+                        val scheme = request.url.scheme.orEmpty().lowercase()
+                        val blockedScheme = scheme !in setOf("http", "https", "data", "about")
+                        return if (blockedScheme || (!allowRemote.get() && (scheme == "http" || scheme == "https")))
                             android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                         else null
                     }

@@ -208,7 +208,12 @@ class GmailProvider(private val context: Context, private val account: MailAccou
         }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             dest.parentFile?.mkdirs()
-            dest.writeBytes(Base64.decode(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
+            try {
+                dest.outputStream().use { decodeBase64UrlToStream(data, it) }
+            } catch (e: Exception) {
+                dest.delete()
+                throw e
+            }
         }
         return part.optString("mimeType").ifBlank { "application/octet-stream" }
     }
