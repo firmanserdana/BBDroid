@@ -35,21 +35,21 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   The grid adapts automatically for tall phones, compact/square screens (like the Unihertz Titan 2 Elite), and landscape.
   Long-press to edit: add widgets, **pin favorite frames**, reorder (◀ ▶), swipe up to close or tap ✕, or **Close all** unpinned app frames.
 - **App grid:** adaptive paged grid (with optional `4×5`, `4×6`, `5×5` density override and **A–Z / Most used** sorting) featuring frosted glass tiles, **BB10 folders** (2×2 preview, inline sheet, rename/delete), and live **unread accent badges** fed by the Hub.
-  Long-press any app to **Pin to top**, **Add to folder…**, **Assign shortcut key…**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
+  Long-press any app for its own **shortcuts** (like "New tab"), or to **Pin to top**, **Add to folder…**, **Assign shortcut key…**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
   Supports hardware keyboard shortcuts: type-to-search, **Speed-Dial (`Alt` or long-press `A–Z`)**, `Ctrl+H` for Hub, `Escape` to dismiss/go home, and `DPAD` left/right to switch pages.
 - **Bottom bar & Search:** Phone, Search, Camera. Search finds apps, contacts, web search, and **Instant Actions** (inline calculator like `25*4`, `call`, `mail`, and quick toggles like `torch`, `dnd`, `wifi`, `bt`, `settings`).
 - **Quick settings:** pull down from just below the status bar (customizable tile visibility & order in Settings > Quick settings). Flashlight, Do not disturb, auto-rotate and brightness switch directly;
   Wi-Fi, Bluetooth, hotspot, display, battery and airplane mode open the matching system panel.
 - **Hub:** one list of your notifications, newest first, grouped by day. Account rail on the left (per app, unread counts),
   filters (All / Messages / Mail / Other). Inline **Reply** where the app supports it;
-  long-press for Mark read/unread and Delete. **Tap an item to read it inside the Hub** (BB10-style): the full text, or the
+  long-press for Mark read/unread, Delete and **Select more** (several items at once). A delete can be **undone** for 5 seconds. **Tap an item to read it inside the Hub** (BB10-style): the full text, or the
   conversation as chat bubbles (history builds up as messages arrive), a reply box, the app's own buttons (Archive, Delete...),
   Unread, Delete and Open app. Settings can switch tapping back to opening the app.
 - **Mail accounts in the Hub** (Settings > Mail accounts): connect a mailbox directly to get whole emails, with read/unread,
   Archive, Delete, Reply, **Reply all** (honours Reply-To and Cc) and Forward done on the server. Emails of one
   **conversation** are grouped (count in the list, whole thread in the reader). **Formatted (HTML) mail** shows as designed,
   with remote images and tracking pixels blocked until you tap "Show images"; links open in the browser. Attachments open in
-  a viewer app (paperclip shown in the list). **Compose** with Cc/Bcc; the **draft is kept** if you leave. Mail sent with
+  a viewer app (paperclip shown in the list). **Compose** with Cc/Bcc, **attached files** (up to about 18 MB) and a **signature** per account; the **draft is kept** if you leave. Mail sent with
   no connection waits in an **outbox** and goes out when you're back online. **New-mail notifications** per account (off
   when a linked mail app already notifies). "Load older mail" fetches more than the newest 40. **IMAP/SMTP** works with
   most providers (Gmail, Yahoo, iCloud, Fastmail filled in; they need an app password); **Gmail API** and

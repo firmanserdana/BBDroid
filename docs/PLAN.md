@@ -99,3 +99,9 @@ Prioritized next features and polish items, keeping the single-APK No-Root / Shi
    - [x] **Baseline / Startup Profile** (`baseline-prof.txt`) compiled into release ART profile for faster cold starts on fresh installs.
    - [x] **On-demand update check** in Settings → About comparing installed version against GitHub Releases.
    - [x] **Release keystore runbook** (`docs/runbooks/release-signing.md`) for configuring CI signing secrets.
+8. **v0.12: everyday gaps**
+   - [x] **App shortcuts** in the long-press sheet (`LauncherApps`, home app only).
+   - [x] **Attach files** when composing mail (private copies, 18 MB in total, kept with the draft and the outbox).
+   - [x] **Signature** per mail account, placed above the quoted original.
+   - [x] **Select more** in the Hub: mark read/unread or delete several items.
+   - [x] **Undo** for Hub deletes (5 s, before the mail server or the notification shade is touched).
