@@ -1,6 +1,11 @@
 # AGENTS.md — Guide for AI Agents Working on BBDroid
 
-Read this file first, then [`docs/PLAN.md`](docs/PLAN.md) (current status + v0.11+ roadmap) and [`docs/LOG.md`](docs/LOG.md) (chronological verified history). `CLAUDE.md` also links here.
+Read this file first. Then, as needed:
+- [`docs/PLAN.md`](docs/PLAN.md): status and roadmap. [`docs/LOG.md`](docs/LOG.md): what was changed and verified, newest last.
+- [`docs/TESTING.md`](docs/TESTING.md): emulator, mail test server, Note 10, UI helper script and known traps. Read it before touching a device.
+- [`docs/runbooks/`](docs/runbooks): module install, signing, Gmail and Microsoft setup, ROM build.
+
+`CLAUDE.md` and `.github/copilot-instructions.md` point here. Keep facts in this file so they don't drift apart.
 
 ## 1. Project Overview & Current State
 - **App:** **BBDroid** — a BlackBerry OS 10-style Android launcher (Hub | Active Frames | adaptive Paged App Grid, Quick Settings, Peek, IMAP/Gmail/Microsoft mail).
@@ -22,29 +27,37 @@ Read this file first, then [`docs/PLAN.md`](docs/PLAN.md) (current status + v0.1
 - **No BlackBerry-owned assets:** no BlackBerry logos, wordmarks, fonts, or sounds. Third-party assets must be permissively licensed, vendored under `third_party/<name>/` with attribution, and credited in `README.md` (currently **Subway** icon set, CC BY 4.0).
 - **Never invent device facts:** verify codenames, branches, partitions, and APIs against official upstream docs or directly on the connected device, and cite sources.
 - **Stop and ask the user** before anything irreversible or requiring > 50 GB of disk.
+- **Push, tag and release only when the user asks for it.** The repository is public. One request covers one release.
+- **No AI attribution** in commits, pull requests, tags or release notes: no agent names, `Co-Authored-By` or "Generated with" lines. The user has asked for this explicitly, and it overrides an agent's default.
+- **The Note 10 holds the user's real notifications.** Test with items you post yourself, and don't quote Hub content anywhere.
 
 ## 3. Codebase & Module Map
 ```text
 app/src/main/kotlin/dev/example/bbdroid/
   data/
-    AppRepository.kt          LauncherApps list, LruCache icons, evictPackage, prewarmIcons
+    AppRepository.kt          LauncherApps list (all profiles), icons, app shortcuts, uninstall, App info
+    ContactsRepository.kt     Contact search
     RecentsRepository.kt      4-tier recents, TaskSnapshot downscale (900px) & diff-cache, Shizuku
     MediaFrameRepository.kt   Now Playing MediaSessionManager Active Frame
     WidgetRepository.kt       AppWidgetHost (0xBB10), ordered widget ids
     QuickSettings.kt          Torch, DND, auto-rotate, brightness, system panel intents
     LayoutBackup.kt           SAF JSON backup/restore (frames, folders, look, transparency, QS, speed-dial)
     UpdateChecker.kt          On-demand GitHub Releases version check
-    hub/                      HubListenerService, HubSnooze (WorkManager), Room DB (hub.db v4, exportSchema=true)
-    mail/                     IMAP/SMTP (Angus Mail), Gmail API, Microsoft OAuth PKCE, Outbox, HTML sanitize
-    people/                   Contacts search, ContactPhotos, Calendar Agenda
+    hub/                      HubListenerService, HubLive (live notification handles), HubRepository, HubSnooze (WorkManager),
+                              Room DB (hub.db v4, exportSchema=true)
+    mail/                     MailProvider (ImapProvider with Angus Mail, GmailProvider), MailSync, Outbox, DraftFiles,
+                              MicrosoftAuth (OAuth PKCE), MailNotifier, SecretStore (Keystore)
+    people/                   ContactPhotos, Calendar Agenda
   domain/                     Pure, Android-free logic (unit-tested):
     AppEntry.kt, AppSearch.kt, AppGridOrder.kt (folders/sort/slots), FrameStack.kt, GestureConfig.kt,
     GridSpec.kt (GridDensity), HardwareKeyRouter.kt (SpeedDial), HomePages.kt, HubKind.kt,
-    InstantAction.kt (math/call/mail/toggles), QsTileId.kt
+    InstantAction.kt (math/call/mail/toggles), QsTileId.kt, QuickSwitch.kt (order while switching apps)
   quickstep/
     BottomGestureDetector.kt  Pure edge-zone & swipe-up/quick-switch/PEEK_HUB detector (unit-tested)
     EdgePeekOverlay.kt        Non-focusable left-edge Hub Peek overlay (TYPE_NAVIGATION_BAR_PANEL)
-    QuickstepService.kt       IOverviewProxy binder (directBootAware=true), SwipeUpOverlay, haptics
+    QuickstepService.kt       IOverviewProxy binder (directBootAware=true), haptics
+    RecentsActivity.kt        Named by the recents overlay; only goes Home
+    SwipeUpOverlay.kt         Rising bar during a swipe-up
   ui/
     HomeActivity.kt           Single activity, edge-to-edge, hardware key dispatch
     HomeViewModel.kt          Launcher/frames/grid/look/transparency/backup state
@@ -52,7 +65,8 @@ app/src/main/kotlin/dev/example/bbdroid/
     HomeScreen.kt             HorizontalPager (Hub | Frames | App Grid), Peek, QS, HomeBottomChrome
     HomeComponents.kt         AppTile, AppGridPage, PageIndicator, BottomBar, AppActionSheet, SearchPanel
     FramesPage.kt             Widget/Recent/App cards, FrameShell, EditBar (Close all)
-    HubPage.kt, HubReader.kt, MailCompose.kt, MailHtmlView.kt, MailSetup.kt
+    HubPage.kt                Hub list, filters, selection and undo bars; HubUi state classes
+    HubReader.kt, MailCompose.kt (+ ComposeDraft), MailSetupScreen.kt, OAuthRedirectActivity.kt
     SettingsScreen.kt         Home role, Look (icons, wallpaper, transparency, corners), Hub, Mail, Permissions
     Look.kt                   LaunchTracker (onPlaced), Option/Choice, keyboardOverlapPadding
     theme/                    Theme.kt (BB tokens, BBAccent), Shapes.kt (BBShapes), Transparency.kt (BBTransparency)
@@ -63,9 +77,26 @@ docs/runbooks/release-signing.md  CI release keystore secret setup runbook
 scripts/
   build-apk.sh                Signs standalone build/outputs/apk/BBDroid-release.apk (no .idsig)
   privapp/build-module.sh     Packages build/outputs/privapp/bbdroid-privapp-module.zip (+ BBDroidRecentsOverlay.apk)
+  device/ui.sh                Drives the app over adb: tap/hold by label, gesture and undo checks, module install
   device/battery-soak-check.sh  Memory/CPU/wakelock/gfxinfo soak report helper
-.github/workflows/release.yml Auto-builds & publishes APK + module zip + SHA256SUMS.txt on v* tags
+.github/workflows/release.yml Tests and builds on v* tags; publishes only if the release doesn't exist yet (see §4)
 ```
+
+### How things connect
+- **Notification to Hub:** `HubListenerService` writes a `HubItem` to Room and keeps its `PendingIntent`s in `HubLive` (memory only, so reply and open work only while the notification is in the shade). `HubRepository` reads and acts, `HubController` filters and groups, `HubPage` draws `HubUi`.
+- **Mail to Hub:** `MailSync` stores mails as `HubItem`s too, with the package `mail:<accountId>` and server details as JSON in `meta` (`MailMeta`). `MailMeta.conversation` groups a thread. Actions go to the server through `MailProvider`; failed sends that may work later go to `Outbox`.
+- **Errors:** providers throw `MailException` (`retryable = true` means wait and try again). `HubController.tryRun` shows the message in the Hub. Nothing in mail may crash the launcher, because it is the user's home screen.
+- **Home screen state:** `HomeViewModel` for the launcher, `HubController` for Hub and mail. `HomeScreen` collects both and passes plain state and callbacks down.
+
+### Where to make common changes
+| To add | Touch |
+|---|---|
+| A setting | `HomeViewModel` (flow, setter, pref key, **and** its backup export and restore), `SettingsScreen` |
+| A Hub row action | `HubUi` or a sub-state in `HubPage.kt`, the wiring in `HomeScreen`, logic in `HubController`, plus a TalkBack `customActions` entry |
+| A mail account field | `MailAccount` with `toJson` **and** `fromJson` (with a default for old data); reset it in `startMailWatch` if it doesn't affect the connection |
+| A column or table | `HubItem`/`HubDatabase`: bump the version, write a migration, commit the schema, extend the migration test |
+| An overlay or closable screen | `closeTopLayer()` and `goHome()` in `HomeScreen`, so Back, Escape and Home close it |
+| A system permission | The manifest **and** `rom/privapp/privapp-permissions-*.xml`; without the second a privileged app can stop the phone from booting |
 
 ## 4. Build, Test, Package & Release Commands
 Always set JDK 21 and Android SDK paths:
@@ -84,16 +115,24 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/36.0.0:$PATH"
 ./scripts/privapp/build-module.sh --skip-build
 unzip -l build/outputs/privapp/bbdroid-privapp-module.zip | grep -c idsig   # expect 0
 ```
-Release checklist:
-1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
-2. Build & package with the **same keystore** as previous releases so upgrades stay signature-compatible (`debug.keystore` locally unless `BBDROID_KEYSTORE*` env vars are set).
-3. Generate `build/outputs/SHA256SUMS.txt` using **basenames only** (`BBDroid-release.apk`, `bbdroid-privapp-module.zip`).
-4. Pass the **full 40-char commit SHA** (`git rev-parse HEAD`) to `gh release create --target`.
+### Release (only when the user asks)
+**Don't push a `v*` tag yourself.** The repository has no signing secrets, so a release built by GitHub Actions gets a random debug key and can't be installed over earlier versions. Build and sign on the user's PC, whose `~/.android/debug.keystore` signed all releases so far. The workflow then sees that the release exists and leaves it alone.
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` and the version in §1. Update `docs/LOG.md`. Commit, and check `git log origin/main..HEAD` for attribution lines and private data.
+2. `assembleRelease`, `build-apk.sh --skip-build`, `build-module.sh --skip-build`, all from the final commit.
+3. Compare the certificate with the previous release: `apksigner verify --print-certs`. It must be the same.
+4. Write `SHA256SUMS.txt` with **basenames only** (`BBDroid-release.apk`, `bbdroid-privapp-module.zip`).
+5. `git push origin main`, then `gh release create vX.Y.Z --draft --target "$(git rev-parse HEAD)" --title "BBDroid vX.Y.Z" --notes-file ...` with the three files. `--target` needs the full 40-character SHA.
+6. Download the draft's files, check the sums, install that module on the Note 10 and run the checks from `docs/TESTING.md` §4.
+7. `gh release edit vX.Y.Z --draft=false --latest`. This creates the tag and starts the workflow; when it's done, confirm that the files' digests haven't changed.
+
+Release notes say what was tested and what wasn't.
 
 ## 5. On-Device Verification Workflow (Galaxy Note 10 `SM-N970F`)
+`scripts/device/ui.sh` does the steps below (`module-install`, `reboot`, `health`, `gestures`, `undo`). Details and traps: [`docs/TESTING.md`](docs/TESTING.md).
 - **Pre-check:** `adb get-state` and `adb shell dumpsys trust | grep -i deviceLocked` (must be `deviceLocked=0` before UI actions).
 - **KernelSU-Next App Profile (already configured):** Global **Umount modules = ON**; BBDroid Custom Profile **Superuser = OFF, Umount modules = OFF**. Do not toggle global Umount off unless needed for debugging.
-- **Installing updated module:** `su` is not granted to `adb shell` on this Note 10. Push the zip to `/sdcard/Download/bbdroid-privapp-module.zip`, open KernelSU-Next (`com.rifsxd.ksunext`), go to **Module → Install**, select `bbdroid-privapp-module.zip`, confirm **`Flash success`**, then run a normal `adb reboot`. **Do not** use `adb install -r` to test priv-app updates (it creates a `/data/app` shadow overlay over `/system/priv-app/BBDroid`).
+- **Installing updated module:** `su` is not granted to `adb shell` on this Note 10. Run `ui.sh module-install <zip>`, or by hand: push the zip to `/sdcard/Download/` under a new name (`bbdroid-privapp-module.zip` there is the user's rollback copy), open KernelSU-Next (`com.rifsxd.ksunext`), go to **Module → Install**, select your file, confirm **`Flash success`**, then run a normal `adb reboot`. **Do not** use `adb install -r` to test priv-app updates (it creates a `/data/app` shadow overlay over `/system/priv-app/BBDroid`).
 - **Post-boot health checks:**
   ```sh
   adb shell dumpsys activity service com.android.systemui/.SystemUIService | grep -E "isConnected|mIsEnabled|mBound"
@@ -134,4 +173,16 @@ Release checklist:
 - **Recents component (priv-app):** `config_recentsComponentName` must name `quickstep.RecentsActivity`, not `HomeActivity`. Android gives the named activity the type `recents`, and naming the home screen made it run twice. The recents permissions go to the whole package, so any activity in it works.
 - **Hub deletes are delayed:** go through `HubController.deleteItem`/`deleteSelected`, never `HubRepository.delete` directly from UI. For 5 s the item is only hidden (Undo), then `deleteIfUnchanged` runs; a newer message in the same chat cancels the delete. Leaving the launcher finishes it at once.
 - **Draft files** belong to `savedDraft`, not to the compose screen's text state. They are private copies in `files/drafts/<uuid>/`; the outbox makes its own copy before the draft is deleted.
+- **Reading mail (`ImapProvider`):** one mail the library can't parse must not stop the account's sync. Handle it per message (`readFromHeaders`), but still throw when the connection is lost: a half-read inbox would delete Hub items.
+- **Work profile:** `PackageManager` only knows the personal profile. Use `LauncherApps` with the app's `UserHandle` (`userFor(app)`).
+- **Row gestures and `pointerInput`:** the block keeps the values it started with. Read current ones through `rememberUpdatedState`.
 - **Git hygiene:** Keep commits small and focused; never commit scratch screenshots or `build/` outputs.
+
+## 7. Known Gaps
+Don't describe these as working or tested. Remove an entry once it has been checked and logged.
+- Real Gmail, Outlook and other mail providers, including both sign-ins. The OAuth clients still have to be created by the user (`docs/DECISIONS.md`).
+- Shizuku on a real phone without root. The Note 10 is rooted and always uses the priv-app tier.
+- App shortcuts of work profile apps, and a hardware keyboard on a real device.
+- Mail servers answering HTTP 429 or 503: unit test only.
+- Android 16 on the Note 10. The phone runs Android 15; only the emulator has 16.
+- The LineageOS build with BBDroid built in (`docs/ROM-PLAN.md`). The module covers the same features today.

@@ -386,7 +386,7 @@
 - **Note 10 (Android 15), release candidate:** one `HomeActivity` after HOME key, swipe-up, Recents key, Back and Peek; Quickstep bound; permissions granted; no BBDroid crashes.
 - **Still not verified:** Shizuku on a real unrooted phone (the Note 10 is rooted), real mail providers, Google and Microsoft sign-in, mail refused with HTTP 429/503 (unit test only).
 
-## 2026-12-26: v0.12.0 (not released yet)
+## 2026-12-26: v0.12.0
 - **App shortcuts:** long-pressing an app lists up to four of its own shortcuts. The sheet scrolls on short screens and stays below the status bar in landscape.
 - **Mail:** files can be attached when composing (private copies, about 18 MB in total, kept with the draft and the outbox). Each account can have a signature, placed above the quoted original.
 - **Hub:** Select more marks or deletes several items. Deletes can be undone for 5 seconds; the mail server and the notification shade are only touched after that, or when the launcher leaves the screen. A newer message in the same chat cancels the delete.
@@ -395,3 +395,8 @@
   - Emulator (Android 16, GreenMail 2.1.15): 7 instrumented tests; signature on a new mail and on a quick reply; attachment kept through a force-stop, delivered online and after being offline; 20 MB file refused; no draft files left behind; undo, undo expiry, bulk read and a new message during the undo, each checked on the server or in the shade; Chrome's "New tab" shortcut.
   - Note 10 (priv-app module, normal reboot): one home screen, Peek, Select more, delete and undo with a test notification, Clock's four shortcuts, Quickstep bound, no BBDroid crashes, `TOTAL PSS` 180 MB.
 - **Not verified:** attachments and signatures through Gmail API or Microsoft accounts; shortcuts of work profile apps.
+
+## 2026-12-26: Guides for other agents
+- `AGENTS.md`: how the parts connect, where to make common changes, the release steps actually used for v0.11.1 and v0.12.0, known gaps. New `docs/TESTING.md`: emulator, local mail server, Note 10, known traps.
+- New `scripts/device/ui.sh` drives the app over adb and stops when the phone is locked. No app code changed.
+- **Verified on the Note 10 with v0.12.0:** module install, reboot, `health`, `gestures`, `undo`, `notify` and `unnotify`. Not run on the emulator.

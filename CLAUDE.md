@@ -1,9 +1,9 @@
 # CLAUDE.md: BBDroid (BB10-style experience for Galaxy Note 10)
 
-Read [`AGENTS.md`](AGENTS.md) first (complete cross-agent architecture, build/device workflow, and pitfalls), then [`docs/PLAN.md`](docs/PLAN.md).
+Read [`AGENTS.md`](AGENTS.md) first (complete cross-agent architecture, build/device workflow, and pitfalls), then [`docs/PLAN.md`](docs/PLAN.md). Before testing on a device: [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Goal
-App/project name: **BBDroid**. Make a Samsung Galaxy Note 10 (Exynos model; exact model number still to be recorded in `docs/DEVICE.md`: SM-N970F / SM-N975F / SM-N976B) feel like BlackBerry 10:
+App/project name: **BBDroid**. Make a Samsung Galaxy Note 10 (`SM-N970F`, Exynos, codename `d1`) feel like BlackBerry 10:
 gesture-first navigation, active frames home screen, a unified Hub that you "Peek" into, card-style multitasking.
 Real BB10 (QNX) cannot be ported. This is Android with a BB10-style layer on top.
 
@@ -36,11 +36,11 @@ Arch Linux PC. Setup steps are in `docs/ARCH-SETUP.md`. AOSP/LineageOS builds ru
 - Small PRs/commits; each phase ends with a short entry in `docs/LOG.md` (date, what changed, what was verified on device).
 - Tests: unit tests for data/logic; instrumented tests where the device is attached via `adb`.
 
-## Commands (once the project exists)
+## Commands
 ```
 ./gradlew assembleDebug
 ./gradlew test
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk   # emulator only; the Note 10 uses the module, see docs/TESTING.md
 adb logcat -s BBDroid
 ```
 

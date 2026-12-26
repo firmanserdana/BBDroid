@@ -9,4 +9,3 @@ Set to **`io.github.firmanserdana.bbdroid`** (Kotlin `namespace` stays `dev.exam
 ## Still open (unchanged)
 - Gmail API OAuth client: `docs/runbooks/gmail-api-setup.md` (later, per user 2026-11-06).
 - Microsoft app registration: `docs/runbooks/microsoft-mail-setup.md`.
-- Testing on the Note10 (later), unit tests (later).
