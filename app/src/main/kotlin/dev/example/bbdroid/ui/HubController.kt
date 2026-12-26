@@ -16,6 +16,7 @@ import dev.example.bbdroid.data.hub.HubSnooze
 import dev.example.bbdroid.data.hub.ReplyResult
 import dev.example.bbdroid.data.hub.SnoozeDuration
 import dev.example.bbdroid.data.hub.hiddenBySnooze
+import dev.example.bbdroid.data.hub.snoozesEndedByReply
 import dev.example.bbdroid.data.hub.mailConversation
 import org.json.JSONArray
 import org.json.JSONObject
@@ -256,6 +257,14 @@ class HubController(
     val awake: StateFlow<List<HubItem>> = combine(items, snoozedKeys) { list, hidden ->
         if (hidden.isEmpty()) list else list.filterNot { it.key in hidden }
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        scope.launch {
+            combine(items, snoozed, ::Pair).collect { (list, map) ->
+                snoozesEndedByReply(list, map, System.currentTimeMillis(), ::mailConversation).forEach { HubSnooze.unsnooze(app, it) }
+            }
+        }
+    }
 
     /** How many items (conversations count once) wait behind "snoozed". */
     val snoozedCount: StateFlow<Int> = combine(items, snoozed) { list, map -> list.count { it.key in map } }

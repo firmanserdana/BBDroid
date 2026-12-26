@@ -52,6 +52,14 @@ class HubSnoozeTest {
         assertEquals(emptySet<String>(), hidden(listOf("a/3", "a/2", "a/1"), mapOf("a/2" to 200L)))
     }
 
+    @Test fun aNewerMailEndsTheSnooze() {
+        fun ended(keys: List<String>, snoozed: Map<String, Long>) =
+            snoozesEndedByReply(keys.map(::item), snoozed, 100) { it.key.substringBefore('/', "").ifEmpty { null } }
+        val snoozed = mapOf("a/2" to 200L, "chat" to 200L, "old" to 50L, "gone" to 200L)
+        assertEquals(emptySet<String>(), ended(listOf("a/2", "chat", "old", "a/1"), snoozed))
+        assertEquals(setOf("a/2"), ended(listOf("a/3", "a/2", "chat", "old", "a/1"), snoozed))
+    }
+
     @Test fun expiredSnoozeHidesNothing() {
         assertEquals(emptySet<String>(), hidden(listOf("a/2", "a/1"), mapOf("a/2" to 100L)))
     }

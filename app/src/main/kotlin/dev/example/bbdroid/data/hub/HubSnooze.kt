@@ -75,6 +75,18 @@ internal fun hiddenBySnooze(
     }.mapTo(mutableSetOf()) { it.key }
 }
 
+/** Snoozes a newer mail has ended: the conversation is showing again, so they must not count, remind or hide it later. */
+internal fun snoozesEndedByReply(
+    items: List<HubItem>,
+    snoozed: Map<String, Long>,
+    now: Long,
+    conversationOf: (HubItem) -> String?,
+): Set<String> {
+    if (snoozed.isEmpty()) return emptySet()
+    val hidden = hiddenBySnooze(items, snoozed, now, conversationOf)
+    return items.map { it.key }.filterTo(mutableSetOf()) { key -> snoozed[key]?.let { it > now } == true && key !in hidden }
+}
+
 /** Account + conversation of a mailbox item, or null for notifications and mails without one. */
 internal fun mailConversation(item: HubItem): String? =
     if (!MailAccount.isMailPackage(item.packageName)) null
