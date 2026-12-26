@@ -74,6 +74,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Named by the priv-app recents overlay. Only the system opens it (it can, although this is not exported). -->
+        <activity
+            android:name=".quickstep.RecentsActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Tier 2 priv-app Quickstep service: handles Android 15 gesture navigation swipe-up & quick-switch. -->
         <service
             android:name=".quickstep.QuickstepService"

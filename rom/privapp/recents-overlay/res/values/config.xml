@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="config_recentsComponentName" translatable="false">io.github.firmanserdana.bbdroid/dev.example.bbdroid.ui.HomeActivity</string>
+    <string name="config_recentsComponentName" translatable="false">io.github.firmanserdana.bbdroid/dev.example.bbdroid.quickstep.RecentsActivity</string>
 </resources>

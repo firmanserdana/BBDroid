@@ -40,7 +40,7 @@ Contents:
 - `system/priv-app/BBDroid/BBDroid.apk` (R8-minified release build, signed without v4 `.idsig` so fs-verity is not required on systemless mounts)
 - `system/etc/permissions/privapp-permissions-io.github.firmanserdana.bbdroid.xml`
 - `system/etc/sysconfig/hiddenapi-package-whitelist-io.github.firmanserdana.bbdroid.xml`
-- `system/product/overlay/BBDroidRecentsOverlay.apk` (static RRO overlay setting `config_recentsComponentName` to `io.github.firmanserdana.bbdroid/dev.example.bbdroid.ui.HomeActivity`)
+- `system/product/overlay/BBDroidRecentsOverlay.apk` (static RRO overlay setting `config_recentsComponentName` to `io.github.firmanserdana.bbdroid/dev.example.bbdroid.quickstep.RecentsActivity`)
 
 > **Why is `BBDroidRecentsOverlay.apk` included?** On Android 15, `MANAGE_ACTIVITY_TASKS` and `READ_FRAME_BUFFER`
 > have protection level `signature|recents` (and `REMOVE_TASKS` has `signature|recents|role`), not `privileged`.
