@@ -12,7 +12,7 @@ Read this file first, then [`docs/PLAN.md`](docs/PLAN.md) (current status + v0.1
   3. `USAGE_STATS` — no root, no Shizuku: `UsageStatsManager` for all-apps recent tracking.
   4. `LAUNCHER_ONLY` — plain user install: BBDroid-tracked frames + live dark-themed widgets.
 - **Test device:** Samsung Galaxy Note 10 (`SM-N970F`, Exynos, codename `d1`, `lineage_d1-user`, Android 15 / API 35, `1080×2280` at `356` dpi override).
-- **Version:** `0.11.0` (`versionCode = 5`).
+- **Version:** `0.11.1` (`versionCode = 6`).
 - **Reference design:** `docs/reference/retro-shell.html` (visual prototype).
 
 ## 2. Hard Safety & Privacy Rules
@@ -131,5 +131,5 @@ Release checklist:
 - **Direct boot:** `QuickstepService` runs before the first unlock. Anything it reads from `SharedPreferences` or Room must tolerate locked storage.
 - **Starting Home:** Use `HomeActivity.hubIntent()` / `microsoftIntent()`, never an explicit `Intent(context, HomeActivity::class.java)`.
 - **State read by `goHome()` in `HomeScreen`:** must be a Compose `State`, not a plain `val`: `::goHome` references compare equal, so the Home-press collector keeps the first one.
-- **Known issue (priv-app):** `config_recentsComponentName` points at `HomeActivity`, so Android keeps two copies of it: type `recents` (created at boot, used by the HOME key) and type `home` (swipe-up, Recents, Back, Peek). Don't "fix" it by finishing one of them; both are in use. See `docs/PLAN.md`.
+- **Recents component (priv-app):** `config_recentsComponentName` must name `quickstep.RecentsActivity`, not `HomeActivity`. Android gives the named activity the type `recents`, and naming the home screen made it run twice. The recents permissions go to the whole package, so any activity in it works.
 - **Git hygiene:** Keep commits small and focused; never commit scratch screenshots or `build/` outputs.

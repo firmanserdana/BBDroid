@@ -370,5 +370,18 @@
   - Emulator (Android 16, plain install): 5 instrumented tests; Hub paging, typing order, folder Back/Home, uninstall dialog, speed-dial short and long press, snooze and new message, Shizuku 13.6.0 permission and live previews, Home landing. The first four and the missing Shizuku connection were reproduced on the old build first.
   - Note 10 (Android 15, priv-app module installed through KernelSU-Next, normal reboot): Quickstep bound, no BBDroid crashes, quick-switch across three apps, Hub paging, Home landing, swipe-up and Peek. `TOTAL PSS` 191 MB two minutes after boot (370 MB right after it).
 - **Not verified:** anything that needs a mail account (mail error handling, outbox, conversation snooze; unit tests only), touches before the first unlock with a PIN set, Shizuku on a real unrooted phone, work profile uninstall.
-- **Known issue:** two `HomeActivity` copies on priv-app installs, see `docs/PLAN.md`.
+- **Known issue (fixed in v0.11.1 below):** two `HomeActivity` copies on priv-app installs.
 - Version not bumped and nothing released: the Note 10 runs this build as `0.11.0`.
+
+## 2026-12-26: v0.11.1
+- **One home screen (priv-app):** the recents overlay now names a small `quickstep.RecentsActivity` instead of `HomeActivity`, so Android no longer runs a second copy of the home screen. The recents permissions are still granted to the package.
+- **Mail sync:** one mail with broken address headers stopped the sync of its whole account. Such mail is now read from its plain headers.
+- **Mail compose:** an address without `@` is refused instead of sent.
+- **Snooze:** a newer mail in a snoozed conversation now ends the snooze. Before, the Hub kept saying "1 snoozed" and the reminder still fired.
+- **Work profile:** Uninstall is offered for work apps, and App info opens the work copy.
+- **Closed from the previous entry's "not verified" list:**
+  - Touches before the first unlock (Note 10, temporary PIN, reboot, taps and swipes on the lock screen): no crash, gestures work after unlocking. PIN removed again.
+  - Mail with a local GreenMail 2.1.15 server (emulator): conversation snooze and wake-up by a reply, wrong addresses, reply to a mail with a broken sender ("Not sent: check the addresses"), mail queued offline and delivered after reconnecting.
+  - Work profile (emulator): App info and Uninstall of a work app.
+- **Note 10 (Android 15), release candidate:** one `HomeActivity` after HOME key, swipe-up, Recents key, Back and Peek; Quickstep bound; permissions granted; no BBDroid crashes.
+- **Still not verified:** Shizuku on a real unrooted phone (the Note 10 is rooted), real mail providers, Google and Microsoft sign-in, mail refused with HTTP 429/503 (unit test only).
