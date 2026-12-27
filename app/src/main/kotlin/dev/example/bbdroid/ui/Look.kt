@@ -47,6 +47,9 @@ import dev.example.bbdroid.ui.theme.BB
 /** Draw app icons from their monochrome layer (uniform grid). */
 val LocalMonoIcons = compositionLocalOf { false }
 
+/** Bumped whenever custom app icons are imported or reset so tiles redraw immediately. */
+val LocalIconRevision = compositionLocalOf { 0 }
+
 /** Where the last tapped app tile/frame was on screen, so the app can zoom open from it. */
 class LaunchSource { var bounds: androidx.compose.ui.geometry.Rect? = null }
 val LocalLaunchSource = staticCompositionLocalOf { LaunchSource() }

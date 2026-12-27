@@ -382,6 +382,66 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val monoIcons: StateFlow<Boolean> = _monoIcons.asStateFlow()
     fun setMonoIcons(on: Boolean) { _monoIcons.value = on; prefs.edit { putBoolean(KEY_MONO_ICONS, on) } }
 
+    // --- Custom imported icons (per-app image or .zip icon pack) ---
+    private val _customIconKeys = MutableStateFlow(repository.customIcons.keys())
+    val customIconKeys: StateFlow<Set<String>> = _customIconKeys.asStateFlow()
+    private val _iconRevision = MutableStateFlow(0)
+    val iconRevision: StateFlow<Int> = _iconRevision.asStateFlow()
+
+    fun importAppIcon(app: AppEntry, uri: Uri, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.customIcons.importFromUri(app.key, uri)
+            }
+            if (ok) {
+                repository.evictApp(app.key)
+                _customIconKeys.value = repository.customIcons.keys()
+                _iconRevision.update { it + 1 }
+            }
+            onDone(ok)
+        }
+    }
+
+    fun resetAppIcon(appKey: String) {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.customIcons.remove(appKey)
+            }
+            repository.evictApp(appKey)
+            _customIconKeys.value = repository.customIcons.keys()
+            _iconRevision.update { it + 1 }
+        }
+    }
+
+    fun resetAllCustomIcons() {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.customIcons.clearAll()
+            }
+            repository.evictAllIcons()
+            _customIconKeys.value = repository.customIcons.keys()
+            _iconRevision.update { it + 1 }
+        }
+    }
+
+    fun importIconPackZip(uri: Uri) {
+        viewModelScope.launch {
+            val count = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.customIcons.importFromZip(uri, apps.value.orEmpty())
+            }
+            if (count > 0) {
+                repository.evictAllIcons()
+                _customIconKeys.value = repository.customIcons.keys()
+                _iconRevision.update { it + 1 }
+            }
+            backupMessage.value = when (count) {
+                0 -> "No matching icons found in ZIP"
+                1 -> "Imported 1 custom icon"
+                else -> "Imported $count custom icons"
+            }
+        }
+    }
+
     private val _wallpaper = MutableStateFlow(prefs.getBoolean(KEY_WALLPAPER, true))
     /** Show the system wallpaper behind Home, Active Frames, and the Hub. */
     val wallpaper: StateFlow<Boolean> = _wallpaper.asStateFlow()

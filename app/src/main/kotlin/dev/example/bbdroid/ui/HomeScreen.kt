@@ -182,6 +182,8 @@ fun HomeScreen(
     val framesTransparency by viewModel.framesTransparency.collectAsStateWithLifecycle()
     val hubTransparency by viewModel.hubTransparency.collectAsStateWithLifecycle()
     val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
+    val customIconKeys by viewModel.customIconKeys.collectAsStateWithLifecycle()
+    val iconRevision by viewModel.iconRevision.collectAsStateWithLifecycle()
     val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
     val shadows by viewModel.shadows.collectAsStateWithLifecycle()
     val swipeUpToApps by viewModel.swipeUpToApps.collectAsStateWithLifecycle()
@@ -207,9 +209,23 @@ fun HomeScreen(
     val prewarmCount = remember(gridSpec.appColumns, gridSpec.appRows) {
         (gridSpec.appColumns * gridSpec.appRows * 2).coerceAtLeast(40)
     }
-    LaunchedEffect(gridApps, monoIcons, prewarmIconPx, prewarmCount) {
+    LaunchedEffect(gridApps, monoIcons, prewarmIconPx, prewarmCount, iconRevision) {
         if (gridApps.isNotEmpty()) {
             viewModel.repository.prewarmIcons(gridApps, prewarmIconPx, monoIcons, maxCount = prewarmCount)
+        }
+    }
+    var iconImportTarget by remember { mutableStateOf<AppEntry?>(null) }
+    val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = iconImportTarget
+        iconImportTarget = null
+        if (target != null && uri != null) {
+            viewModel.importAppIcon(target, uri) { ok ->
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "Icon updated" else "Couldn't import that image",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -499,6 +515,7 @@ fun HomeScreen(
             onAutoBrightness = { viewModel.quickSettings.setAutoBrightness(it) },
             onOpen = { intent -> scope.launch { qs.snapTo(0f) }; context.startSafely(intent) },
             onGrantWriteSettings = { scope.launch { qs.snapTo(0f) }; context.startSafely(viewModel.quickSettings.writeSettingsIntent()) },
+            onOpenLauncherSettings = { setQs(false); viewModel.setSettingsOpen(true) },
             onClose = { setQs(false) },
         )
     }
@@ -506,6 +523,7 @@ fun HomeScreen(
     val anyTranslucent = transparency.launcherTranslucent || transparency.framesTranslucent || transparency.hubTranslucent
     CompositionLocalProvider(
         LocalMonoIcons provides monoIcons,
+        LocalIconRevision provides iconRevision,
         LocalLaunchSource provides launchSource,
         LocalBBShapes provides shapes,
         LocalBBTransparency provides transparency,
@@ -746,11 +764,22 @@ fun HomeScreen(
                 canUninstall = remember(target.key) { viewModel.repository.canUninstall(target) },
                 folders = folders,
                 assignedShortcut = assigned,
+                hasCustomIcon = target.key in customIconKeys,
                 onTogglePin = { viewModel.togglePinApp(target); actionApp = null },
                 onAddToFolder = { fId -> viewModel.addAppToFolder(fId, target.key); actionApp = null },
                 onCreateFolder = { name -> viewModel.createFolder(name, target); actionApp = null },
                 onAssignShortcut = { ch -> viewModel.setSpeedDial(ch, target.key); actionApp = null },
                 onShortcut = { s -> if (viewModel.launchShortcut(target, s)) { searchOpen = false; viewModel.setQuery("") }; actionApp = null },
+                onImportIcon = {
+                    iconImportTarget = target
+                    actionApp = null
+                    runCatching { iconPicker.launch(arrayOf("image/*")) }
+                        .onFailure {
+                            iconImportTarget = null
+                            android.widget.Toast.makeText(context, "Couldn't open image picker", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                },
+                onResetIcon = { viewModel.resetAppIcon(target.key); actionApp = null },
                 onAppInfo = { viewModel.repository.showAppInfo(target); actionApp = null },
                 onHide = { viewModel.hideApp(target); actionApp = null },
                 onUninstall = { context.startSafely(viewModel.repository.uninstallIntent(target)); actionApp = null },

@@ -63,6 +63,7 @@ class QsUi(
     /** Opens a system screen or panel; the panel closes afterwards. */
     val onOpen: (Intent) -> Unit,
     val onGrantWriteSettings: () -> Unit,
+    val onOpenLauncherSettings: () -> Unit = {},
     val onClose: () -> Unit,
 )
 
@@ -82,7 +83,7 @@ fun QuickSettingsPanel(ui: QsUi, modifier: Modifier = Modifier) {
             .background(BB.panelBrush)
             .padding(top = 8.dp),
     ) {
-        Header(s)
+        Header(s, ui.onOpenLauncherSettings)
         HorizontalDivider(color = BB.Accent, thickness = 2.dp)
         Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ui.tiles.chunked(4).forEach { rowTiles ->
@@ -152,13 +153,13 @@ private fun RowScope.RenderQsTile(tileId: QsTileId, s: QsState, ui: QsUi) {
 }
 
 @Composable
-private fun Header(s: QsState) {
+private fun Header(s: QsState, onOpenSettings: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1_000L * (60 - (now / 1000) % 60)); now = System.currentTimeMillis() } }
     val date = remember(now) { Date(now) }
     // Observable locale: the date pattern follows a language change without restarting.
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(date), color = BB.Text, fontSize = 34.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.width(12.dp))
         Text(
@@ -174,6 +175,13 @@ private fun Header(s: QsState) {
                 fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp),
             )
         }
+        dev.example.bbdroid.ui.components.IconAction(
+            BBIcons.settings,
+            "BBDroid settings",
+            tint = BB.Accent,
+            size = 18.dp,
+            onClick = onOpenSettings,
+        )
     }
 }
 

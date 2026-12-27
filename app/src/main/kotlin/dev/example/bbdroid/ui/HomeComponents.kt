@@ -89,8 +89,9 @@ internal val PillShape = RoundedCornerShape(50)
 fun AppIconImage(app: AppEntry, repository: AppRepository, size: Dp, modifier: Modifier = Modifier) {
     val px = with(LocalDensity.current) { size.roundToPx() }
     val mono = LocalMonoIcons.current
-    var bitmap by remember(app.key, px, mono) { mutableStateOf(repository.cachedIcon(app, px, mono)) }
-    LaunchedEffect(app.key, px, mono) {
+    val iconRev = LocalIconRevision.current
+    var bitmap by remember(app.key, px, mono, iconRev) { mutableStateOf(repository.cachedIcon(app, px, mono)) }
+    LaunchedEffect(app.key, px, mono, iconRev) {
         if (bitmap == null) bitmap = withContext(Dispatchers.IO) { repository.icon(app, px, mono) }
     }
     Box(modifier.size(size)) {
@@ -398,11 +399,14 @@ fun AppActionSheet(
     canUninstall: Boolean,
     folders: List<AppFolder> = emptyList(),
     assignedShortcut: Char? = null,
+    hasCustomIcon: Boolean = false,
     onTogglePin: () -> Unit,
     onAddToFolder: (String) -> Unit = {},
     onCreateFolder: (String) -> Unit = {},
     onAssignShortcut: (Char?) -> Unit = {},
     onShortcut: (AppShortcut) -> Unit = {},
+    onImportIcon: () -> Unit = {},
+    onResetIcon: () -> Unit = {},
     onAppInfo: () -> Unit,
     onHide: () -> Unit,
     onUninstall: () -> Unit,
@@ -436,7 +440,7 @@ fun AppActionSheet(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIconImage(app, repository, 40.dp)
+                AppIconImage(app, repository, 40.dp, Modifier.clickable(onClick = onImportIcon))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(app.label, color = BB.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(app.packageName, color = BB.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -526,6 +530,14 @@ fun AppActionSheet(
                         assignedShortcut?.let { "Shortcut key: Alt+$it" } ?: "Assign shortcut key…",
                         onClick = { shortcutMode = true },
                     )
+                    ActionSheetRow(
+                        BBIcons.add,
+                        if (hasCustomIcon) "Change custom icon…" else "Import custom icon…",
+                        onClick = onImportIcon,
+                    )
+                    if (hasCustomIcon) {
+                        ActionSheetRow(BBIcons.close, "Reset to default icon", onClick = onResetIcon)
+                    }
                     ActionSheetRow(BBIcons.settings, "App info", onClick = onAppInfo)
                     ActionSheetRow(BBIcons.close, "Hide from App Grid", onClick = onHide)
                     if (canUninstall) {

@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
     val monoIcons by viewModel.monoIcons.collectAsStateWithLifecycle()
+    val customIconKeys by viewModel.customIconKeys.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val launcherTransparency by viewModel.launcherTransparency.collectAsStateWithLifecycle()
     val framesTransparency by viewModel.framesTransparency.collectAsStateWithLifecycle()
@@ -107,6 +108,9 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importLayout)
+    }
+    val iconPackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importIconPackZip)
     }
     var confirmClear by remember { mutableStateOf(false) }
     val accounts by hub.mailAccounts.accounts.collectAsStateWithLifecycle()
@@ -183,6 +187,24 @@ fun SettingsScreen(viewModel: HomeViewModel, onClose: () -> Unit) {
             Option("App icons", "Monochrome uses each app's single-colour icon (Android 13+) where it has one.") {
                 Choice("Colour", !monoIcons) { viewModel.setMonoIcons(false) }
                 Choice("Monochrome", monoIcons) { viewModel.setMonoIcons(true) }
+            }
+            Option(
+                if (customIconKeys.isNotEmpty()) "Custom icons (${customIconKeys.size})" else "Custom icons",
+                "Long-press any app to import an image, or import a .zip with icons named after package or app names.",
+            ) {}
+            Link("Import icon pack (.zip)…") {
+                runCatching {
+                    iconPackPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                }.onFailure { viewModel.backupMessage.value = "Couldn't open file picker" }
+            }
+            if (customIconKeys.isNotEmpty()) {
+                val customEntries = remember(allApps, customIconKeys) {
+                    allApps.orEmpty().filter { it.key in customIconKeys }
+                }
+                customEntries.forEach { entry ->
+                    Link("Reset ${entry.label} icon") { viewModel.resetAppIcon(entry.key) }
+                }
+                Link("Reset all custom icons") { viewModel.resetAllCustomIcons() }
             }
             Option("Wallpaper behind Home", "Shows your system wallpaper behind Home, Active Frames, and the Hub.") {
                 Choice("On", wallpaper) { viewModel.setWallpaper(true) }

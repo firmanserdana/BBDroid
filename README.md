@@ -35,7 +35,7 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
   The grid adapts automatically for tall phones, compact/square screens (like the Unihertz Titan 2 Elite), and landscape.
   Long-press to edit: add widgets, **pin favorite frames**, reorder (◀ ▶), swipe up to close or tap ✕, or **Close all** unpinned app frames.
 - **App grid:** adaptive paged grid (with optional `4×5` up to `6×7` density override and **A–Z / Most used** sorting) featuring frosted glass tiles, **BB10 folders** (2×2 preview, inline sheet, rename/delete), and live **unread accent badges** fed by the Hub.
-  Long-press any app for its own **shortcuts** (like "New tab"), or to **Pin to top**, **Add to folder…**, **Assign shortcut key…**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
+  Long-press any app for its own **shortcuts** (like "New tab"), or to **Pin to top**, **Add to folder…**, **Assign shortcut key…**, **Import custom icon…**, **App info**, **Hide from App Grid** (manage in Settings > Look), or **Uninstall**.
   Supports hardware keyboard shortcuts: type-to-search, **Speed-Dial (`Alt` or long-press `A–Z`)**, `Ctrl+H` for Hub, `Escape` to dismiss/go home, and `DPAD` left/right to switch pages.
 - **Bottom bar & Search:** Phone, Search, Camera. Search finds apps, contacts, web search, and **Instant Actions** (inline calculator like `25*4`, `call`, `mail`, and quick toggles like `torch`, `dnd`, `wifi`, `bt`, `settings`).
 - **Quick settings:** pull down from just below the status bar (customizable tile visibility & order in Settings > Quick settings). Flashlight, Do not disturb, auto-rotate and brightness switch directly;
@@ -60,10 +60,10 @@ Home is a horizontal strip, like BB10: **Hub ← Active Frames ← app pages**.
 - **BB10 Hub extras:** **Priority Hub** (long-press a sender > Priority; a Priority tab lists only them), **Unread** tab, **Saved filter views** (`+ Save`), **Snooze** (`1 hour` / `Tonight` / `Tomorrow` via `WorkManager`), configurable left-to-right **row swipe action** (Mark read / Snooze 1h / Delete), **search** across the Hub, **contact photos** for senders in your Contacts, and an **upcoming events** strip from your calendars.
 - **Peek:** swipe up on the bottom bar, then slide right: the Hub is revealed from the left (accounts and unread counts first).
   Release past 40% to open it, or let go to spring back. A left-edge drag does the same, and with the `priv-app` module a **system-wide bottom-up-then-right Peek** overlay works from inside any app.
-- **Settings** (long-press Frames > Settings): make BBDroid the home app; Look; Hub history (7/30/90 days), swipe action and Clear Hub; Quick Settings tiles; permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; **Check for updates** (GitHub Releases); credits.
+- **Settings** (pull down Quick Settings > gear icon, long-press Frames > Settings, or type `settings` in Search): make BBDroid the home app; Look; Hub history (7/30/90 days), swipe action and Clear Hub; Quick Settings tiles; permission status; **layout backup** (save/restore frames, widgets and look to a JSON file you pick); gestures; **Check for updates** (GitHub Releases); credits.
 - **Corners** (Settings > Look): Square (classic BB10), Soft or Round presets, or any radius from 2 to 32 dp with the slider;
   frames, tiles, buttons, fields and icon tiles follow in proportion. Soft shadows can be turned off.
-- **Look, Blur, Accent & Transparency** (in Settings): app icons in colour or **monochrome** (each app's single-colour icon, for a uniform grid),
+- **Look, Blur, Accent & Transparency** (in Settings): app icons in colour, **monochrome** (each app's single-colour icon, for a uniform grid), or **custom imported icons** (per-app image picker on long-press, or bulk `.zip` icon pack import in Settings > Look),
   custom **accent colour** (BB Cyan, Emerald, Amber, Crimson, Violet, or Android 12+ System Dynamic Colour), optional **backdrop blur**,
   and **Wallpaper behind Home** with independent **transparency controls** (0–100% sliders) for **App Grid & Bar**, **Active Frames**, and **Hub**,
   plus one-tap **Solid / Glass / Clear** presets (saved in layout backups). Apps keep readable frosted glass tiles and shadowed labels over bright wallpapers,

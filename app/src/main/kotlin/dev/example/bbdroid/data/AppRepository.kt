@@ -49,6 +49,7 @@ class AppRepository(context: Context) {
     private val userManager = appContext.getSystemService(UserManager::class.java)
     private val iconCache = LruCache<String, ImageBitmap>(256)
     private val prewarmDispatcher = Dispatchers.IO.limitedParallelism(2)
+    val customIcons = CustomIconStore(appContext)
 
     private fun iconKey(app: AppEntry, sizePx: Int, monochrome: Boolean) =
         "${app.key}@$sizePx${if (monochrome) "m" else ""}"
@@ -59,6 +60,18 @@ class AppRepository(context: Context) {
         iconCache.snapshot().keys.forEach { key ->
             if (key.startsWith(prefix)) iconCache.remove(key)
         }
+    }
+
+    /** Evicts cached icons for a single [appKey] across sizes and monochrome variants. */
+    fun evictApp(appKey: String) {
+        val prefix = "$appKey@"
+        iconCache.snapshot().keys.forEach { key ->
+            if (key.startsWith(prefix)) iconCache.remove(key)
+        }
+    }
+
+    fun evictAllIcons() {
+        iconCache.evictAll()
     }
 
     /** Pre-decodes up to [maxCount] icons in the background so initial App Grid swipes don't hitch. */
@@ -127,6 +140,10 @@ class AppRepository(context: Context) {
     fun icon(app: AppEntry, sizePx: Int, monochrome: Boolean = false): ImageBitmap? {
         val cacheKey = iconKey(app, sizePx, monochrome)
         iconCache.get(cacheKey)?.let { return it }
+        customIcons.loadBitmap(app.key, sizePx)?.asImageBitmap()?.let { custom ->
+            iconCache.put(cacheKey, custom)
+            return custom
+        }
         val user = userFor(app) ?: return null
         val density = appContext.resources.displayMetrics.densityDpi
         return runCatching {
