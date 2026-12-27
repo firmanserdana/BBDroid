@@ -417,3 +417,11 @@
   - Emulator (Android 16, `bbdroid_note10`, release APK): 10/10 instrumented tests (`LayoutBackupTest` 3/3, `HubDatabaseMigrationAndDaoTest` 2/2, `MailAndSecurityInstrumentedTest` 5/5); GreenMail 2.1.15 (`127.0.0.1`) IMAP sync, HTML reader + `hello.txt` attachment download, online reply verified on server, snooze (`1 hour`) + wake-on-reply clearing `"1 snoozed"`.
   - Note 10 (`v0.12.1` priv-app) direct GreenMail 2.1.15 over USB `adb reverse`: IMAP sync, HTML reader + `note10.txt` attachment download, online reply delivered to `ann@example.test`, snooze (`1 hour`) + wake-on-reply over IMAP IDLE, delete with Undo moving `Note10 delete target` from `INBOX` to `Trash`, 0 crashes; dummy account and `adb reverse` removed afterward.
 - **Not verified:** offline outbox banner/delivery on `v0.12.1` (banner did not appear during the emulator run; skipped toggling Wi-Fi/data on the Note 10); real Gmail and Outlook/Microsoft OAuth sign-in and mail; Shizuku on an unrooted physical phone; work-profile app shortcuts; physical hardware keyboard on a real phone; Android 16 on the Note 10.
+
+## 2026-12-27: v0.12.2
+- **Custom icon import:** added `CustomIconStore` (private SHA-256-keyed `256×256` PNG storage under `filesDir/custom_icons`, power-of-two subsampling, center-crop, bounded reads) wired ahead of `LauncherApps` icons in `AppRepository` with live `LocalIconRevision` redraws.
+  - Per-app image import (`PNG`/`WebP`/`JPG`) from the app long-press sheet (or tapping its icon), with **Change custom icon…** and **Reset to default icon**.
+  - Bulk `.zip` icon pack import under **Settings > Look > Custom icons** matching package name, exact label, or alphanumeric slug, plus per-app and reset-all controls.
+- **Quick Settings shortcut:** added a cyan settings gear icon in the Quick Settings header to open BBDroid settings directly (alongside long-press Frames > Settings and Search `settings`).
+- **Verified (host):** 90 unit tests passing (including 4 new `CustomIconStoreTest` tests), lint 0 errors / 10 warnings, debug and R8 release builds (including `compileReleaseArtProfile`).
+- **Pending Note 10 RC verification:** draft module install, `health`, `gestures`, `undo`, Quick Settings gear icon, per-app PNG import + reset, and `.zip` icon pack import + reset.
